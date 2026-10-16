@@ -15,6 +15,7 @@ type Filter = 'ALL' | 'STEM' | 'DIGITAL' | 'BOTH' | 'NONE'
 type LessonCount = { done: number; total: number }
 
 const TERMS: TermNo[] = [1, 2, 3, 4]
+const PAGE_SIZE = 12
 
 function countStemTerm(plans: StemPlanItem[], term: TermNo, progress: LessonProgress[]): LessonCount {
   let done = 0, total = 0
@@ -53,6 +54,7 @@ export default function Schools() {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('ALL')
   const [regionFilter, setRegionFilter] = useState('ALL')
+  const [page, setPage] = useState(1)
   const [form, setForm] = useState<{ school?: School } | null>(null)
 
   const rows = schools.map(s => {
@@ -63,6 +65,11 @@ export default function Schools() {
     const f = filter === 'ALL' || (filter === 'STEM' && stem) || (filter === 'DIGITAL' && digital) || (filter === 'BOTH' && stem && digital) || (filter === 'NONE' && !stem && !digital)
     return text && f && (regionFilter === 'ALL' || s.regionId === regionFilter)
   })
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
+  const currentPage = Math.min(page, pageCount)
+  const visibleRows = rows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const firstVisible = rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0
+  const lastVisible = Math.min(currentPage * PAGE_SIZE, rows.length)
 
   const remove = (s: School) => { if (confirm(`Xóa "${s.name}" cùng toàn bộ đăng ký và kế hoạch của trường?`)) schoolActions.remove(s.id) }
   const schoolCount = schools.length
@@ -100,7 +107,7 @@ export default function Schools() {
               <h3 className="text-sm font-semibold text-slate-900">Tìm kiếm &amp; bộ lọc</h3>
               <p className="mt-0.5 text-xs text-slate-500">Thu hẹp danh sách theo tên, khu vực hoặc chương trình.</p>
             </div>
-            {hasActiveFilters && <Button variant="ghost" size="sm" className="text-red-700" onClick={() => { setQ(''); setRegionFilter('ALL'); setFilter('ALL') }}>Xóa bộ lọc</Button>}
+            {hasActiveFilters && <Button variant="ghost" size="sm" className="text-red-700" onClick={() => { setQ(''); setRegionFilter('ALL'); setFilter('ALL'); setPage(1) }}>Xóa bộ lọc</Button>}
           </div>
           <div className="grid grid-cols-1 items-end gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(190px,1fr)_minmax(210px,1fr)]">
             <label className="block min-w-0">
@@ -110,14 +117,14 @@ export default function Schools() {
                   <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.8" />
                   <path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                 </svg>
-                <Input className="pl-10 pr-10" placeholder="Nhập tên hoặc mã trường" value={q} onChange={e => setQ(e.target.value)} />
-                {q && <button type="button" aria-label="Xóa từ khóa tìm kiếm" className="absolute right-3 top-1/2 -translate-y-1/2 text-lg leading-none text-slate-400 hover:text-slate-700" onClick={() => setQ('')}>×</button>}
+                <Input className="pl-10 pr-10" placeholder="Nhập tên hoặc mã trường" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} />
+                {q && <button type="button" aria-label="Xóa từ khóa tìm kiếm" className="absolute right-3 top-1/2 -translate-y-1/2 text-lg leading-none text-slate-400 hover:text-slate-700" onClick={() => { setQ(''); setPage(1) }}>×</button>}
               </span>
             </label>
             <label className="block min-w-0">
               <span className="mb-1.5 block text-xs font-medium text-slate-600">Khu vực</span>
               <span className="relative block">
-                <Select aria-label="Lọc theo khu vực" className="pr-9" value={regionFilter} onChange={e => setRegionFilter(e.target.value)}>
+                <Select aria-label="Lọc theo khu vực" className="pr-9" value={regionFilter} onChange={e => { setRegionFilter(e.target.value); setPage(1) }}>
                   <option value="ALL">Tất cả khu vực</option>{regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </Select>
                 <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">▼</span>
@@ -126,7 +133,7 @@ export default function Schools() {
             <label className="block min-w-0">
               <span className="mb-1.5 block text-xs font-medium text-slate-600">Chương trình</span>
               <span className="relative block">
-                <Select aria-label="Lọc theo chương trình" className="pr-9" value={filter} onChange={e => setFilter(e.target.value as Filter)}>
+                <Select aria-label="Lọc theo chương trình" className="pr-9" value={filter} onChange={e => { setFilter(e.target.value as Filter); setPage(1) }}>
                   <option value="ALL">Tất cả chương trình</option><option value="STEM">Có STEM</option><option value="DIGITAL">Có Công dân số</option>
                   <option value="BOTH">Cả hai chương trình</option><option value="NONE">Chưa đăng ký</option>
                 </Select>
@@ -138,11 +145,11 @@ export default function Schools() {
       </Card>
 
       <div className="flex items-center justify-between gap-3">
-        <div><h3 className="text-lg font-semibold text-slate-900">Danh sách trường</h3><p className="mt-0.5 text-sm text-slate-500">{rows.length} trường phù hợp</p></div>
+        <div><h3 className="text-lg font-semibold text-slate-900">Danh sách trường</h3><p className="mt-0.5 text-sm text-slate-500">{rows.length} trường phù hợp · {PAGE_SIZE} trường mỗi trang</p></div>
       </div>
 
       {rows.length ? <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {rows.map(({ s, regs, stem, digital, region }) => {
+        {visibleRows.map(({ s, regs, stem, digital, region }) => {
           const stemReg = regs.filter(r => r.stem).sort((a, b) => b.academicYear.localeCompare(a.academicYear))[0]
           const digitalReg = regs.filter(r => r.digital).sort((a, b) => b.academicYear.localeCompare(a.academicYear))[0]
           const representativeGrade = stemReg?.stem?.grades[0]
@@ -158,13 +165,13 @@ export default function Schools() {
           const pct = totalStem.total ? Math.round(totalStem.done / totalStem.total * 100) : 0
           const digitalPct = digitalTotal.total ? Math.round(digitalTotal.done / digitalTotal.total * 100) : 0
           return <Card key={s.id} className="group flex h-full flex-col overflow-hidden border-slate-200 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg hover:shadow-slate-950/5">
-            <CardHeader className="border-b border-slate-100 pb-4">
+            <CardHeader className="border-b border-red-800 bg-gradient-to-r from-red-700 via-red-600 to-rose-600 pb-4 text-white">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <CardTitle className="truncate text-base"><Link className="text-slate-900 hover:text-red-700" to={`/schools/${s.id}`}>{s.name}</Link></CardTitle>
-                  <p className="mt-1 text-xs text-slate-500">{s.code} <span className="px-1 text-slate-300">·</span> {region?.name ?? 'Chưa phân khu'} <span className="px-1 text-slate-300">·</span> {levelLabel(s.level)}</p>
+                  <CardTitle className="truncate text-base"><Link className="text-white hover:text-red-100" to={`/schools/${s.id}`}>{s.name}</Link></CardTitle>
+                  <p className="mt-1 text-xs text-red-100">{s.code} <span className="px-1 text-red-200">·</span> {region?.name ?? 'Chưa phân khu'} <span className="px-1 text-red-200">·</span> {levelLabel(s.level)}</p>
                 </div>
-                <Button aria-label={`Mở ${s.name}`} title="Mở chi tiết" variant="outline" size="icon" className="h-8 w-8 rounded-full px-0 py-0" onClick={() => nav(`/schools/${s.id}`)}>↗</Button>
+                <Button aria-label={`Mở ${s.name}`} title="Mở chi tiết" variant="outline" size="icon" className="h-8 w-8 rounded-full border-white/70 bg-white text-red-700 px-0 py-0 hover:bg-red-50" onClick={() => nav(`/schools/${s.id}`)}>↗</Button>
               </div>
             </CardHeader>
             <CardContent className="flex flex-1 flex-col pt-3">
@@ -198,6 +205,15 @@ export default function Schools() {
           </Card>
         })}
       </div> : <Card><CardContent className="p-10 text-center"><p className="font-semibold text-slate-700">Không có trường phù hợp</p><p className="mt-1 text-sm text-slate-500">Thử bỏ bộ lọc hoặc thay đổi từ khóa tìm kiếm.</p></CardContent></Card>}
+
+      {rows.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+        <p className="text-sm text-slate-600">Hiển thị {firstVisible}–{lastVisible} / {rows.length} trường</p>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Trước</Button>
+          <span className="min-w-20 text-center text-sm tabular-nums text-slate-600">Trang {currentPage} / {pageCount}</span>
+          <Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(p => Math.min(pageCount, p + 1))}>Sau</Button>
+        </div>
+      </div>}
 
       {form && <SchoolForm school={form.school} regions={regions} levelLocked={!!form.school && registrations.some(r => r.schoolId === form.school!.id)} onClose={() => setForm(null)} onSave={d => {
         if (form.school) { schoolActions.edit(form.school.id, d); setForm(null) }
