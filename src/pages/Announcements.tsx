@@ -6,15 +6,21 @@ import { annKey, buildMessage, reportableWeeks, type WeekRow } from '../stores/s
 import { fmtDM, fmtDMY, mondayOf, todayISO, addDays, weekStartOf } from '../utils/dates'
 import { PROGRAM_LABEL, stemProgramLabels } from '../data/catalog'
 import type { Announcement, Registration, ServiceKey } from '../types'
+import { Button } from '../components/ui/button'
+import { Input } from '../components/ui/input'
+import { Select } from '../components/ui/select'
+import { Textarea } from '../components/ui/textarea'
+import { Card, CardContent } from '../components/ui/card'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
-type TaskRow = { reg: Registration; school: { id: string; name: string; code: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
+type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
 
 export default function Announcements() {
   const [searchParams] = useSearchParams()
-  const { schools, registrations, stemPlans, digitalPlans, announcements, schoolClosures } = useAppStore()
+  const { schools, registrations, regions, stemPlans, digitalPlans, announcements, schoolClosures } = useAppStore()
   const [schoolQuery, setSchoolQuery] = useState('')
   const [serviceFilter, setServiceFilter] = useState<'ALL' | ServiceKey>('ALL')
+  const [regionFilter, setRegionFilter] = useState('ALL')
   const [view, setView] = useState<ViewMode>(searchParams.get('view') === 'URGENT' ? 'URGENT' : 'NEXT_WEEK')
   const [selected, setSelected] = useState<TaskRow | null>(null)
   const [closureSchoolId, setClosureSchoolId] = useState<string | null>(null)
@@ -27,27 +33,34 @@ export default function Announcements() {
   const nextWeek = addDays(thisWeek, 7)
   const today = todayISO()
 
-  const rows = useMemo(() => registrations.flatMap(reg => {
+  const allRows = useMemo(() => registrations.flatMap(reg => {
     const school = schools.find(s => s.id === reg.schoolId)
     if (!school) return []
     return (['stem', 'digital'] as const).flatMap(service => {
-      if (!reg[service] || (serviceFilter !== 'ALL' && serviceFilter !== service)) return []
+      if (!reg[service]) return []
       return reportableWeeks(reg, service, stemPlans, digitalPlans, announcements, schoolClosures).filter(week => week.items.length > 0).map(week => ({
         reg, school, service, week,
         announcement: announcements.find(a => a.key === annKey(reg.id, service, week.weekStart)),
       }))
     })
-  }).filter(row => {
+  }).sort((a, b) => a.school.name.localeCompare(b.school.name, 'vi') || a.week.weekStart.localeCompare(b.week.weekStart) || a.service.localeCompare(b.service)),
+  [registrations, schools, stemPlans, digitalPlans, announcements, schoolClosures])
+
+  const matchesGeneralFilters = (row: TaskRow, query: string) => {
+    if (serviceFilter !== 'ALL' && serviceFilter !== row.service) return false
+    if (regionFilter !== 'ALL' && row.school.regionId !== regionFilter) return false
+    return !query || `${row.school.name} ${row.school.code}`.toLocaleLowerCase('vi').includes(query)
+  }
+  const rows = useMemo(() => allRows.filter(row => {
     const q = schoolQuery.trim().toLocaleLowerCase('vi')
-    if (q && !`${row.school.name} ${row.school.code}`.toLocaleLowerCase('vi').includes(q)) return false
+    if (!matchesGeneralFilters(row, q)) return false
     if (view === 'THIS_WEEK') return row.week.weekStart === thisWeek && !row.announcement
     if (view === 'NEXT_WEEK') return row.week.weekStart === nextWeek && !row.announcement && today <= addDays(row.week.weekStart, -4)
     if (view === 'URGENT') return !row.announcement && today > addDays(row.week.weekStart, -4)
     if (view === 'PENDING') return row.week.weekStart >= thisWeek && !row.announcement
     if (view === 'ANNOUNCED') return !!row.announcement
     return true
-  }).sort((a, b) => a.school.name.localeCompare(b.school.name, 'vi') || a.week.weekStart.localeCompare(b.week.weekStart) || a.service.localeCompare(b.service)),
-  [registrations, schools, stemPlans, digitalPlans, announcements, schoolClosures, schoolQuery, serviceFilter, view, thisWeek, nextWeek, today])
+  }), [allRows, schoolQuery, serviceFilter, regionFilter, view, thisWeek, nextWeek, today])
 
   const groups = schools.map(school => ({ school, rows: rows.filter(r => r.school.id === school.id) }))
     .filter(group => group.rows.length > 0)
@@ -72,7 +85,6 @@ export default function Announcements() {
   const closeSchool = schools.find(s => s.id === closureSchoolId)
   const selectedClosureWeek = closureDate ? weekStartOf(closureDate) : ''
 
-  const selectClass = 'border border-slate-300 rounded px-2 py-1.5 bg-white'
   return (
     <div>
       <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
@@ -81,33 +93,58 @@ export default function Announcements() {
           <p className="text-sm text-slate-600 mt-1">Danh sách được gom theo trường. Chọn tuần cần xem rồi mở thông báo ngay tại đây.</p>
         </div>
         <div className="flex items-center gap-3"><span className="text-sm text-slate-600">{rows.length} mục · {groups.length} trường</span>
-          <button disabled={schools.length === 0} className="px-3 py-2 rounded border border-slate-300 text-sm disabled:opacity-40" onClick={() => { setClosureSchoolId(schools[0]?.id ?? null); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</button>
+          <Button variant="outline" disabled={schools.length === 0} onClick={() => { setClosureSchoolId(schools[0]?.id ?? null); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</Button>
         </div>
       </div>
 
-      <div className="flex gap-3 flex-wrap mb-5">
-        <input className={`${selectClass} min-w-56`} placeholder="Tìm tên hoặc mã trường" aria-label="Tìm trường" value={schoolQuery} onChange={e => setSchoolQuery(e.target.value)} />
-        <select aria-label="Chọn tuần và trạng thái" className={selectClass} value={view} onChange={e => setView(e.target.value as ViewMode)}>
-          <option value="NEXT_WEEK">Tuần sau · cần báo trước thứ Năm</option>
-          <option value="URGENT">Cảnh báo cần hoàn thành gấp</option>
-          <option value="THIS_WEEK">Tuần này · chưa báo</option>
-          <option value="PENDING">Tất cả tuần chưa báo</option>
-          <option value="ANNOUNCED">Đã báo</option>
-          <option value="ALL">Toàn bộ lịch</option>
-        </select>
-        <select aria-label="Lọc dịch vụ" className={selectClass} value={serviceFilter} onChange={e => setServiceFilter(e.target.value as 'ALL' | ServiceKey)}>
-          <option value="ALL">Tất cả dịch vụ</option><option value="stem">STEM</option><option value="digital">Công dân số</option>
-        </select>
-      </div>
+      <Card className="mb-5"><CardContent className="p-4 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="text-sm font-semibold text-slate-900">Tìm kiếm &amp; bộ lọc</h3><p className="mt-0.5 text-xs text-slate-500">Lọc lịch theo trường, khu vực, tuần và chương trình.</p></div>
+          {(schoolQuery || regionFilter !== 'ALL' || serviceFilter !== 'ALL' || view !== 'NEXT_WEEK') && <Button variant="ghost" size="sm" className="text-red-700" onClick={() => { setSchoolQuery(''); setRegionFilter('ALL'); setServiceFilter('ALL'); setView('NEXT_WEEK') }}>Xóa bộ lọc</Button>}
+        </div>
+        <div className="grid grid-cols-1 items-end gap-3 lg:grid-cols-[minmax(220px,1.4fr)_minmax(170px,1fr)_minmax(210px,1.25fr)_minmax(170px,1fr)]">
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">Tìm trường</span>
+            <span className="relative block">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400">
+                <circle cx="10.8" cy="10.8" r="6.3" stroke="currentColor" strokeWidth="1.8" /><path d="m15.5 15.5 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+              <Input className="pl-10 pr-9" placeholder="Tên hoặc mã trường" aria-label="Tìm trường" value={schoolQuery} onChange={e => setSchoolQuery(e.target.value)} />
+              {schoolQuery && <button type="button" aria-label="Xóa từ khóa" className="absolute right-3 top-1/2 -translate-y-1/2 text-lg leading-none text-slate-400 hover:text-slate-700" onClick={() => setSchoolQuery('')}>×</button>}
+            </span>
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">Khu vực</span>
+            <span className="relative block"><Select aria-label="Lọc theo khu vực" className="pr-9" value={regionFilter} onChange={e => setRegionFilter(e.target.value)}>
+              <option value="ALL">Tất cả khu vực</option>{regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}
+            </Select><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">▼</span></span>
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">Tuần / trạng thái</span>
+            <span className="relative block"><Select aria-label="Chọn tuần và trạng thái" className="pr-9" value={view} onChange={e => setView(e.target.value as ViewMode)}>
+              <option value="NEXT_WEEK">Tuần sau · cần báo trước thứ Năm</option><option value="URGENT">Cảnh báo cần hoàn thành gấp</option>
+              <option value="THIS_WEEK">Tuần này · chưa báo</option><option value="PENDING">Tất cả tuần chưa báo</option>
+              <option value="ANNOUNCED">Đã báo</option><option value="ALL">Toàn bộ lịch</option>
+            </Select><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">▼</span></span>
+          </label>
+          <label className="block min-w-0">
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">Chương trình</span>
+            <span className="relative block"><Select aria-label="Lọc dịch vụ" className="pr-9" value={serviceFilter} onChange={e => setServiceFilter(e.target.value as 'ALL' | ServiceKey)}>
+              <option value="ALL">Tất cả chương trình</option><option value="stem">STEM</option><option value="digital">Công dân số</option>
+            </Select><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">▼</span></span>
+          </label>
+        </div>
+      </CardContent></Card>
 
-      {groups.length === 0 ? <div className="bg-white border border-slate-200 rounded p-5 text-sm text-slate-600">
+      {groups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
         {view === 'URGENT' ? 'Chưa có mục quá hạn. Mục chưa báo sẽ chuyển vào đây từ thứ Sáu.' : view === 'NEXT_WEEK' ? 'Không có mục cần báo cho tuần tới theo bộ lọc hiện tại.' : 'Không tìm thấy lịch phù hợp. Kiểm tra bộ lọc, lịch bắt đầu và kế hoạch của các trường.'}
-      </div> : <div className="space-y-3">
-        {groups.map(({ school, rows: schoolRows }) => <section key={school.id} className="bg-white border border-slate-200 rounded overflow-hidden">
+      </CardContent></Card> : <div className="space-y-3">
+        {groups.map(({ school, rows: schoolRows }) => <Card key={school.id} className="overflow-hidden">
+          <CardContent className="p-0">
           <div className="flex items-center justify-between gap-2 px-4 py-3 bg-slate-50 border-b border-slate-200">
             <div><Link className="font-semibold text-brand hover:underline" to={`/schools/${school.id}`}>{school.name}</Link><span className="text-xs text-slate-500 ml-2">{school.code}</span></div>
             <div className="flex items-center gap-3"><span className="text-xs text-slate-500">{schoolRows.length} mục</span>
-              <button className="text-sm text-brand hover:underline" onClick={() => { setClosureSchoolId(school.id); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</button></div>
+              <Button size="sm" variant="ghost" className="text-red-700" onClick={() => { setClosureSchoolId(school.id); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</Button></div>
           </div>
           <div className="divide-y divide-slate-100">
             {schoolRows.map(row => {
@@ -128,70 +165,71 @@ export default function Announcements() {
                 <div className="flex items-center gap-3">
                   {row.announcement && <span className="text-xs font-medium text-brand">Đã báo</span>}
                   {urgent && <span className="text-xs font-semibold text-red-700">Gấp · hạn {fmtDMY(addDays(row.week.weekStart, -4))}</span>}
-                  <button className={`px-3 py-1.5 rounded text-sm ${row.announcement ? 'border border-slate-300 text-slate-700' : urgent ? 'bg-red-700 text-white' : 'bg-brand text-white'}`} onClick={() => openTask(row)}>{row.announcement ? 'Xem thông báo' : urgent ? 'Báo gấp' : 'Báo bài'}</button>
+                  <Button size="sm" variant={row.announcement ? 'outline' : 'default'} onClick={() => openTask(row)}>{row.announcement ? 'Xem thông báo' : urgent ? 'Báo gấp' : 'Báo bài'}</Button>
                 </div>
               </div>
             })}
           </div>
-        </section>)}
+          </CardContent>
+        </Card>)}
       </div>}
 
       {closeSchool && <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-20" role="dialog" aria-modal="true" aria-label={`Lịch nghỉ của ${closeSchool.name}`}>
-        <div className="bg-white rounded p-5 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <Card className="w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl"><CardContent className="p-5">
           <div className="flex items-start justify-between gap-3 mb-2">
             <div><h3 className="text-lg font-semibold">Tuần nghỉ · {closeSchool.name}</h3><p className="text-sm text-slate-600 mt-1">Đánh dấu tuần không học. Lịch của trường này sẽ tự dời bài và các tuần sau; trường khác không bị ảnh hưởng.</p></div>
-            <button className="text-sm text-slate-600" onClick={() => setClosureSchoolId(null)}>Đóng</button>
+            <Button size="sm" variant="ghost" onClick={() => setClosureSchoolId(null)}>Đóng</Button>
           </div>
           <label className="block text-sm mt-3">Trường
-            <select className="mt-1 border border-slate-300 rounded px-2 py-1.5 w-full bg-white" value={closeSchool.id} onChange={e => setClosureSchoolId(e.target.value)}>
+            <Select className="mt-1" value={closeSchool.id} onChange={e => setClosureSchoolId(e.target.value)}>
               {schools.map(s => <option key={s.id} value={s.id}>{s.name} · {s.code}</option>)}
-            </select>
+            </Select>
           </label>
           <div className="rounded bg-amber-50 border border-amber-200 p-3 text-sm my-4">Chọn một ngày trong tuần nghỉ. Hệ thống áp dụng cho cả tuần từ thứ Hai đến thứ Sáu.</div>
           <div className="grid sm:grid-cols-2 gap-3 items-end">
             <label className="block text-sm">Ngày trong tuần nghỉ
-              <input type="date" className="mt-1 border border-slate-300 rounded px-2 py-1.5 w-full bg-white" value={closureDate} onChange={e => setClosureDate(e.target.value)} />
+              <Input type="date" className="mt-1" value={closureDate} onChange={e => setClosureDate(e.target.value)} />
             </label>
             <label className="block text-sm">Lý do
-              <input className="mt-1 border border-slate-300 rounded px-2 py-1.5 w-full bg-white" placeholder="Ví dụ: Nghỉ lễ" value={closureReason} onChange={e => setClosureReason(e.target.value)} />
+              <Input className="mt-1" placeholder="Ví dụ: Nghỉ lễ" value={closureReason} onChange={e => setClosureReason(e.target.value)} />
             </label>
           </div>
           {selectedClosureWeek && <p className="text-sm text-brand mt-2">Áp dụng tuần {fmtDM(selectedClosureWeek)} – {fmtDMY(addDays(selectedClosureWeek, 4))}. Bài học trong tuần này và các bài sau sẽ được xếp lại.</p>}
-          <button disabled={!selectedClosureWeek} className="mt-3 px-4 py-2 rounded bg-brand text-white disabled:opacity-40" onClick={() => {
+          <Button disabled={!selectedClosureWeek} className="mt-3" onClick={() => {
             if (!closeSchool || !selectedClosureWeek) return
             schoolClosureActions.add(closeSchool.id, selectedClosureWeek, closureReason || 'Trường nghỉ')
             setClosureDate(''); setClosureReason('')
-          }}>Thêm tuần nghỉ</button>
+          }}>Thêm tuần nghỉ</Button>
 
           <h4 className="font-medium mt-5 mb-2">Các tuần nghỉ đã khai báo</h4>
           <ul className="divide-y divide-slate-100 border-t border-slate-100">
             {schoolClosures.filter(c => c.schoolId === closeSchool.id).sort((a, b) => a.weekStart.localeCompare(b.weekStart)).map(c => <li key={c.id} className="py-2 flex items-center justify-between gap-3 text-sm">
               <span><b>{fmtDM(c.weekStart)} – {fmtDMY(addDays(c.weekStart, 4))}</b><span className="text-slate-600"> · {c.reason}</span></span>
-              <button className="text-red-600" onClick={() => schoolClosureActions.remove(c.id)}>Xóa</button>
+              <Button size="sm" variant="ghost" className="text-red-700" onClick={() => schoolClosureActions.remove(c.id)}>Xóa</Button>
             </li>)}
             {schoolClosures.every(c => c.schoolId !== closeSchool.id) && <li className="py-3 text-sm text-slate-500">Chưa khai báo tuần nghỉ nào.</li>}
           </ul>
-        </div>
+        </CardContent></Card>
       </div>}
 
       {selected && <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-20" role="dialog" aria-modal="true" aria-label="Thông báo bài học">
-        <div className="bg-white rounded p-5 w-full max-w-2xl">
+        <Card className="w-full max-w-2xl shadow-xl"><CardContent className="p-5">
           <div className="flex items-start justify-between gap-3 mb-3">
             <div><h3 className="text-lg font-semibold">{selected.announcement ? 'Thông báo đã gửi' : 'Soạn thông báo bài học'}</h3>
               <p className="text-sm text-slate-600">{selected.school.name} · {selected.service === 'stem' ? 'STEM' : 'Công dân số'} · {selected.week.label}</p></div>
-            <button className="text-sm text-slate-600" onClick={() => setSelected(null)}>Đóng</button>
+            <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>Đóng</Button>
           </div>
           {selected.announcement && <p className="text-xs text-brand mb-2">{selected.announcement.announcedAt ? `Đã đánh dấu báo lúc ${new Date(selected.announcement.announcedAt).toLocaleString('vi-VN')}` : 'Đã báo trước đó (chưa có thời điểm cụ thể).'}</p>}
-          <textarea ref={textRef} className="w-full border border-slate-300 rounded p-2 text-sm h-64 read-only:bg-slate-50" value={message} readOnly={!!selected.announcement} onChange={e => setMessage(e.target.value)} aria-label="Nội dung thông báo" />
+          <Textarea ref={textRef} className="h-64 read-only:bg-slate-50" value={message} readOnly={!!selected.announcement} onChange={e => setMessage(e.target.value)} aria-label="Nội dung thông báo" />
           {!selected.announcement && <p className="text-xs text-slate-500 mt-1">Bạn có thể chỉnh nội dung trước khi sao chép hoặc đánh dấu đã báo.</p>}
           <div className="flex justify-end items-center gap-2 mt-4 flex-wrap">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
-            {selected.announcement && <button className="text-sm text-red-600 mr-auto" onClick={() => { announcementActions.unmark(selected.announcement!.key); setSelected(null) }}>Bỏ đánh dấu đã báo</button>}
-            <button className="px-4 py-2 rounded border border-slate-300" onClick={copy}>Sao chép</button>
-            {!selected.announcement && <button className="px-4 py-2 rounded bg-brand text-white" onClick={mark}>Đã báo</button>}
-            <button className="px-4 py-2 rounded border border-slate-300" onClick={() => setSelected(null)}>Đóng</button>
+            {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={() => { announcementActions.unmark(selected.announcement!.key); setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}
+            <Button variant="outline" onClick={copy}>Sao chép</Button>
+            {!selected.announcement && <Button onClick={mark}>Đã báo</Button>}
+            <Button variant="outline" onClick={() => setSelected(null)}>Đóng</Button>
           </div>
-        </div>
+        </CardContent></Card>
       </div>}
     </div>
   )

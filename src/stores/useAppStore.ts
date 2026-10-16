@@ -34,7 +34,30 @@ export function migrate(db: DB): DB {
 }
 
 const load = (): DB => {
-  if (storage.get<number>('version', 0) !== DATA_VERSION) { const db = seed(); storage.set('db', db); storage.set('version', DATA_VERSION); return db }
+  const version = storage.get<number>('version', 0)
+  if (version === 2) {
+    const saved = storage.get<DB | null>('db', null)
+    if (saved) {
+      const current = migrate(saved)
+      const addedSchools = seedSchools.filter(s => s.name === 'TH Bình Hòa' && !current.schools.some(existing => existing.name === s.name))
+      const addedSchoolIds = new Set(addedSchools.map(s => s.id))
+      const addedRegistrations = seedRegistrations.filter(r => addedSchoolIds.has(r.schoolId) && !current.registrations.some(existing => existing.id === r.id))
+      const addedRegistrationIds = new Set(addedRegistrations.map(r => r.id))
+      const next = migrate({
+        ...current,
+        schools: [...current.schools, ...addedSchools],
+        registrations: [...current.registrations, ...addedRegistrations],
+        stemPlans: [...current.stemPlans, ...seedStemPlans.filter(p => addedRegistrationIds.has(p.registrationId))],
+        digitalPlans: [...current.digitalPlans, ...seedDigitalPlans.filter(p => addedRegistrationIds.has(p.registrationId))],
+        announcements: [...current.announcements, ...seedAnnouncements.filter(a => addedRegistrationIds.has(a.registrationId))],
+        regions: [...current.regions, ...seedRegions.filter(r => !current.regions.some(existing => existing.id === r.id))],
+      })
+      storage.set('db', next)
+      storage.set('version', DATA_VERSION)
+      return next
+    }
+  }
+  if (version !== DATA_VERSION) { const db = seed(); storage.set('db', db); storage.set('version', DATA_VERSION); return db }
   return migrate(storage.get<DB>('db', seed()))
 }
 const pick = (s: DB): DB => ({ schools: s.schools, registrations: s.registrations, stemPlans: s.stemPlans, digitalPlans: s.digitalPlans, progress: s.progress, announcements: s.announcements ?? [], schoolClosures: s.schoolClosures ?? [], regions: s.regions ?? [] })

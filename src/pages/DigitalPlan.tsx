@@ -4,6 +4,10 @@ import { LessonStatus } from '../types';
 import { useAppStore } from '../stores/useAppStore';
 import { digitalLessonsOf, PROGRAM_LABEL } from '../data/catalog';
 import { digitalPlanActions } from '../stores/actions';
+import { BackLink } from '../components/ui/back-link'
+import { Button } from '../components/ui/button'
+import { Card, CardContent } from '../components/ui/card'
+import { Select } from '../components/ui/select'
 
 
 
@@ -35,20 +39,19 @@ export default function DigitalPlan() {
 
   return (
     <div>
-      <Link className="text-sm text-brand hover:underline" to={`/schools/${school.id}`}>{school.name}</Link>
+      <BackLink to={`/schools/${school.id}`} label={`Trở về ${school.name}`} />
       <h2 className="text-2xl font-semibold mt-2">Kế hoạch Công dân số · {PROGRAM_LABEL[program]}</h2>
       <p className="text-sm text-slate-600 mb-4">Năm học {reg.academicYear} · {myPlans.length} lớp · {done}/{total} bài hoàn thành</p>
 
       <div className="flex gap-1 flex-wrap mb-5" role="tablist" aria-label="Chọn lớp">
         {grades.map(g => (
-          <button key={g} role="tab" aria-selected={g === grade} onClick={() => setGrade(g)}
-            className={`px-3 py-1.5 rounded text-sm border ${g === grade ? 'bg-brand text-white border-brand' : 'bg-white border-slate-300'}`}>
+          <Button key={g} size="sm" variant={g === grade ? 'default' : 'outline'} role="tab" aria-selected={g === grade} onClick={() => setGrade(g)}>
             Lớp {g}{myPlans.some(p => p.grade === g) && <span className="ml-1" title="Trường có học lớp này">●</span>}
-          </button>
+          </Button>
         ))}
       </div>
 
-      <section className="bg-white border border-slate-200 rounded p-4 max-w-3xl">
+      <Card className="max-w-3xl"><CardContent className="p-4">
         <h3 className="font-medium mb-3">Công dân số lớp {grade}</h3>
         {item ? (
           <ol className="space-y-2">
@@ -58,16 +61,16 @@ export default function DigitalPlan() {
               return (
                 <li key={l.id} className="flex items-center justify-between gap-2 text-sm border-t border-slate-100 pt-2">
                   <span>Bài {l.order}. {l.title}</span>
-                  <select aria-label={`Trạng thái bài ${l.order}`} className={`border border-slate-300 rounded px-1 py-1 bg-white ${info.cls}`} value={st}
+                  <Select aria-label={`Trạng thái bài ${l.order}`} className={`h-9 w-auto py-1 ${info.cls}`} value={st}
                     onChange={e => digitalPlanActions.setStatus(item.id, l.id, e.target.value as LessonStatus)}>
                     {STATUS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-                  </select>
+                  </Select>
                 </li>
               )
             })}
           </ol>
         ) : <p className="text-sm text-slate-500">Lớp này chưa có kế hoạch. Vào chi tiết trường, chọn "Sửa khối" rồi lưu lại để tạo.</p>}
-      </section>
+      </CardContent></Card>
     </div>
   )
 }

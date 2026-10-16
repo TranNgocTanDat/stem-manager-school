@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react'
 import { useAppStore, migrate, type DB } from '../stores/useAppStore'
+import { Button } from '../components/ui/button'
+import { Card, CardContent } from '../components/ui/card'
+import { Input } from '../components/ui/input'
 
 const KEYS = ['schools', 'registrations', 'stemPlans', 'digitalPlans', 'progress', 'announcements', 'schoolClosures', 'regions'] as const
 const REQUIRED = KEYS.slice(0, 5)
@@ -32,27 +35,26 @@ export default function Settings() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
-  const btn = 'rounded px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'
   return (
     <div className="max-w-xl">
       <h2 className="text-2xl font-semibold mb-4">Cài đặt dữ liệu</h2>
-      <div className="bg-white border border-slate-200 rounded p-4 space-y-4">
+      <Card><CardContent className="space-y-5 p-5">
         <div>
           <div className="font-medium mb-1">Sao lưu</div>
           <p className="text-sm text-slate-600 mb-2">Xuất toàn bộ trường, đăng ký, kế hoạch và tiến độ ra file JSON. Dữ liệu chỉ nằm trong trình duyệt này, nên nên sao lưu định kỳ.</p>
-          <button className={`${btn} bg-brand text-white`} onClick={exportJson}>Xuất file JSON</button>
+          <Button onClick={exportJson}>Xuất file JSON</Button>
         </div>
         <div>
           <div className="font-medium mb-1">Khôi phục</div>
           <p className="text-sm text-slate-600 mb-2">Chọn file JSON đã xuất trước đó. Dữ liệu hiện tại sẽ bị thay thế.</p>
-          <input ref={fileRef} type="file" accept="application/json,.json" className="text-sm" onChange={e => e.target.files?.[0] && importJson(e.target.files[0])} />
+          <Input ref={fileRef} type="file" accept="application/json,.json" className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-red-50 file:px-3 file:py-1 file:font-medium file:text-red-800" onChange={e => e.target.files?.[0] && importJson(e.target.files[0])} />
         </div>
         <div>
           <div className="font-medium mb-1">Đặt lại</div>
-          <button className={`${btn} border border-red-300 text-red-700`} onClick={() => { if (confirm('Đặt lại toàn bộ về dữ liệu mẫu?')) { reset(); setMsg({ ok: true, text: 'Đã đặt lại dữ liệu mẫu.' }) } }}>Đặt lại dữ liệu mẫu</button>
+          <Button variant="outline" className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => { if (confirm('Đặt lại toàn bộ về dữ liệu mẫu?')) { reset(); setMsg({ ok: true, text: 'Đã đặt lại dữ liệu mẫu.' }) } }}>Đặt lại dữ liệu mẫu</Button>
         </div>
         {msg && <p role="status" className={`text-sm ${msg.ok ? 'text-brand' : 'text-red-600'}`}>{msg.text}</p>}
-      </div>
+      </CardContent></Card>
     </div>
   )
 }

@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { regionActions } from '../stores/actions'
 import { useAppStore } from '../stores/useAppStore'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { Card, CardContent } from './ui/card'
 
 export default function RegionManager() {
   const { regions, schools } = useAppStore()
@@ -25,42 +28,54 @@ export default function RegionManager() {
     regionActions.rename(editingId, value); setEditingId(null); setEditingName(''); setError('')
   }
 
-  return <div className="max-w-4xl">
+  return <div className="space-y-5">
     <div className="flex items-start justify-between gap-3 flex-wrap mb-5">
       <div><h2 className="text-2xl font-semibold">Khu vực</h2><p className="text-sm text-slate-600 mt-1">Tạo khu vực và quản lý danh sách trường thuộc từng khu vực.</p></div>
       <Link className="text-sm text-brand hover:underline" to="/schools">Đi đến danh sách trường →</Link>
     </div>
-    <section className="bg-white border border-slate-200 rounded p-4 mb-5">
-      <h3 className="font-medium mb-3">Thêm khu vực</h3>
-      <form className="flex gap-2" onSubmit={e => { e.preventDefault(); add() }}>
-        <input className="flex-1 border border-slate-300 rounded px-2 py-1.5" placeholder="Ví dụ: Khu vực A" value={name} onChange={e => setName(e.target.value)} />
-        <button className="px-4 py-1.5 rounded bg-brand text-white">Thêm khu vực</button>
+    <Card><CardContent className="p-4 sm:p-5">
+      <h3 className="mb-3 font-semibold text-slate-900">Thêm khu vực</h3>
+      <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e => { e.preventDefault(); add() }}>
+        <Input className="min-w-0 flex-1" aria-label="Tên khu vực mới" placeholder="Ví dụ: Khu vực A" value={name} onChange={e => setName(e.target.value)} />
+        <Button type="submit">Thêm khu vực</Button>
       </form>
       {error && <p className="text-sm text-red-600 mt-2" role="alert">{error}</p>}
-    </section>
-    <div className="space-y-3">
+    </CardContent></Card>
+    <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
       {regions.map(region => {
         const members = schools.filter(s => s.regionId === region.id)
         const editing = editingId === region.id
-        return <section key={region.id} className="bg-white border border-slate-200 rounded p-4">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            {editing ? <div className="flex flex-1 gap-2">
-              <input className="flex-1 border border-slate-300 rounded px-2 py-1.5 text-sm" value={editingName} onChange={e => setEditingName(e.target.value)} />
-              <button className="text-sm text-brand" onClick={rename}>Lưu</button>
-              <button className="text-sm text-slate-600" onClick={() => { setEditingId(null); setError('') }}>Hủy</button>
-            </div> : <>
-              <div><h3 className="font-semibold">{region.name}</h3><p className="text-xs text-slate-500 mt-1">{members.length} trường</p></div>
-              <div className="flex gap-3 text-sm">
-                {region.id !== 'region-unassigned' && <button className="text-brand" onClick={() => { setEditingId(region.id); setEditingName(region.name); setError('') }}>Đổi tên</button>}
-                <button className="text-red-600 disabled:text-slate-300" disabled={members.length > 0 || region.id === 'region-unassigned'} title={members.length > 0 ? 'Chuyển các trường ra khỏi khu vực trước khi xóa' : ''}
-                  onClick={() => { regionActions.remove(region.id); setError('') }}>Xóa</button>
+        return <Card key={region.id} className="flex h-full flex-col overflow-hidden">
+          <CardContent className="flex flex-1 flex-col p-4 sm:p-5">
+            {editing ? <>
+              <div className="mb-3">
+                <label className="mb-1.5 block text-xs font-medium text-slate-600" htmlFor={`region-name-${region.id}`}>Tên khu vực</label>
+                <Input id={`region-name-${region.id}`} value={editingName} onChange={e => setEditingName(e.target.value)} />
+              </div>
+              <div className="mt-auto flex justify-end gap-2">
+                <Button size="sm" variant="outline" onClick={() => { setEditingId(null); setError('') }}>Hủy</Button>
+                <Button size="sm" onClick={rename}>Lưu thay đổi</Button>
+              </div>
+            </> : <>
+              <div className="flex min-h-12 items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="truncate font-semibold text-slate-900">{region.name}</h3>
+                  <p className="mt-1 text-xs text-slate-500">{members.length} trường</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {region.id !== 'region-unassigned' && <Button size="sm" variant="outline" onClick={() => { setEditingId(region.id); setEditingName(region.name); setError('') }}>Đổi tên</Button>}
+                  <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50 hover:text-red-800" disabled={members.length > 0 || region.id === 'region-unassigned'} title={members.length > 0 ? 'Chuyển các trường ra khỏi khu vực trước khi xóa' : ''}
+                    onClick={() => { regionActions.remove(region.id); setError('') }}>Xóa</Button>
+                </div>
+              </div>
+              <div className="mt-3 min-h-36 flex-1 rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+                {members.length > 0 ? <ul className="grid max-h-36 grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto text-sm sm:grid-cols-2">
+                  {members.map(s => <li key={s.id} className="min-w-0 truncate"><Link className="text-brand hover:underline" to={`/schools/${s.id}`}>{s.name}</Link><span className="ml-2 text-xs text-slate-500">{s.code}</span></li>)}
+                </ul> : <p className="text-sm text-slate-400">Chưa có trường trong khu vực này.</p>}
               </div>
             </>}
-          </div>
-          {members.length > 0 && <ul className="mt-3 pt-3 border-t border-slate-100 grid sm:grid-cols-2 gap-2 text-sm">
-            {members.map(s => <li key={s.id}><Link className="text-brand hover:underline" to={`/schools/${s.id}`}>{s.name}</Link><span className="text-slate-500 ml-2">{s.code}</span></li>)}
-          </ul>}
-        </section>
+          </CardContent>
+        </Card>
       })}
     </div>
     <p className="text-xs text-slate-500 mt-4">Chỉ xóa được khu vực chưa có trường. Nhóm “Chưa phân khu” giữ các trường cũ chưa được gán.</p>

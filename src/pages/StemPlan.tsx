@@ -4,6 +4,10 @@ import { useAppStore } from '../stores/useAppStore'
 import { stemPlanActions } from '../stores/actions'
 import { SUBJECTS, coursesOf, lessonsOfCourse, stemCourses, stemProgramLabels } from '../data/catalog'
 import type { LessonStatus, StemSubject } from '../types'
+import { BackLink } from '../components/ui/back-link'
+import { Button } from '../components/ui/button'
+import { Card, CardContent } from '../components/ui/card'
+import { Select } from '../components/ui/select'
 
 const STATUS: { key: LessonStatus; label: string; cls: string }[] = [
   { key: 'TODO', label: 'Chưa dạy', cls: 'text-slate-600' },
@@ -41,16 +45,15 @@ export default function StemPlan() {
 
   return (
     <div>
-      <Link className="text-sm text-brand hover:underline" to={`/schools/${school.id}`}>{school.name}</Link>
+      <BackLink to={`/schools/${school.id}`} label={`Trở về ${school.name}`} />
       <h2 className="text-2xl font-semibold mt-2">Kế hoạch STEM · {stemProgramLabels(reg.stem)}</h2>
       <p className="text-sm text-slate-600 mb-4">Năm học {reg.academicYear} · {done}/{total} bài hoàn thành</p>
 
       <div className="flex gap-1 flex-wrap mb-5" role="tablist" aria-label="Chọn lớp">
         {grades.map(g => (
-          <button key={g} role="tab" aria-selected={g === grade} onClick={() => setGrade(g)}
-            className={`px-3 py-1.5 rounded text-sm border ${g === grade ? 'bg-brand text-white border-brand' : 'bg-white border-slate-300'}`}>
+          <Button key={g} size="sm" variant={g === grade ? 'default' : 'outline'} role="tab" aria-selected={g === grade} onClick={() => setGrade(g)}>
             Lớp {g}{myPlans.some(p => p.grade === g) && <span className="ml-1" title="Đã có kế hoạch">●</span>}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -63,25 +66,25 @@ export default function StemPlan() {
           const course = item && stemCourses.find(c => c.id === item.courseId)
           const subject = course?.subject ?? ''
           return (
-            <section key={term} className="bg-white border border-slate-200 rounded p-4">
+            <Card key={term}><CardContent className="p-4">
               <h3 className="font-semibold mb-2">Học phần {term}</h3>
               <label className="block text-sm mb-3">Môn học
-                <select className="mt-1 w-full border border-slate-300 rounded px-2 py-1.5 bg-white" value={subject} onChange={e => onSubject(term, e.target.value)}>
+                <Select className="mt-1" value={subject} onChange={e => onSubject(term, e.target.value)}>
                   <option value="">Chưa chọn môn</option>
                   {SUBJECTS.map(s => {
                     const n = options(s.key, term).length
                     const note = n > 0 || s.key === subject ? '' : coursesOf(program, s.key, grade).length === 0 ? ' (chưa có dữ liệu)' : ' (đã dùng hết khóa)'
                     return <option key={s.key} value={s.key} disabled={!!note}>{s.label}{note}</option>
                   })}
-                </select>
+                </Select>
               </label>
               {item && course ? (
                 <>
                   <label className="block text-sm mb-3">Khóa học
-                    <select className="mt-1 w-full border border-slate-300 rounded px-2 py-1.5 bg-white" value={course.id}
+                    <Select className="mt-1" value={course.id}
                       onChange={e => stemPlanActions.setCourse(reg.id, grade, term, e.target.value)}>
                       {options(course.subject, term).map(c => <option key={c.id} value={c.id}>{c.code} · {lessonsOfCourse(c.id)[0]?.title}</option>)}
-                    </select>
+                    </Select>
                   </label>
                   <ol className="space-y-2">
                     {lessonsOfCourse(course.id).map(l => {
@@ -90,17 +93,17 @@ export default function StemPlan() {
                       return (
                         <li key={l.id} className="flex items-center justify-between gap-2 text-sm border-t border-slate-100 pt-2">
                           <span>Bài {l.order}. {l.title}</span>
-                          <select aria-label={`Trạng thái bài ${l.order}`} className={`border border-slate-300 rounded px-1 py-1 bg-white ${info.cls}`} value={st}
+                          <Select aria-label={`Trạng thái bài ${l.order}`} className={`h-9 w-auto py-1 ${info.cls}`} value={st}
                             onChange={e => stemPlanActions.setStatus(item.id, l.id, e.target.value as LessonStatus)}>
                             {STATUS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-                          </select>
+                          </Select>
                         </li>
                       )
                     })}
                   </ol>
                 </>
               ) : <p className="text-sm text-slate-500">Chọn môn để gán khóa học, sau đó có thể đổi sang khóa khác của cùng môn.</p>}
-            </section>
+            </CardContent></Card>
           )
         })}
           </div>

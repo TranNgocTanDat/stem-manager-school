@@ -1,11 +1,11 @@
 import type { Registration } from '../types'
 import { PROGRAM_LABEL, stemProgramLabels } from '../data/catalog'
+import { Badge } from './ui/badge'
 export default function ProgramBadges({ reg }: { reg: Registration }) {
-  const cls = 'inline-block rounded px-2 py-0.5 text-xs font-medium mr-1'
   return (
     <>
-      {reg.stem && <span className={`${cls} bg-brand-soft text-brand`}>STEM · {stemProgramLabels(reg.stem)}</span>}
-      {reg.digital && <span className={`${cls} bg-amber-100 text-amber-800`}>Công dân số · {PROGRAM_LABEL[reg.digital.program]}</span>}
+      {reg.stem && <Badge variant="secondary" className="mr-1">STEM · {stemProgramLabels(reg.stem)}</Badge>}
+      {reg.digital && <Badge variant="outline" className="mr-1 border-rose-200 bg-rose-50 text-rose-800">Công dân số · {PROGRAM_LABEL[reg.digital.program]}</Badge>}
     </>
   )
 }

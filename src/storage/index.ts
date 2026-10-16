@@ -1,5 +1,5 @@
 const PREFIX = 'stemmgr:'
-export const DATA_VERSION = 2
+export const DATA_VERSION = 3
 
 export const storage = {
   get<T>(key: string, fallback: T): T {

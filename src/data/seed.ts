@@ -50,6 +50,7 @@ const sourceRows: SourceRow[] = [
   { region: '', name: 'TH Hòa Lợi (TH Hòa Lợi, TH Nguyễn Thái Bình)', start: '2026-10-05', stem: [], digital: 'KDC', reported: [1, 2] },
   { region: '', name: 'TH Nguyễn Du', start: '2026-10-05', stem: ['ETECH'], digital: null, reported: [1, 2, 3] },
   { region: '', name: 'TH Tân Thành (TH Tân Thành, TH–THCS Tân Định, TH Đất Cuốc)', start: '2026-10-19', stem: ['KDI', 'ETECH'], digital: 'ETECH', reported: [1] },
+  { region: 'Thuận An', name: 'TH Bình Hòa', start: '2026-10-05', stem: ['KDI'], digital: 'ETECH', reported: [1, 2, 3] },
 ]
 
 const regionRows = [

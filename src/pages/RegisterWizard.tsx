@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
 import { registrationActions } from '../stores/actions'
 import { STEM_PROGRAMS, DIGITAL_PROGRAMS, PROGRAM_LABEL, gradesOfLevel, levelLabel } from '../data/catalog'
@@ -7,6 +7,12 @@ import GradePicker from '../components/GradePicker'
 import ScheduleForm from '../components/ScheduleForm'
 import { normTerms, weekStartOf, fmtDMY } from '../utils/dates'
 import type { StemProgram, DigitalProgram, Schedule } from '../types'
+import { BackLink } from '../components/ui/back-link'
+import { Button } from '../components/ui/button'
+import { Card, CardContent } from '../components/ui/card'
+import { Input } from '../components/ui/input'
+import { Badge } from '../components/ui/badge'
+import { Checkbox, Radio } from '../components/ui/checkbox'
 
 const steps = ['Chọn dịch vụ', 'Chọn chương trình', 'Chọn khối lớp', 'Lịch học', 'Xác nhận']
 
@@ -54,7 +60,7 @@ export default function RegisterWizard() {
     <div className="flex gap-3">
       {opts.map(o => (
         <label key={o} className={`border rounded px-4 py-2 cursor-pointer ${val === o ? 'border-brand bg-brand-soft' : 'border-slate-300 bg-white'}`}>
-          <input type="radio" className="mr-2" name={name} checked={val === o} onChange={() => set(o as never)} />{PROGRAM_LABEL[o]}
+          <Radio className="mr-2" name={name} checked={val === o} onChange={() => set(o as never)} />{PROGRAM_LABEL[o]}
         </label>
       ))}
     </div>
@@ -62,17 +68,17 @@ export default function RegisterWizard() {
 
   return (
     <div className="max-w-xl">
-      <Link className="text-sm text-brand hover:underline" to={`/schools/${school.id}`}>{school.name}</Link>
-      <h2 className="text-2xl font-semibold mt-2 mb-4">Đăng ký chương trình</h2>
-      <ol className="flex gap-2 mb-6 text-sm flex-wrap">
-        {steps.map((s, i) => <li key={s} className={`rounded px-3 py-1 ${i === step ? 'bg-brand text-white' : i < step ? 'bg-brand-soft text-brand' : 'bg-slate-200 text-slate-600'}`}>{i + 1}. {s}</li>)}
+      <BackLink to={`/schools/${school.id}`} label={`Trở về ${school.name}`} />
+      <h2 className="mb-4 mt-2 text-2xl font-semibold">Đăng ký chương trình</h2>
+      <ol className="mb-6 flex flex-wrap gap-2 text-sm">
+        {steps.map((s, i) => <li key={s}><Badge variant={i === step ? 'default' : i < step ? 'secondary' : 'outline'} className={i === step ? 'rounded-md px-3 py-1.5' : 'rounded-md px-3 py-1.5 text-slate-500'}>{i + 1}. {s}</Badge></li>)}
       </ol>
-      <div className="bg-white border border-slate-200 rounded p-5">
+      <Card className="max-w-2xl"><CardContent className="p-5">
         {step === 0 && (
           <div className="space-y-3">
-            <label className="block text-sm">Năm học<input className="mt-1 w-full border border-slate-300 rounded px-2 py-1.5" value={year} onChange={e => setYear(e.target.value)} /></label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={useStem} onChange={e => setUseStem(e.target.checked)} />STEM</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={useDigital} onChange={e => setUseDigital(e.target.checked)} />Công dân số</label>
+            <label className="block text-sm">Năm học<Input className="mt-1" value={year} onChange={e => setYear(e.target.value)} /></label>
+            <label className="flex items-center gap-2"><Checkbox checked={useStem} onChange={e => setUseStem(e.target.checked)} />STEM</label>
+            <label className="flex items-center gap-2"><Checkbox checked={useDigital} onChange={e => setUseDigital(e.target.checked)} />Công dân số</label>
           </div>
         )}
         {step === 1 && (
@@ -104,11 +110,11 @@ export default function RegisterWizard() {
           </ul>
         )}
         {err && <p className="text-sm text-red-600 mt-3" role="alert">{err}</p>}
-      </div>
-      <div className="flex justify-between mt-4">
-        <button className="px-4 py-2 rounded border border-slate-300 disabled:opacity-40" disabled={step === 0} onClick={() => setStep(step - 1)}>Quay lại</button>
-        {step < 4 ? <button className="px-4 py-2 rounded bg-brand text-white" onClick={next}>Tiếp tục</button>
-          : <button className="px-4 py-2 rounded bg-brand text-white" onClick={save}>Lưu đăng ký</button>}
+      </CardContent></Card>
+      <div className="mt-4 flex max-w-2xl justify-between">
+        <Button variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>Quay lại</Button>
+        {step < 4 ? <Button onClick={next}>Tiếp tục</Button>
+          : <Button onClick={save}>Lưu đăng ký</Button>}
       </div>
     </div>
   )

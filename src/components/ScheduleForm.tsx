@@ -1,12 +1,12 @@
 import type { Schedule, TermNo } from '../types'
 import { addDays, fmtDM, fmtDMY, weekStartOf, WEEKS_PER_TERM } from '../utils/dates'
+import { Input } from './ui/input'
 
 const TERMS: TermNo[] = [1, 2, 3, 4]
 const range = (start: string) => {
   const m = weekStartOf(start)
   return `Thứ 2 ${fmtDM(m)} đến thứ 6 ${fmtDMY(addDays(m, 7 * (WEEKS_PER_TERM - 1) + 4))}`
 }
-const inp = 'mt-1 border border-slate-300 rounded px-2 py-1.5 bg-white'
 
 export default function ScheduleForm({ stem, digital, value, onChange }: { stem: boolean; digital: boolean; value: Schedule; onChange: (v: Schedule) => void }) {
   const setTerm = (t: TermNo, v: string) => {
@@ -25,7 +25,7 @@ export default function ScheduleForm({ stem, digital, value, onChange }: { stem:
           <div className="grid sm:grid-cols-2 gap-3">
             {TERMS.map(t => (
               <label key={t} className="block text-sm">Học phần {t} (Học kỳ {t <= 2 ? 1 : 2})
-                <input type="date" className={`${inp} w-full`} value={value.termStarts[t] ?? ''} onChange={e => setTerm(t, e.target.value)} />
+                <Input type="date" className="mt-1 w-full" value={value.termStarts[t] ?? ''} onChange={e => setTerm(t, e.target.value)} />
                 {value.termStarts[t] && <span className="text-xs text-slate-500">{range(value.termStarts[t]!)}</span>}
               </label>
             ))}
@@ -34,7 +34,7 @@ export default function ScheduleForm({ stem, digital, value, onChange }: { stem:
       )}
       {digital && (
         <label className="block text-sm"><span className="font-medium">Công dân số: ngày bắt đầu</span>
-          <input type="date" className={`${inp} block`} value={value.startDate} onChange={e => onChange({ ...value, startDate: e.target.value })} />
+          <Input type="date" className="mt-1 block w-auto" value={value.startDate} onChange={e => onChange({ ...value, startDate: e.target.value })} />
           <span className="text-xs text-slate-500">Mỗi tuần một bài, từ thứ 2 đến thứ 6.</span>
         </label>
       )}

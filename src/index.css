@@ -1,3 +1,45 @@
 @import "tailwindcss";
-@theme { --color-brand: #0f766e; --color-brand-soft: #ccfbf1; --color-ink: #1e293b; }
-body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--color-ink); background: #f8fafc; }
+@theme { --color-brand: #b91c1c; --color-brand-soft: #fee2e2; --color-ink: #1e293b; }
+@layer base {
+  :root {
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --primary: 0 72% 42%;
+    --primary-foreground: 0 0% 100%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 47%;
+    --border: 214 32% 91%;
+    --ring: 0 72% 51%;
+    --radius: 0.75rem;
+  }
+  * { border-color: hsl(var(--border)); }
+  body { min-width: 320px; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--color-ink); background: #f8fafc; }
+  button:not(:disabled) { cursor: pointer; }
+  button {
+    display: inline-flex;
+    min-height: 2.25rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25rem;
+    transition: color 150ms, background-color 150ms, border-color 150ms, box-shadow 150ms;
+  }
+  button:disabled { cursor: not-allowed; opacity: 0.5; }
+  table { border-collapse: collapse; }
+  thead th { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #64748b; }
+  tbody tr { transition: background-color 150ms; }
+  tbody tr:hover { background-color: #fff7f7; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea {
+    border-radius: var(--radius);
+    border-color: hsl(var(--border));
+  }
+  input[type="checkbox"], input[type="radio"] { accent-color: #b91c1c; }
+  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+}

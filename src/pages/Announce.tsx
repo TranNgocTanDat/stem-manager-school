@@ -7,6 +7,10 @@ import ScheduleForm from '../components/ScheduleForm'
 import { PROGRAM_LABEL, stemProgramLabels } from '../data/catalog'
 import { fmtDM, fmtDMY, mondayOf, todayISO } from '../utils/dates'
 import type { Announcement, Schedule, ServiceKey } from '../types'
+import { BackLink } from '../components/ui/back-link'
+import { Button } from '../components/ui/button'
+import { Textarea } from '../components/ui/textarea'
+import { Card, CardContent } from '../components/ui/card'
 
 function AnnounceModal({ title, message, ann, onMark, onUnmark, onClose }:
   { title: string; message: string; ann?: Announcement; onMark: (text: string) => void; onUnmark: () => void; onClose: () => void }) {
@@ -23,23 +27,23 @@ function AnnounceModal({ title, message, ann, onMark, onUnmark, onClose }:
   }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="bg-white rounded p-5 w-full max-w-xl">
+      <Card className="w-full max-w-xl shadow-xl"><CardContent className="p-5">
         <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
           <h3 className="text-lg font-semibold">{title}</h3>
           {ann && <span className="rounded px-2 py-0.5 text-xs font-medium bg-brand-soft text-brand">{ann.announcedAt ? `Đã báo lúc ${new Date(ann.announcedAt).toLocaleString('vi-VN')}` : 'Đã báo'}</span>}
         </div>
-        <textarea ref={ref} className="w-full border border-slate-300 rounded p-2 text-sm h-64 read-only:bg-slate-50" value={text} readOnly={!!ann} onChange={e => setText(e.target.value)} aria-label="Nội dung thông báo" />
+        <Textarea ref={ref} className="h-64 read-only:bg-slate-50" value={text} readOnly={!!ann} onChange={e => setText(e.target.value)} aria-label="Nội dung thông báo" />
         {!ann && <p className="text-xs text-slate-500 mt-1">Có thể chỉnh nội dung trước khi sao chép.</p>}
         <div className="flex justify-between items-center gap-2 mt-4 flex-wrap">
-          <div>{ann && <button className="text-sm text-red-600" onClick={onUnmark}>Bỏ đánh dấu đã báo</button>}</div>
+          <div>{ann && <Button variant="ghost" className="text-red-700" onClick={onUnmark}>Bỏ đánh dấu đã báo</Button>}</div>
           <div className="flex gap-2 items-center">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
-            <button className="px-4 py-2 rounded border border-slate-300" onClick={copy}>Sao chép</button>
-            {!ann && <button className="px-4 py-2 rounded bg-brand text-white" onClick={() => onMark(text)}>Đã báo</button>}
-            <button className="px-4 py-2 rounded border border-slate-300" onClick={onClose}>Đóng</button>
+            <Button variant="outline" onClick={copy}>Sao chép</Button>
+            {!ann && <Button onClick={() => onMark(text)}>Đã báo</Button>}
+            <Button variant="outline" onClick={onClose}>Đóng</Button>
           </div>
         </div>
-      </div>
+      </CardContent></Card>
     </div>
   )
 }
@@ -64,20 +68,19 @@ export default function Announce() {
 
   return (
     <div>
-      <Link className="text-sm text-brand hover:underline" to={`/schools/${school.id}`}>{school.name}</Link>
+      <BackLink to={`/schools/${school.id}`} label={`Trở về ${school.name}`} />
       <div className="flex items-center justify-between mt-2 mb-4 flex-wrap gap-2">
         <h2 className="text-2xl font-semibold">Lịch học &amp; báo bài · {reg.academicYear}</h2>
-        <button className="px-3 py-2 rounded border border-slate-300"
-          onClick={() => setEditSched({ termStarts: reg.stem?.termStarts ?? {}, startDate: reg.digital?.startDate ?? '' })}>Sửa lịch bắt đầu</button>
+        <Button variant="outline"
+          onClick={() => setEditSched({ termStarts: reg.stem?.termStarts ?? {}, startDate: reg.digital?.startDate ?? '' })}>Sửa lịch bắt đầu</Button>
       </div>
 
       {services.length > 1 && (
         <div className="flex gap-1 mb-4" role="tablist">
           {services.map(s => (
-            <button key={s} role="tab" aria-selected={s === service} onClick={() => setTab(s)}
-              className={`px-3 py-1.5 rounded text-sm border ${s === service ? 'bg-brand text-white border-brand' : 'bg-white border-slate-300'}`}>
+            <Button key={s} size="sm" variant={s === service ? 'default' : 'outline'} role="tab" aria-selected={s === service} onClick={() => setTab(s)}>
               {s === 'stem' ? 'STEM' : 'Công dân số'}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -105,7 +108,7 @@ export default function Announce() {
                     <td className="p-2">{grades.length ? 'Lớp ' + grades.join(', ') : <span className="text-slate-400">Chưa xếp</span>}</td>
                     <td className="p-2">{ann ? <span className="rounded px-2 py-0.5 text-xs font-medium bg-brand-soft text-brand">Đã báo</span> : <span className="text-slate-500">Chưa báo</span>}</td>
                     <td className="p-2 text-right">
-                      {r.items.length > 0 && <button className="px-3 py-1 rounded bg-brand text-white" onClick={() => setModal(r)}>{ann ? 'Xem thông báo' : 'Báo bài'}</button>}
+                      {r.items.length > 0 && <Button size="sm" onClick={() => setModal(r)}>{ann ? 'Xem thông báo' : 'Báo bài'}</Button>}
                     </td>
                   </tr>
                 )
@@ -123,14 +126,14 @@ export default function Announce() {
       )}
       {editSched && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true">
-          <div className="bg-white rounded p-5 w-full max-w-lg">
+          <Card className="w-full max-w-lg shadow-xl"><CardContent className="p-5">
             <h3 className="text-lg font-semibold mb-3">Lịch bắt đầu</h3>
             <ScheduleForm stem={!!reg.stem} digital={!!reg.digital} value={editSched} onChange={setEditSched} />
             <div className="flex justify-end gap-2 mt-4">
-              <button className="px-4 py-2 rounded border border-slate-300" onClick={() => setEditSched(null)}>Hủy</button>
-              <button className="px-4 py-2 rounded bg-brand text-white" onClick={() => { registrationActions.setSchedule(reg.id, editSched); setEditSched(null) }}>Lưu lịch</button>
+              <Button variant="outline" onClick={() => setEditSched(null)}>Hủy</Button>
+              <Button onClick={() => { registrationActions.setSchedule(reg.id, editSched); setEditSched(null) }}>Lưu lịch</Button>
             </div>
-          </div>
+          </CardContent></Card>
         </div>
       )}
     </div>
