@@ -29,7 +29,7 @@ export default function RegisterWizard() {
   const [digital, setDigital] = useState<DigitalProgram>('KDC')
   const [stemGrades, setStemGrades] = useState<number[]>([])
   const [digitalGrades, setDigitalGrades] = useState<number[]>([])
-  const [sched, setSched] = useState<Schedule>({ termStarts: {}, startDate: '' })
+  const [sched, setSched] = useState<Schedule>({ termStarts: {}, startDate: '', stemStudyDay: 'MONDAY', digitalStudyDay: 'MONDAY' })
   const [err, setErr] = useState('')
   if (!school) return <p>Không tìm thấy trường.</p>
   const levelGrades = gradesOfLevel(school.level)
@@ -48,13 +48,13 @@ export default function RegisterWizard() {
     }
     setStep(step + 1)
   }
-  const save = () => {
-    registrationActions.add({
+  const save = async () => {
+    const registrationId = await registrationActions.add({
       schoolId: school.id, academicYear: year.trim(),
-      ...(useStem && { stem: { program: stem, grades: stemGrades, termStarts: normTerms(sched.termStarts) } }),
-      ...(useDigital && { digital: { program: digital, grades: digitalGrades, startDate: sched.startDate ? weekStartOf(sched.startDate) : undefined } }),
+      ...(useStem && { stem: { program: stem, grades: stemGrades, termStarts: normTerms(sched.termStarts), studyDay: sched.stemStudyDay ?? 'MONDAY' } }),
+      ...(useDigital && { digital: { program: digital, grades: digitalGrades, startDate: sched.startDate ? weekStartOf(sched.startDate) : undefined, studyDay: sched.digitalStudyDay ?? 'MONDAY' } }),
     })
-    nav(`/schools/${school.id}`)
+    if (registrationId) nav(`/schools/${school.id}`)
   }
   const radio = (name: string, opts: readonly string[], val: string, set: (v: never) => void) => (
     <div className="flex gap-3">
@@ -114,7 +114,7 @@ export default function RegisterWizard() {
       <div className="mt-4 flex max-w-2xl justify-between">
         <Button variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>Quay lại</Button>
         {step < 4 ? <Button onClick={next}>Tiếp tục</Button>
-          : <Button onClick={save}>Lưu đăng ký</Button>}
+          : <Button onClick={() => void save()}>Lưu đăng ký</Button>}
       </div>
     </div>
   )

@@ -50,7 +50,7 @@ function SystemProgressCard({ title, count, accent }: { title: string; count: Co
 
 export default function Dashboard() {
   const [page, setPage] = useState(1)
-  const { schools, registrations, stemPlans, digitalPlans, progress, announcements, schoolClosures } = useAppStore()
+  const { schools, registrations, stemPlans, digitalPlans, progress, announcements, schoolClosures, holidays } = useAppStore()
   const stats = registrations.map(r => ({ r, ...registrationStats(r, stemPlans, digitalPlans, progress) }))
   const zero = { done: 0, doing: 0, total: 0 }
   const stemAll = stats.reduce((a, s) => sum(a, s.stem), zero)
@@ -73,7 +73,7 @@ export default function Dashboard() {
     const school = schools.find(s => s.id === r.schoolId)
     if (!school) return []
     return (['stem', 'digital'] as const).flatMap(service => r[service]
-      ? reportableWeeks(r, service, stemPlans, digitalPlans, announcements, schoolClosures)
+      ? reportableWeeks(r, service, stemPlans, digitalPlans, announcements, schoolClosures, holidays)
         .filter(w => w.items.length > 0 && !announcements.some(a => a.key === annKey(r.id, service, w.weekStart)))
         .map(week => ({ r, school, service, week, program: service === 'stem' ? stemProgramLabels(r.stem!) : PROGRAM_LABEL[r.digital!.program] }))
       : [])

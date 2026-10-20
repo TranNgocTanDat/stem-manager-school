@@ -17,7 +17,7 @@ type TaskRow = { reg: Registration; school: { id: string; name: string; code: st
 
 export default function Announcements() {
   const [searchParams] = useSearchParams()
-  const { schools, registrations, regions, stemPlans, digitalPlans, announcements, schoolClosures } = useAppStore()
+  const { schools, registrations, regions, stemPlans, digitalPlans, announcements, schoolClosures, holidays } = useAppStore()
   const [schoolQuery, setSchoolQuery] = useState('')
   const [serviceFilter, setServiceFilter] = useState<'ALL' | ServiceKey>('ALL')
   const [regionFilter, setRegionFilter] = useState('ALL')
@@ -38,13 +38,13 @@ export default function Announcements() {
     if (!school) return []
     return (['stem', 'digital'] as const).flatMap(service => {
       if (!reg[service]) return []
-      return reportableWeeks(reg, service, stemPlans, digitalPlans, announcements, schoolClosures).filter(week => week.items.length > 0).map(week => ({
+      return reportableWeeks(reg, service, stemPlans, digitalPlans, announcements, schoolClosures, holidays).filter(week => week.items.length > 0).map(week => ({
         reg, school, service, week,
         announcement: announcements.find(a => a.key === annKey(reg.id, service, week.weekStart)),
       }))
     })
   }).sort((a, b) => a.school.name.localeCompare(b.school.name, 'vi') || a.week.weekStart.localeCompare(b.week.weekStart) || a.service.localeCompare(b.service)),
-  [registrations, schools, stemPlans, digitalPlans, announcements, schoolClosures])
+  [registrations, schools, stemPlans, digitalPlans, announcements, schoolClosures, holidays])
 
   const matchesGeneralFilters = (row: TaskRow, query: string) => {
     if (serviceFilter !== 'ALL' && serviceFilter !== row.service) return false

@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 type Draft = Omit<School, 'id' | 'createdAt'>
 const empty: Draft = { name: '', code: '', address: '', contactName: '', phone: '', level: 'PRIMARY', regionId: '' }
 
-export default function SchoolForm({ school, regions, levelLocked, onSave, onClose }: { school?: School; regions: Region[]; levelLocked?: boolean; onSave: (d: Draft) => void; onClose: () => void }) {
+export default function SchoolForm({ school, regions, levelLocked, onSave, onClose }: { school?: School; regions: Region[]; levelLocked?: boolean; onSave: (d: Draft) => void | Promise<void>; onClose: () => void }) {
   const [d, setD] = useState<Draft>(school ? { name: school.name, code: school.code, address: school.address, contactName: school.contactName, phone: school.phone, level: school.level, regionId: school.regionId } : { ...empty, regionId: regions.find(r => r.id !== 'region-unassigned')?.id ?? '' })
   const [err, setErr] = useState('')
   const field = (key: Exclude<keyof Draft, 'level' | 'regionId'>, label: string) => (
@@ -19,17 +19,18 @@ export default function SchoolForm({ school, regions, levelLocked, onSave, onClo
     </label>
   )
   const submit = () => {
-    if (!d.name.trim() || !d.code.trim()) return setErr('Nhập tên trường và mã trường.')
+    if (!d.name.trim()) return setErr('Nhập tên trường.')
     if (!school && (!d.regionId || d.regionId === 'region-unassigned')) return setErr('Chọn khu vực trước khi thêm trường. Hãy tạo khu vực nếu danh sách chưa có.')
     if (!regions.some(r => r.id === d.regionId)) return setErr('Chọn một khu vực hợp lệ.')
-    onSave({ ...d, name: d.name.trim(), code: d.code.trim().toUpperCase() })
+    void onSave({ ...d, name: d.name.trim(), code: school?.code ?? '' })
   }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true">
       <Card className="w-full max-w-lg shadow-xl">
         <CardHeader><CardTitle className="text-lg">{school ? 'Sửa thông tin trường' : 'Thêm trường mới'}</CardTitle><p className="text-sm text-slate-500">Cập nhật thông tin nhận diện, khu vực và liên hệ.</p></CardHeader>
         <CardContent>
-        {field('name', 'Tên trường')}{field('code', 'Mã trường')}
+        {field('name', 'Tên trường')}
+        {school ? <label className="mb-3 block text-sm">Mã trường<Input className="mt-1 bg-slate-50 text-slate-500" value={school.code} readOnly disabled /><span className="mt-1 block text-xs text-slate-500">Mã trường được backend cấp và giữ cố định.</span></label> : <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Mã trường sẽ được hệ thống tự tạo sau khi lưu.</p>}
         <label className="block text-sm mb-3">Khu vực
           <Select className="mt-1" value={d.regionId} onChange={e => setD({ ...d, regionId: e.target.value })}>
             <option value="">Chọn khu vực</option>

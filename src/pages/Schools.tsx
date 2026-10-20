@@ -71,7 +71,7 @@ export default function Schools() {
   const firstVisible = rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0
   const lastVisible = Math.min(currentPage * PAGE_SIZE, rows.length)
 
-  const remove = (s: School) => { if (confirm(`Xóa "${s.name}" cùng toàn bộ đăng ký và kế hoạch của trường?`)) schoolActions.remove(s.id) }
+  const remove = (s: School) => { if (confirm(`Xóa trường "${s.name}"? Trường cần xóa hết đăng ký trước khi có thể xóa.`)) void schoolActions.remove(s.id) }
   const schoolCount = schools.length
   const stemCount = schools.filter(s => registrations.some(r => r.schoolId === s.id && r.stem)).length
   const digitalCount = schools.filter(s => registrations.some(r => r.schoolId === s.id && r.digital)).length
@@ -215,9 +215,9 @@ export default function Schools() {
         </div>
       </div>}
 
-      {form && <SchoolForm school={form.school} regions={regions} levelLocked={!!form.school && registrations.some(r => r.schoolId === form.school!.id)} onClose={() => setForm(null)} onSave={d => {
-        if (form.school) { schoolActions.edit(form.school.id, d); setForm(null) }
-        else { const id = schoolActions.add(d); setForm(null); nav(`/schools/${id}`) }
+      {form && <SchoolForm school={form.school} regions={regions} levelLocked={!!form.school && registrations.some(r => r.schoolId === form.school!.id)} onClose={() => setForm(null)} onSave={async d => {
+        if (form.school) { await schoolActions.edit(form.school.id, d); setForm(null) }
+        else { const id = await schoolActions.add(d); if (id) { setForm(null); nav(`/schools/${id}`) } }
       }} />}
     </div>
   )

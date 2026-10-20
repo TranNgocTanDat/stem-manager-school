@@ -50,7 +50,7 @@ function AnnounceModal({ title, message, ann, onMark, onUnmark, onClose }:
 
 export default function Announce() {
   const { id, registrationId } = useParams()
-  const { schools, registrations, stemPlans, digitalPlans, announcements, schoolClosures } = useAppStore()
+  const { schools, registrations, stemPlans, digitalPlans, announcements, schoolClosures, holidays } = useAppStore()
   const [tab, setTab] = useState<ServiceKey | null>(null)
   const [modal, setModal] = useState<WeekRow | null>(null)
   const [editSched, setEditSched] = useState<Schedule | null>(null)
@@ -60,7 +60,7 @@ export default function Announce() {
 
   const services = (['stem', 'digital'] as const).filter(s => reg[s])
   const service: ServiceKey = tab && services.includes(tab) ? tab : services[0]
-  const rows = reportableWeeks(reg, service, stemPlans, digitalPlans, announcements, schoolClosures)
+  const rows = reportableWeeks(reg, service, stemPlans, digitalPlans, announcements, schoolClosures, holidays)
   const annOf = (weekStart: string) => announcements.find(a => a.key === annKey(reg.id, service, weekStart))
   const announced = rows.filter(r => annOf(r.weekStart)).length
   const currentWeek = mondayOf(todayISO())
@@ -72,7 +72,7 @@ export default function Announce() {
       <div className="flex items-center justify-between mt-2 mb-4 flex-wrap gap-2">
         <h2 className="text-2xl font-semibold">Lịch học &amp; báo bài · {reg.academicYear}</h2>
         <Button variant="outline"
-          onClick={() => setEditSched({ termStarts: reg.stem?.termStarts ?? {}, startDate: reg.digital?.startDate ?? '' })}>Sửa lịch bắt đầu</Button>
+          onClick={() => setEditSched({ termStarts: reg.stem?.termStarts ?? {}, startDate: reg.digital?.startDate ?? '', stemStudyDay: reg.stem?.studyDay ?? 'MONDAY', digitalStudyDay: reg.digital?.studyDay ?? 'MONDAY' })}>Sửa lịch bắt đầu</Button>
       </div>
 
       {services.length > 1 && (
@@ -103,7 +103,7 @@ export default function Announce() {
                   <tr key={r.weekStart} className={`border-t border-slate-200 ${r.weekStart === currentWeek ? 'bg-brand-soft/40' : ''}`}>
                     <td className="p-2">{r.label}{r.weekStart === currentWeek && <span className="ml-2 text-xs font-medium text-brand">Tuần này</span>}</td>
                     <td className="p-2 whitespace-nowrap">{fmtDM(r.weekStart)} - {fmtDMY(r.weekEnd)}
-                      {[...new Set(r.items.map(i => i.originalWeekStart).filter((d): d is string => !!d && d !== r.weekStart))].map(d => <div key={d} className="text-xs text-amber-800">Dời từ tuần {fmtDM(d)}</div>)}
+                      {[...new Set(r.items.map(i => i.originalWeekStart).filter((d): d is string => !!d && d !== r.weekStart))].map(d => <div key={d} className="text-xs text-amber-800">Dời từ tuần {fmtDM(d)}{r.movedReason ? ` · ${r.movedReason}` : ''}</div>)}
                     </td>
                     <td className="p-2">{grades.length ? 'Lớp ' + grades.join(', ') : <span className="text-slate-400">Chưa xếp</span>}</td>
                     <td className="p-2">{ann ? <span className="rounded px-2 py-0.5 text-xs font-medium bg-brand-soft text-brand">Đã báo</span> : <span className="text-slate-500">Chưa báo</span>}</td>

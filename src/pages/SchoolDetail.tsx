@@ -144,7 +144,7 @@ export default function SchoolDetail() {
         </div>
       </section>
 
-      {editing && <SchoolForm school={school} regions={regions} levelLocked={regs.length > 0} onClose={() => setEditing(false)} onSave={d => { schoolActions.edit(school.id, d); setEditing(false) }} />}
+      {editing && <SchoolForm school={school} regions={regions} levelLocked={regs.length > 0} onClose={() => setEditing(false)} onSave={async d => { await schoolActions.edit(school.id, d); setEditing(false) }} />}
       {gradeEdit && <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
         <Card className="w-full max-w-md shadow-xl">
           <CardHeader><CardTitle className="text-lg">Chỉnh sửa khối lớp</CardTitle><p className="text-sm text-slate-500">Chọn các khối đang tham gia {gradeEdit.svc === 'stem' ? 'STEM' : 'Công dân số'}.</p></CardHeader>

@@ -83,7 +83,7 @@ export default function StemPlan() {
                   <label className="block text-sm mb-3">Khóa học
                     <Select className="mt-1" value={course.id}
                       onChange={e => stemPlanActions.setCourse(reg.id, grade, term, e.target.value)}>
-                      {options(course.subject, term).map(c => <option key={c.id} value={c.id}>{c.code} · {lessonsOfCourse(c.id)[0]?.title}</option>)}
+                      {options(course.subject, term).map(c => <option key={c.id} value={c.id}>{c.code}</option>)}
                     </Select>
                   </label>
                   <ol className="space-y-2">

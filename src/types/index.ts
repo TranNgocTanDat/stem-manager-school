@@ -11,8 +11,8 @@ export interface Region { id: string; name: string }
 export interface School { id: string; name: string; code: string; address: string; contactName: string; phone: string; level: SchoolLevel; regionId: string; createdAt: string }
 export interface Registration {
   id: string; schoolId: string; academicYear: string
-  stem?: { program: StemProgram; programs?: StemProgram[]; grades: number[]; termStarts?: Partial<Record<TermNo, string>> }
-  digital?: { program: DigitalProgram; grades: number[]; startDate?: string }
+  stem?: { program: StemProgram; programs?: StemProgram[]; grades: number[]; termStarts?: Partial<Record<TermNo, string>>; studyDay?: string }
+  digital?: { program: DigitalProgram; grades: number[]; startDate?: string; studyDay?: string }
 }
 
 // Danh mục (cố định, sinh từ seed)
@@ -26,6 +26,7 @@ export interface DigitalPlanItem { id: string; registrationId: string; grade: nu
 export interface LessonProgress { key: string; status: LessonStatus; date?: string } // key = planItemId:lessonId
 
 // Lịch bắt đầu (ISO yyyy-mm-dd): STEM theo từng học phần, Công dân số một ngày chung
-export interface Schedule { termStarts: Partial<Record<TermNo, string>>; startDate: string }
+export interface Schedule { termStarts: Partial<Record<TermNo, string>>; startDate: string; stemStudyDay?: string; digitalStudyDay?: string }
 export interface Announcement { key: string; registrationId: string; service: ServiceKey; weekStart: string; message: string; announcedAt?: string }
 export interface SchoolClosure { id: string; schoolId: string; weekStart: string; reason: string }
+export interface Holiday { id: string; name: string; startDate: string; endDate: string }
