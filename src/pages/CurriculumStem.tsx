@@ -136,7 +136,7 @@ export default function CurriculumStem() {
       {visibleCourses.length === 0 ? <Card><CardContent className="p-8 text-center">
         <p className="font-medium text-slate-700">{!loaded ? 'Đang tải danh mục từ backend…' : 'Chưa có dữ liệu cho lựa chọn này'}</p>
         {loaded && <p className="mt-1 text-sm text-slate-500">Thử chọn chương trình, môn học hoặc khối khác.</p>}
-      </CardContent></Card> : <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      </CardContent></Card> : <div className="grid grid-cols-1 gap-4">
         {visibleCourses.map(course => {
           const courseLessons = course.lessons
           return <Card key={course.id} className="h-full overflow-hidden">
