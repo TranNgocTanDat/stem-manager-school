@@ -67,7 +67,7 @@ export default function CurriculumStem() {
     const payload = { order: Number(lessonDraft.order), title: lessonDraft.title.trim(), note: lessonDraft.note.trim(), driveImageUrl: lessonDraft.driveImageUrl.trim() }
     try {
       if (lessonDraft.id) await api.patch(`/curriculum/stem/lessons/${lessonDraft.id}`, payload)
-      else await api.post(`/curriculum/stem/courses/${lessonDraft.courseId}/lessons`, payload)
+      else await api.post(`/curriculum/stem/courses/${lessonDraft.courseId}/lessons`, [payload])
       setLessonDraft(null); await reloadCatalog(); toast(lessonDraft.id ? 'Đã cập nhật bài học STEM.' : 'Đã tạo bài học STEM.')
     }
     catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
