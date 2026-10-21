@@ -1,7 +1,7 @@
 export type ServiceType = 'STEM' | 'DIGITAL'
 export type StemProgram = 'KDI' | 'ETECH'
 export type DigitalProgram = 'KDC' | 'ETECH'
-export type StemSubject = 'TINKERING' | 'ROVER' | 'STRAWBEES' | 'RIO'
+export type StemSubject = 'TINKERING' | 'ROVER' | 'STRAWBEES' | 'ME' | 'THREE_D' | 'AI' | 'UNCODRIO' | 'RIO'
 export type SchoolLevel = 'PRIMARY' | 'MIDDLE' | 'HIGH'
 export type TermNo = 1 | 2 | 3 | 4
 export type ServiceKey = 'stem' | 'digital'

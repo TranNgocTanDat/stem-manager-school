@@ -8,6 +8,10 @@ export const SUBJECTS: { key: StemSubject; prefix: string; label: string; byGrad
   { key: 'TINKERING', prefix: 'Tink', label: 'Tinkering', byGrade: true },
   { key: 'ROVER', prefix: 'Rover', label: 'Rover', byGrade: false },
   { key: 'STRAWBEES', prefix: 'Straw', label: 'Strawbees', byGrade: false },
+  { key: 'ME', prefix: 'ME', label: 'ME', byGrade: false },
+  { key: 'THREE_D', prefix: '3D', label: '3D Design', byGrade: false },
+  { key: 'AI', prefix: 'AI', label: 'AI', byGrade: false },
+  { key: 'UNCODRIO', prefix: 'UnCodRio', label: 'UnCodRio', byGrade: false },
   { key: 'RIO', prefix: 'Rio', label: 'Rio', byGrade: false },
 ]
 export const PROGRAM_LABEL: Record<string, string> = { KDI: 'KDI', ETECH: 'ETech', KDC: 'KDC' }

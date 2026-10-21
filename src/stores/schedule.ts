@@ -2,8 +2,21 @@ import { stemCourses, lessonsOfCourse, digitalLessonsOf, PROGRAM_LABEL } from '.
 import { addDays, weekStartOf, fmtDM, fmtDMY, WEEKS_PER_TERM } from '../utils/dates'
 import type { Registration, ServiceKey, StemPlanItem, DigitalPlanItem, TermNo, Announcement, SchoolClosure, Holiday } from '../types'
 
-export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; term?: TermNo; originalWeekStart?: string; note?: string; driveImageUrl?: string }
+export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; periodLabel?: string; term?: TermNo; originalWeekStart?: string; note?: string; driveImageUrl?: string }
 export interface WeekRow { weekStart: string; weekEnd: string; label: string; items: WeekItem[]; movedReason?: string }
+
+function periodLabelFor(lessons: ReturnType<typeof lessonsOfCourse>, index: number): string {
+  const titleKey = (title: string) => title.trim().toLocaleLowerCase('vi')
+  const key = titleKey(lessons[index].title)
+  let first = index
+  let last = index
+  while (first > 0 && titleKey(lessons[first - 1].title) === key) first--
+  while (last + 1 < lessons.length && titleKey(lessons[last + 1].title) === key) last++
+  const count = last - first + 1
+  if (count === 1) return '1 tiết'
+  const part = index - first + 1
+  return part === 1 ? `Tiết ${part}/${count}` : `${part}/${count}`
+}
 
 export const annKey = (regId: string, service: ServiceKey, weekStart: string) => `${regId}:${service}:${weekStart}`
 
@@ -47,7 +60,7 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
         for (const p of stemPlans.filter(p => p.registrationId === reg.id && p.term === t && stem.grades.includes(p.grade))) {
           const course = stemCourses.find(c => c.id === p.courseId)
           const lesson = lessonsOfCourse(p.courseId)[i]
-          if (course && lesson) r.items.push({ grade: p.grade, code: course.code, title: lesson.title, lessonNo: i + 1, term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl })
+          if (course && lesson) r.items.push({ grade: p.grade, code: course.code, title: lesson.title, lessonNo: i + 1, periodLabel: periodLabelFor(lessonsOfCourse(p.courseId), i), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl })
         }
         scheduledWeek = addDays(scheduledWeek, 7)
       }
@@ -101,7 +114,7 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
   const prog = reg[service]?.program
   const movedFrom = [...new Set(row.items.map(i => i.originalWeekStart).filter((d): d is string => !!d && d !== row.weekStart))]
   const lines = row.items.flatMap(i => {
-    const lesson = service === 'stem' ? `Khối ${i.grade}: ${i.title} (Tiết ${i.lessonNo})` : `Khối ${i.grade}: ${i.title}`
+    const lesson = service === 'stem' ? `Khối ${i.grade}: ${i.title} (${i.periodLabel ?? '1 tiết'})` : `Khối ${i.grade}: ${i.title}`
     const note = i.note?.trim()
     return [lesson, ...(note ? [`Lưu ý Khối ${i.grade}: ${note}`] : [])]
   })
