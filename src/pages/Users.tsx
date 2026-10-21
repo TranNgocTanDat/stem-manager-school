@@ -36,7 +36,7 @@ export default function Users() {
   const [editing, setEditing] = useState<UserRow | null>(null)
   const [form, setForm] = useState<UserForm>(emptyForm)
   const [showCreate, setShowCreate] = useState(false)
-  const [draft, setDraft] = useState({ username: '', email: '', password: '', role: 'USER', regionId: '' })
+  const [draft, setDraft] = useState({ username: '', firstName: '', lastName: '', email: '', password: '', role: 'USER', regionId: '' })
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -137,11 +137,17 @@ export default function Users() {
         username: draft.username.trim(), email: draft.email.trim(), password: draft.password,
       })
       const created = resultOf<UserRow>(response.data)
-      await api.patch(`/users/${created.id}/access`, {
-        role: draft.role, regionId: draft.role === 'USER' ? draft.regionId : null,
+      await api.put(`/users/${created.id}`, {
+        username: draft.username.trim(),
+        firstName: draft.firstName.trim(),
+        lastName: draft.lastName.trim(),
+        email: draft.email.trim(),
+        dob: null,
+        role: draft.role,
+        regionId: draft.role === 'USER' ? draft.regionId : null,
       })
       setShowCreate(false)
-      setDraft({ username: '', email: '', password: '', role: 'USER', regionId: '' })
+      setDraft({ username: '', firstName: '', lastName: '', email: '', password: '', role: 'USER', regionId: '' })
       setNotice('Đã tạo tài khoản. Tài khoản đang chờ xác minh; admin có thể nhấn “Kích hoạt” ngay trong danh sách.')
       await load()
     } catch (e) {
@@ -200,12 +206,12 @@ export default function Users() {
   })
   const fields = (value: UserForm, setValue: (next: UserForm) => void) => <>
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <label className="block text-sm">Tên tài khoản<Input className="mt-1" minLength={3} required value={value.username} onChange={event => setValue({ ...value, username: event.target.value })} /></label>
+      <label className="block text-sm">Tên tài khoản<Input className="mt-1" minLength={3} required disabled={editing?.id === me?.id} value={value.username} onChange={event => setValue({ ...value, username: event.target.value })} />{editing?.id === me?.id && <span className="mt-1 block text-xs text-slate-500">Không đổi tên đăng nhập để giữ phiên admin hiện tại.</span>}</label>
       <label className="block text-sm">Email<Input className="mt-1" type="email" required value={value.email} onChange={event => setValue({ ...value, email: event.target.value })} /></label>
       <label className="block text-sm">Họ<Input className="mt-1" value={value.firstName} onChange={event => setValue({ ...value, firstName: event.target.value })} /></label>
       <label className="block text-sm">Tên<Input className="mt-1" value={value.lastName} onChange={event => setValue({ ...value, lastName: event.target.value })} /></label>
       <label className="block text-sm">Ngày sinh<Input className="mt-1" type="date" value={value.dob} onChange={event => setValue({ ...value, dob: event.target.value })} /></label>
-      <label className="block text-sm">Quyền<Select className="mt-1" value={value.role} onChange={event => setValue({ ...value, role: event.target.value, regionId: event.target.value === 'ADMIN' ? '' : value.regionId })}><option value="USER">USER — theo khu vực</option><option value="ADMIN">ADMIN — toàn hệ thống</option></Select></label>
+      <label className="block text-sm">Quyền<Select disabled={editing?.id === me?.id} className="mt-1" value={value.role} onChange={event => setValue({ ...value, role: event.target.value, regionId: event.target.value === 'ADMIN' ? '' : value.regionId })}><option value="USER">USER — theo khu vực</option><option value="ADMIN">ADMIN — toàn hệ thống</option></Select>{editing?.id === me?.id && <span className="mt-1 block text-xs text-slate-500">Không thể đổi quyền của tài khoản admin đang đăng nhập.</span>}</label>
     </div>
     {value.role === 'USER' && <label className="block text-sm">Khu vực<Select className="mt-1" required value={value.regionId} onChange={event => setValue({ ...value, regionId: event.target.value })}><option value="">Chọn khu vực</option>{regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}</Select></label>}
   </>
@@ -219,13 +225,13 @@ export default function Users() {
       <td className="px-4 py-3"><div className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ') || user.username}</div><div className="text-xs text-slate-500">@{user.username}</div></td>
       <td className="px-4 py-3">{user.email}</td><td className="px-4 py-3">{isAdmin(user) ? 'ADMIN' : 'USER'}</td><td className="px-4 py-3">{user.regionName || (isAdmin(user) ? 'Toàn hệ thống' : 'Chưa gán')}</td>
       <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${user.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{user.enabled ? 'Đã kích hoạt' : 'Chờ xác minh'}</span></td>
-      <td className="px-4 py-3"><div className="flex justify-end gap-1">{!user.enabled && <Button size="sm" disabled={busy} onClick={() => void activate(user)}>Kích hoạt</Button>}<Button size="sm" variant="outline" disabled={busy || user.id === me.id} onClick={() => startEdit(user)}>Sửa</Button>{user.id !== me.id && <Button size="sm" variant="ghost" className="text-red-700" disabled={busy} onClick={() => void remove(user)}>Xóa</Button>}</div></td>
+      <td className="px-4 py-3"><div className="flex justify-end gap-1">{!user.enabled && <Button size="sm" disabled={busy} onClick={() => void activate(user)}>Kích hoạt</Button>}<Button size="sm" variant="outline" disabled={busy} onClick={() => startEdit(user)}>Sửa</Button>{user.id !== me.id && <Button size="sm" variant="ghost" className="text-red-700" disabled={busy} onClick={() => void remove(user)}>Xóa</Button>}</div></td>
     </tr>)}{filtered.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">{busy ? 'Đang tải…' : 'Không có người dùng phù hợp.'}</td></tr>}</tbody></table></Card>
 
     {(editing || showCreate) && <div className="fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={editing ? event => void saveEdit(event) : event => void createUser(event)} className="my-auto max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
       <div><h3 className="text-lg font-semibold">{editing ? `Sửa người dùng · ${editing.username}` : 'Thêm người dùng'}</h3><p className="text-sm text-slate-500">{editing ? 'Cập nhật hồ sơ, quyền và khu vực.' : 'Tài khoản mới sẽ ở trạng thái chờ xác minh đến khi admin kích hoạt.'}</p></div>
       {editing ? fields(form, setForm) : <>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="block text-sm">Tên tài khoản<Input className="mt-1" minLength={3} required value={draft.username} onChange={event => setDraft({ ...draft, username: event.target.value })} /></label><label className="block text-sm">Email<Input className="mt-1" type="email" required value={draft.email} onChange={event => setDraft({ ...draft, email: event.target.value })} /></label></div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="block text-sm">Tên tài khoản<Input className="mt-1" minLength={3} required value={draft.username} onChange={event => setDraft({ ...draft, username: event.target.value })} /></label><label className="block text-sm">Email<Input className="mt-1" type="email" required value={draft.email} onChange={event => setDraft({ ...draft, email: event.target.value })} /></label><label className="block text-sm">Họ<Input className="mt-1" value={draft.firstName} onChange={event => setDraft({ ...draft, firstName: event.target.value })} /></label><label className="block text-sm">Tên<Input className="mt-1" value={draft.lastName} onChange={event => setDraft({ ...draft, lastName: event.target.value })} /></label></div>
         <label className="block text-sm">Mật khẩu ban đầu<Input className="mt-1" type="password" minLength={3} required value={draft.password} onChange={event => setDraft({ ...draft, password: event.target.value })} /></label>
         <label className="block text-sm">Quyền<Select className="mt-1" value={draft.role} onChange={event => setDraft({ ...draft, role: event.target.value, regionId: event.target.value === 'ADMIN' ? '' : draft.regionId })}><option value="USER">USER — theo khu vực</option><option value="ADMIN">ADMIN — toàn hệ thống</option></Select></label>
         {draft.role === 'USER' && <label className="block text-sm">Khu vực<Select className="mt-1" required value={draft.regionId} onChange={event => setDraft({ ...draft, regionId: event.target.value })}><option value="">Chọn khu vực</option>{regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}</Select></label>}
