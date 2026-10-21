@@ -57,7 +57,7 @@ export default function Schools() {
   const [page, setPage] = useState(1)
   const [form, setForm] = useState<{ school?: School } | null>(null)
 
-  const rows = schools.map(s => {
+  const rows = [...schools].sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true })).map(s => {
     const regs = registrations.filter(x => x.schoolId === s.id)
     return { s, regs, stem: regs.some(x => x.stem), digital: regs.some(x => x.digital), region: regions.find(area => area.id === s.regionId) }
   }).filter(({ s, stem, digital }) => {
@@ -105,7 +105,7 @@ export default function Schools() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">Tìm kiếm &amp; bộ lọc</h3>
-              <p className="mt-0.5 text-xs text-slate-500">Thu hẹp danh sách theo tên, khu vực hoặc chương trình.</p>
+              <p className="mt-0.5 text-xs text-slate-500">Danh sách xếp theo mã trường; trường mới sẽ nằm cuối. Thu hẹp theo tên, khu vực hoặc chương trình.</p>
             </div>
             {hasActiveFilters && <Button variant="ghost" size="sm" className="text-red-700" onClick={() => { setQ(''); setRegionFilter('ALL'); setFilter('ALL'); setPage(1) }}>Xóa bộ lọc</Button>}
           </div>
