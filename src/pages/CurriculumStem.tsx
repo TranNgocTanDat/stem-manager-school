@@ -80,9 +80,26 @@ export default function CurriculumStem() {
   const subjectInfo = SUBJECTS.find(s => s.key === subject)!
   const normalizedLessonSearch = lessonSearch.trim().toLocaleLowerCase('vi')
   const visibleCourses = normalizedLessonSearch
-    ? apiCourses
-        .map(course => ({ ...course, lessons: course.lessons.filter(lesson => lesson.title.toLocaleLowerCase('vi').includes(normalizedLessonSearch)) }))
-        .filter(course => course.lessons.length > 0)
+    ? (() => {
+        const coursesByIdentity = new Map<string, CourseRow>()
+        apiCourses.filter(course => course.program === program).forEach(course => {
+          const matchingLessons = course.lessons.filter(lesson => lesson.title.toLocaleLowerCase('vi').includes(normalizedLessonSearch))
+          if (matchingLessons.length === 0) return
+          const identity = [course.program, course.subject, course.code.trim().toLocaleLowerCase('vi'), course.grade ?? '', course.module ?? '', course.part].join('|')
+          const existing = coursesByIdentity.get(identity)
+          if (!existing) {
+            coursesByIdentity.set(identity, { ...course, lessons: matchingLessons })
+            return
+          }
+          const lessonsByIdentity = new Map<string, CourseRow['lessons'][number]>()
+          ;[...existing.lessons, ...matchingLessons].forEach(lesson => {
+            const lessonIdentity = `${lesson.order}|${lesson.title.trim().toLocaleLowerCase('vi')}`
+            if (!lessonsByIdentity.has(lessonIdentity)) lessonsByIdentity.set(lessonIdentity, lesson)
+          })
+          coursesByIdentity.set(identity, { ...existing, lessons: [...lessonsByIdentity.values()].sort((a, b) => a.order - b.order) })
+        })
+        return [...coursesByIdentity.values()]
+      })()
     : apiCourses.filter(c => c.program === program && c.subject === subject && (grade === undefined || c.grade == null || c.grade === grade))
   const lessonCount = visibleCourses.reduce((total, course) => total + course.lessons.length, 0)
   const startAddLesson = (course:CourseRow) => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...course.lessons.map(l => l.order)) + 1), title: '', note: '', driveImageUrl: '' })
@@ -101,11 +118,11 @@ export default function CurriculumStem() {
         <CardContent className="p-4 sm:p-5">
           <div className="mb-4">
             <h3 className="text-sm font-semibold text-slate-900">Điều kiện hiển thị</h3>
-            <p className="mt-0.5 text-xs text-slate-500">Tìm bài học trên toàn bộ khóa STEM hoặc chọn bộ lọc để tra cứu.</p>
+            <p className="mt-0.5 text-xs text-slate-500">Tìm bài học trong chương trình đang chọn hoặc dùng bộ lọc môn học và khối lớp.</p>
           </div>
           <label className="mb-3 block min-w-0">
-            <span className="mb-1.5 block text-xs font-medium text-slate-600">Tìm bài học trong tất cả khóa học</span>
-            <Input type="search" value={lessonSearch} onChange={e => setLessonSearch(e.target.value)} placeholder="Nhập tên bài học cần tìm..." aria-label="Tìm bài học trong tất cả khóa học" />
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">Tìm bài học trong {PROGRAM_LABEL[program]}</span>
+            <Input type="search" value={lessonSearch} onChange={e => setLessonSearch(e.target.value)} placeholder="Nhập tên bài học cần tìm..." aria-label={`Tìm bài học trong ${PROGRAM_LABEL[program]}`} />
           </label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block min-w-0">
@@ -135,7 +152,7 @@ export default function CurriculumStem() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-lg font-semibold text-slate-900">{normalizedLessonSearch ? 'Kết quả tìm bài học' : 'Danh sách khóa học'}</h3>
-          <p className="mt-0.5 text-sm text-slate-500">{normalizedLessonSearch ? 'Đang tìm trên tất cả chương trình, môn học và khối lớp.' : `${subjectInfo.label}${subjectInfo.byGrade ? ` · Lớp ${grade}` : ''} · ${PROGRAM_LABEL[program]}`}</p>
+          <p className="mt-0.5 text-sm text-slate-500">{normalizedLessonSearch ? `Đang tìm trong ${PROGRAM_LABEL[program]}, trên tất cả môn học và khối lớp.` : `${subjectInfo.label}${subjectInfo.byGrade ? ` · Lớp ${grade}` : ''} · ${PROGRAM_LABEL[program]}`}</p>
         </div>
         <div className="flex gap-2">
           <Badge variant="outline">{visibleCourses.length} khóa</Badge>
@@ -145,7 +162,7 @@ export default function CurriculumStem() {
 
       {visibleCourses.length === 0 ? <Card><CardContent className="p-8 text-center">
         <p className="font-medium text-slate-700">{!loaded ? 'Đang tải danh mục từ backend…' : normalizedLessonSearch ? 'Không tìm thấy bài học phù hợp' : 'Chưa có dữ liệu cho lựa chọn này'}</p>
-        {loaded && <p className="mt-1 text-sm text-slate-500">{normalizedLessonSearch ? 'Thử từ khóa khác hoặc xóa từ khóa để xem theo bộ lọc.' : 'Thử chọn chương trình, môn học hoặc khối khác.'}</p>}
+        {loaded && <p className="mt-1 text-sm text-slate-500">{normalizedLessonSearch ? `Thử từ khóa khác hoặc chọn ${PROGRAM_LABEL[program === 'KDI' ? 'ETECH' : 'KDI']} để tìm riêng chương trình đó.` : 'Thử chọn chương trình, môn học hoặc khối khác.'}</p>}
       </CardContent></Card> : <div className="grid grid-cols-1 gap-4">
         {visibleCourses.map(course => {
           const courseLessons = course.lessons
