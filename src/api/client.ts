@@ -1,5 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://api.ltgedu.id.vn/api'
+const baseURL = import.meta.env.VITE_API_BASE_URL || 'https://api.ltgedu.id.vn/api'
 const ACCESS = 'stem-manager.access-token'
 const REFRESH = 'stem-manager.refresh-token'
 export const api = axios.create({ baseURL, timeout: 20000 })
