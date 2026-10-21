@@ -11,10 +11,11 @@ import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
 import { Textarea } from '../components/ui/textarea'
 import { Card, CardContent } from '../components/ui/card'
+import { DriveImagesPanel } from '../components/DriveImagesPanel'
 
-function AnnounceModal({ title, message, ann, onMark, onUnmark, onClose }:
-  { title: string; message: string; ann?: Announcement; onMark: (text: string) => void; onUnmark: () => void; onClose: () => void }) {
-  const [text, setText] = useState(ann?.message ?? message)
+function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }:
+  { title: string; message: string; items: WeekRow['items']; ann?: Announcement; onMark: (text: string) => void; onUnmark: () => void; onClose: () => void }) {
+  const [text, setText] = useState(message)
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -27,13 +28,19 @@ function AnnounceModal({ title, message, ann, onMark, onUnmark, onClose }:
   }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true" aria-label={title}>
-      <Card className="w-full max-w-xl shadow-xl"><CardContent className="p-5">
+      <Card className="max-h-[90vh] w-full max-w-5xl overflow-y-auto shadow-xl"><CardContent className="p-5">
         <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
           <h3 className="text-lg font-semibold">{title}</h3>
           {ann && <span className="rounded px-2 py-0.5 text-xs font-medium bg-brand-soft text-brand">{ann.announcedAt ? `Đã báo lúc ${new Date(ann.announcedAt).toLocaleString('vi-VN')}` : 'Đã báo'}</span>}
         </div>
-        <Textarea ref={ref} className="h-64 read-only:bg-slate-50" value={text} readOnly={!!ann} onChange={e => setText(e.target.value)} aria-label="Nội dung thông báo" />
-        {!ann && <p className="text-xs text-slate-500 mt-1">Có thể chỉnh nội dung trước khi sao chép.</p>}
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
+          <section className="min-w-0">
+            <h4 className="mb-2 text-sm font-semibold text-slate-800">Nội dung thông báo</h4>
+            <Textarea ref={ref} className="h-[min(55vh,460px)] read-only:bg-slate-50" value={text} readOnly={!!ann} onChange={e => setText(e.target.value)} aria-label="Nội dung thông báo" />
+            {!ann && <p className="mt-1 text-xs text-slate-500">Có thể chỉnh nội dung trước khi sao chép.</p>}
+          </section>
+          <DriveImagesPanel items={items} />
+        </div>
         <div className="flex justify-between items-center gap-2 mt-4 flex-wrap">
           <div>{ann && <Button variant="ghost" className="text-red-700" onClick={onUnmark}>Bỏ đánh dấu đã báo</Button>}</div>
           <div className="flex gap-2 items-center">
@@ -119,7 +126,7 @@ export default function Announce() {
       )}
 
       {modal && (
-        <AnnounceModal key={service + modal.weekStart} title={`Báo bài ${svcName} · ${modal.label}`} message={buildMessage(school.name, reg, service, modal)} ann={annOf(modal.weekStart)}
+        <AnnounceModal key={service + modal.weekStart} title={`Báo bài ${svcName} · ${modal.label}`} message={buildMessage(school.name, reg, service, modal)} items={modal.items} ann={annOf(modal.weekStart)}
           onMark={text => announcementActions.mark(reg.id, service, modal.weekStart, text)}
           onUnmark={() => announcementActions.unmark(annKey(reg.id, service, modal.weekStart))}
           onClose={() => setModal(null)} />

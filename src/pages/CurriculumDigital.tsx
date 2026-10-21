@@ -8,8 +8,10 @@ import { Card, CardContent } from '../components/ui/card'
 import { Select } from '../components/ui/select'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
 
-type DigitalLessonRow = {id:string;program:DigitalProgram;grade:number;order:number;title:string}
+type DigitalLessonRow = {id:string;program:DigitalProgram;grade:number;order:number;title:string;note?:string;driveImageUrl?:string}
+type DigitalLessonDraft = {id?:string;program:DigitalProgram;grade:number;order:string;title:string;note:string;driveImageUrl:string}
 
 export default function CurriculumDigital() {
   const [program, setProgram] = useState<DigitalProgram>('KDC')
@@ -18,7 +20,7 @@ export default function CurriculumDigital() {
   const [loaded, setLoaded] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
   const [error, setError] = useState('')
-  const [draft, setDraft] = useState<{id?:string;program:DigitalProgram;grade:number;order:string;title:string}|null>(null)
+  const [draft, setDraft] = useState<DigitalLessonDraft|null>(null)
   const [busy, setBusy] = useState(false)
   const loadApi = async () => {
     if (!apiMode()) return
@@ -33,14 +35,14 @@ export default function CurriculumDigital() {
   }
   useEffect(() => { void loadApi(); window.addEventListener('stem-api-auth', loadApi); return () => window.removeEventListener('stem-api-auth', loadApi) }, [])
   const reloadCatalog = async () => { await refreshAppData(); await loadApi() }
-  const startAdd = () => setDraft({ program, grade, order: String(Math.max(0, ...lessons.map(l=>l.order)) + 1), title: '' })
-  const startEdit = (lesson:DigitalLessonRow) => setDraft({ id:lesson.id, program:lesson.program, grade:lesson.grade, order:String(lesson.order), title:lesson.title })
+  const startAdd = () => setDraft({ program, grade, order: String(Math.max(0, ...lessons.map(l=>l.order)) + 1), title: '', note: '', driveImageUrl: '' })
+  const startEdit = (lesson:DigitalLessonRow) => setDraft({ id:lesson.id, program:lesson.program, grade:lesson.grade, order:String(lesson.order), title:lesson.title, note:lesson.note ?? '', driveImageUrl:lesson.driveImageUrl ?? '' })
   const saveLesson = async (event:FormEvent) => {
     event.preventDefault(); if(!draft)return
     setBusy(true);setError('')
     try {
-      const payload = { program:draft.program, grade:draft.grade, order:Number(draft.order), title:draft.title.trim() }
-      if(draft.id) await api.put(`/curriculum/digital/lessons/${draft.id}`, { order:payload.order, title:payload.title })
+      const payload = { program:draft.program, grade:draft.grade, order:Number(draft.order), title:draft.title.trim(), note:draft.note.trim(), driveImageUrl:draft.driveImageUrl.trim() }
+      if(draft.id) await api.put(`/curriculum/digital/lessons/${draft.id}`, { order:payload.order, title:payload.title, note:payload.note, driveImageUrl:payload.driveImageUrl })
       else await api.post('/curriculum/digital/lessons', payload)
       setDraft(null); await reloadCatalog()
     } catch(e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
@@ -97,7 +99,12 @@ export default function CurriculumDigital() {
           {!loaded ? <p className="py-10 text-center text-sm text-slate-500">Đang tải danh mục từ backend…</p> : lessons.length ? <ol className="grid grid-cols-1 gap-x-8 lg:grid-cols-2">
             {lessons.map(lesson => <li key={lesson.id} className="flex min-w-0 items-start gap-3 border-b border-slate-100 py-3 last:border-0">
               <span className="flex h-7 w-10 shrink-0 items-center justify-center rounded-md bg-red-50 text-xs font-semibold tabular-nums text-red-700">{String(lesson.order).padStart(2, '0')}</span>
-              <span className="flex-1 pt-1 text-sm leading-5 text-slate-700">{lesson.title}</span>
+              <span className="min-w-0 flex-1 pt-1 text-sm leading-5 text-slate-700">{lesson.title}
+                {(lesson.note || lesson.driveImageUrl) && <span className="mt-1 block space-y-1 text-xs text-slate-500">
+                  {lesson.note && <span className="block">Lưu ý: {lesson.note}</span>}
+                  {lesson.driveImageUrl && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrl} target="_blank" rel="noreferrer">Mở hình ảnh Drive</a>}
+                </span>}
+              </span>
               {isAdmin && apiMode() && <><Button size="sm" variant="outline" onClick={() => startEdit(lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></>}
             </li>)}
           </ol> : <div className="py-10 text-center">
@@ -106,12 +113,14 @@ export default function CurriculumDigital() {
           </div>}
         </CardContent>
       </Card>
-      {draft && <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="w-full max-w-md space-y-3 rounded-xl bg-white p-5 shadow-xl">
+      {draft && <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
         <h3 className="text-lg font-semibold">{draft.id?'Sửa bài Công dân số':'Thêm bài Công dân số'}</h3>
         <label className="block text-sm">Chương trình<Select className="mt-1" disabled={!!draft.id} value={draft.program} onChange={e=>setDraft({...draft,program:e.target.value as DigitalProgram})}>{DIGITAL_PROGRAMS.map(p=><option key={p} value={p}>{PROGRAM_LABEL[p]}</option>)}</Select></label>
         <label className="block text-sm">Khối lớp<Select className="mt-1" disabled={!!draft.id} value={draft.grade} onChange={e=>setDraft({...draft,grade:Number(e.target.value)})}>{GRADES.map(g=><option key={g} value={g}>Lớp {g}</option>)}</Select></label>
         <label className="block text-sm">Thứ tự bài<Input className="mt-1" type="number" min={1} required value={draft.order} onChange={e=>setDraft({...draft,order:e.target.value})}/></label>
         <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
+        <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} placeholder="Hướng dẫn hoặc lưu ý khi triển khai bài học" value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></label>
+        <label className="block text-sm">Link Drive hình ảnh (không bắt buộc)<Input className="mt-1" type="url" maxLength={2048} placeholder="https://drive.google.com/..." value={draft.driveImageUrl} onChange={e=>setDraft({...draft,driveImageUrl:e.target.value})}/></label>
         {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setDraft(null)}>Hủy</Button><Button type="submit" disabled={busy}>{busy?'Đang lưu…':'Lưu bài học'}</Button></div>
       </form></div>}
     </div>

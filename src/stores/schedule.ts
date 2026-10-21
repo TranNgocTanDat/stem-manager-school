@@ -2,7 +2,7 @@ import { stemCourses, lessonsOfCourse, digitalLessonsOf, PROGRAM_LABEL } from '.
 import { addDays, weekStartOf, fmtDM, fmtDMY, WEEKS_PER_TERM } from '../utils/dates'
 import type { Registration, ServiceKey, StemPlanItem, DigitalPlanItem, TermNo, Announcement, SchoolClosure, Holiday } from '../types'
 
-export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; term?: TermNo; originalWeekStart?: string }
+export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; term?: TermNo; originalWeekStart?: string; note?: string; driveImageUrl?: string }
 export interface WeekRow { weekStart: string; weekEnd: string; label: string; items: WeekItem[]; movedReason?: string }
 
 export const annKey = (regId: string, service: ServiceKey, weekStart: string) => `${regId}:${service}:${weekStart}`
@@ -47,7 +47,7 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
         for (const p of stemPlans.filter(p => p.registrationId === reg.id && p.term === t && stem.grades.includes(p.grade))) {
           const course = stemCourses.find(c => c.id === p.courseId)
           const lesson = lessonsOfCourse(p.courseId)[i]
-          if (course && lesson) r.items.push({ grade: p.grade, code: course.code, title: lesson.title, lessonNo: i + 1, term: t, originalWeekStart })
+          if (course && lesson) r.items.push({ grade: p.grade, code: course.code, title: lesson.title, lessonNo: i + 1, term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl })
         }
         scheduledWeek = addDays(scheduledWeek, 7)
       }
@@ -66,7 +66,7 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
       const r = row(scheduledWeek, `Tuần ${i + 1}`, movedReason)
       for (const p of plans) {
         const lesson = digitalLessonsOf(digital.program, p.grade)[i]
-        if (lesson) r.items.push({ grade: p.grade, title: lesson.title, lessonNo: i + 1, originalWeekStart })
+        if (lesson) r.items.push({ grade: p.grade, title: lesson.title, lessonNo: i + 1, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl })
       }
       scheduledWeek = addDays(scheduledWeek, 7)
     }
@@ -100,9 +100,28 @@ export function reportableWeeks(reg: Registration, service: ServiceKey, stemPlan
 export function buildMessage(schoolName: string, reg: Registration, service: ServiceKey, row: WeekRow): string {
   const prog = reg[service]?.program
   const movedFrom = [...new Set(row.items.map(i => i.originalWeekStart).filter((d): d is string => !!d && d !== row.weekStart))]
-  const lines = row.items.map(i => `- Lớp ${i.grade}: ${i.code ? i.code + ' - ' : ''}Bài ${i.lessonNo}: ${i.title}`)
+  const lines = row.items.flatMap(i => {
+    const lesson = service === 'stem' ? `Khối ${i.grade}: ${i.title} (Tiết ${i.lessonNo})` : `Khối ${i.grade}: ${i.title}`
+    const note = i.note?.trim()
+    return [lesson, ...(note ? [`Lưu ý Khối ${i.grade}: ${note}`] : [])]
+  })
+  if (service === 'stem') return [
+    '🔔 BÁO BÀI MÔN STEM 🔔',
+    `📋 ${fmtDMY(row.weekStart)} - ${fmtDMY(row.weekEnd)} 📋`,
+    '',
+    'Kính chào Quý Thầy/Cô! @All',
+    '',
+    'Quý Thầy/Cô triển khai giảng dạy tại trường với tiến độ như sau:',
+    '',
+    ...(movedFrom.length ? [`Lịch đã điều chỉnh từ tuần ${movedFrom.map(fmtDMY).join(', ')} do ${row.movedReason ?? 'trường nghỉ'}.`, ''] : []),
+    ...lines,
+    '',
+    '⚙️ Nếu Quý Thầy/Cô có thắc mắc hoặc trong quá trình triển khai tiết dạy gặp khó khăn, Quý Thầy/Cô vui lòng nhắn tin trực tiếp vào group trường để công ty kịp thời hỗ trợ ạ.',
+    '',
+    'Xin cảm ơn Quý Thầy/Cô!',
+  ].join('\n')
   return [
-    `THÔNG BÁO BÀI HỌC ${service === 'stem' ? 'STEM' : 'CÔNG DÂN SỐ'}`,
+    'THÔNG BÁO BÀI HỌC CÔNG DÂN SỐ',
     `Trường: ${schoolName}`,
     prog ? `Chương trình: ${PROGRAM_LABEL[prog]}` : '',
     `${row.label} (Thứ 2 ${fmtDM(row.weekStart)} - Thứ 6 ${fmtDMY(row.weekEnd)})`,

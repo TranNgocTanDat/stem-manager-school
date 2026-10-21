@@ -8,9 +8,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Select } from '../components/ui/select'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Textarea } from '../components/ui/textarea'
 
-type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string}[]}
+type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
+type LessonDraft = {id?:string;courseId:string;order:string;title:string;note:string;driveImageUrl:string}
 
 export default function CurriculumStem() {
   const [program, setProgram] = useState<StemProgram>('KDI')
@@ -22,7 +24,7 @@ export default function CurriculumStem() {
   const [error, setError] = useState('')
   const [courseDraft, setCourseDraft] = useState<CourseDraft | null>(null)
   const [editingCourse, setEditingCourse] = useState<string | null>(null)
-  const [lessonDraft, setLessonDraft] = useState<{courseId:string;order:string;title:string} | null>(null)
+  const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const loadApi = async () => {
     if (!apiMode()) return
@@ -60,7 +62,12 @@ export default function CurriculumStem() {
   const saveLesson = async (event: FormEvent) => {
     event.preventDefault(); if (!lessonDraft) return
     setBusy(true); setError('')
-    try { await api.post(`/curriculum/stem/courses/${lessonDraft.courseId}/lessons`, { order: Number(lessonDraft.order), title: lessonDraft.title.trim() }); setLessonDraft(null); await reloadCatalog() }
+    const payload = { order: Number(lessonDraft.order), title: lessonDraft.title.trim(), note: lessonDraft.note.trim(), driveImageUrl: lessonDraft.driveImageUrl.trim() }
+    try {
+      if (lessonDraft.id) await api.patch(`/curriculum/stem/lessons/${lessonDraft.id}`, payload)
+      else await api.post(`/curriculum/stem/courses/${lessonDraft.courseId}/lessons`, payload)
+      setLessonDraft(null); await reloadCatalog()
+    }
     catch (e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
   }
   const deleteLesson = async (lesson: {id:string;title:string}) => {
@@ -72,13 +79,8 @@ export default function CurriculumStem() {
   const subjectInfo = SUBJECTS.find(s => s.key === subject)!
   const visibleCourses = apiCourses.filter(c => c.program === program && c.subject === subject && (grade === undefined || c.grade == null || c.grade === grade))
   const lessonCount = visibleCourses.reduce((total, course) => total + course.lessons.length, 0)
-  const renameLesson = async (courseId:string, lessonId:string, oldTitle:string) => {
-    if (!isAdmin || !apiMode()) return
-    const title = window.prompt('Tên bài học', oldTitle)?.trim()
-    if (!title || title === oldTitle) return
-    try { await api.patch(`/curriculum/stem/lessons/${lessonId}`, { title }); await reloadCatalog() }
-    catch (e) { setError(apiErrorMessage(e)) }
-  }
+  const startAddLesson = (course:CourseRow) => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...course.lessons.map(l => l.order)) + 1), title: '', note: '', driveImageUrl: '' })
+  const startEditLesson = (courseId:string, lesson:CourseRow['lessons'][number]) => setLessonDraft({ id: lesson.id, courseId, order: String(lesson.order), title: lesson.title, note: lesson.note ?? '', driveImageUrl: lesson.driveImageUrl ?? '' })
 
   return (
     <div className="space-y-5">
@@ -146,13 +148,17 @@ export default function CurriculumStem() {
             </CardHeader>
             <CardContent className="pt-4">
               <ol className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
-                {courseLessons.map(lesson => <li key={lesson.id} className="flex min-w-0 items-center gap-2 border-b border-slate-100 py-2 text-sm leading-5 last:border-0">
-                  <span className="shrink-0 font-semibold tabular-nums text-red-700">{lesson.order}.</span>
-                  <span className="min-w-0 flex-1 text-slate-700">{lesson.title}</span>
-                  {isAdmin && apiMode() && <><Button size="sm" variant="ghost" onClick={() => void renameLesson(course.id, lesson.id, lesson.title)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></>}
+                {courseLessons.map(lesson => <li key={lesson.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 border-b border-slate-100 py-2 text-sm leading-5 last:border-0">
+                  <span className="row-span-2 shrink-0 font-semibold tabular-nums text-red-700">{lesson.order}.</span>
+                  <span className="min-w-0 text-slate-700">{lesson.title}</span>
+                  {isAdmin && apiMode() && <span className="flex items-center gap-1"> <Button size="sm" variant="ghost" onClick={() => startEditLesson(course.id, lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></span>}
+                  {(lesson.note || lesson.driveImageUrl) && <span className="col-start-2 min-w-0 space-y-1 text-xs text-slate-500">
+                    {lesson.note && <span className="block">Lưu ý: {lesson.note}</span>}
+                    {lesson.driveImageUrl && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrl} target="_blank" rel="noreferrer">Mở hình ảnh Drive</a>}
+                  </span>}
                 </li>)}
               </ol>
-              {isAdmin && <Button size="sm" variant="outline" className="mt-3" onClick={() => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...courseLessons.map(l => l.order)) + 1), title: '' })}>Thêm bài học</Button>}
+              {isAdmin && <Button size="sm" variant="outline" className="mt-3" onClick={() => startAddLesson(course)}>Thêm bài học</Button>}
             </CardContent>
           </Card>
         })}
@@ -167,7 +173,14 @@ export default function CurriculumStem() {
         <label className="block text-sm">Học phần<Input className="mt-1" type="number" min={1} max={4} required value={courseDraft.part} onChange={e=>setCourseDraft({...courseDraft,part:e.target.value})}/></label></div>
         {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setCourseDraft(null)}>Hủy</Button><Button type="submit" disabled={busy}>{busy?'Đang lưu…':'Lưu khóa học'}</Button></div>
       </form></div>}
-      {lessonDraft && <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="w-full max-w-md space-y-3 rounded-xl bg-white p-5 shadow-xl"><h3 className="text-lg font-semibold">Thêm bài học STEM</h3><label className="block text-sm">Thứ tự bài<Input className="mt-1" type="number" min={1} required value={lessonDraft.order} onChange={e=>setLessonDraft({...lessonDraft,order:e.target.value})}/></label><label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={lessonDraft.title} onChange={e=>setLessonDraft({...lessonDraft,title:e.target.value})}/></label>{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setLessonDraft(null)}>Hủy</Button><Button type="submit" disabled={busy}>Thêm bài</Button></div></form></div>}
+      {lessonDraft && <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+        <h3 className="text-lg font-semibold">{lessonDraft.id ? 'Sửa bài học STEM' : 'Thêm bài học STEM'}</h3>
+        <label className="block text-sm">Thứ tự bài<Input className="mt-1" type="number" min={1} required disabled={!!lessonDraft.id} value={lessonDraft.order} onChange={e=>setLessonDraft({...lessonDraft,order:e.target.value})}/></label>
+        <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={lessonDraft.title} onChange={e=>setLessonDraft({...lessonDraft,title:e.target.value})}/></label>
+        <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} placeholder="Hướng dẫn hoặc lưu ý khi triển khai bài học" value={lessonDraft.note} onChange={e=>setLessonDraft({...lessonDraft,note:e.target.value})}/></label>
+        <label className="block text-sm">Link Drive hình ảnh (không bắt buộc)<Input className="mt-1" type="url" maxLength={2048} placeholder="https://drive.google.com/..." value={lessonDraft.driveImageUrl} onChange={e=>setLessonDraft({...lessonDraft,driveImageUrl:e.target.value})}/></label>
+        {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setLessonDraft(null)}>Hủy</Button><Button type="submit" disabled={busy}>{busy?'Đang lưu…':lessonDraft.id?'Lưu thay đổi':'Thêm bài'}</Button></div>
+      </form></div>}
     </div>
   )
 }

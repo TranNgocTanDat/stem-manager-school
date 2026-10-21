@@ -11,8 +11,8 @@ export async function fetchAppData(): Promise<DB> {
   ])
   const remoteStem = resultOf<Row[]>(stemCatalogRes.data) ?? []
   stemCourses.splice(0, stemCourses.length, ...remoteStem.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
-  stemLessons.splice(0, stemLessons.length, ...remoteStem.flatMap(x => (x.lessons ?? []).map((l:Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title }))))
-  digitalLessons.splice(0, digitalLessons.length, ...(resultOf<Row[]>(digitalCatalogRes.data) ?? []).map(x => ({ id: x.id, program: x.program, grade: x.grade, order: x.order, title: x.title })))
+  stemLessons.splice(0, stemLessons.length, ...remoteStem.flatMap(x => (x.lessons ?? []).map((l:Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined }))))
+  digitalLessons.splice(0, digitalLessons.length, ...(resultOf<Row[]>(digitalCatalogRes.data) ?? []).map(x => ({ id: x.id, program: x.program, grade: x.grade, order: x.order, title: x.title, note: x.note ?? undefined, driveImageUrl: x.driveImageUrl ?? undefined })))
   const schools: School[] = (resultOf<Row[]>(schoolRes.data) ?? []).map(x => ({
     id: String(x.id), name: x.name, code: x.code, address: x.address ?? '', contactName: x.contactName ?? '', phone: x.phone ?? '',
     level: x.level, regionId: String(x.regionId), createdAt: x.createdAt,

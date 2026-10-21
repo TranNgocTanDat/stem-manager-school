@@ -11,6 +11,7 @@ import { Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
 import { Textarea } from '../components/ui/textarea'
 import { Card, CardContent } from '../components/ui/card'
+import { DriveImagesPanel } from '../components/DriveImagesPanel'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
 type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
@@ -68,7 +69,7 @@ export default function Announcements() {
 
   const openTask = (row: TaskRow) => {
     setSelected(row)
-    setMessage(row.announcement?.message ?? buildMessage(row.school.name, row.reg, row.service, row.week))
+    setMessage(buildMessage(row.school.name, row.reg, row.service, row.week))
     setCopied(false)
   }
   const copy = async () => {
@@ -213,15 +214,21 @@ export default function Announcements() {
       </div>}
 
       {selected && <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-20" role="dialog" aria-modal="true" aria-label="Thông báo bài học">
-        <Card className="w-full max-w-2xl shadow-xl"><CardContent className="p-5">
+        <Card className="max-h-[90vh] w-full max-w-5xl overflow-y-auto shadow-xl"><CardContent className="p-5">
           <div className="flex items-start justify-between gap-3 mb-3">
             <div><h3 className="text-lg font-semibold">{selected.announcement ? 'Thông báo đã gửi' : 'Soạn thông báo bài học'}</h3>
               <p className="text-sm text-slate-600">{selected.school.name} · {selected.service === 'stem' ? 'STEM' : 'Công dân số'} · {selected.week.label}</p></div>
             <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>Đóng</Button>
           </div>
           {selected.announcement && <p className="text-xs text-brand mb-2">{selected.announcement.announcedAt ? `Đã đánh dấu báo lúc ${new Date(selected.announcement.announcedAt).toLocaleString('vi-VN')}` : 'Đã báo trước đó (chưa có thời điểm cụ thể).'}</p>}
-          <Textarea ref={textRef} className="h-64 read-only:bg-slate-50" value={message} readOnly={!!selected.announcement} onChange={e => setMessage(e.target.value)} aria-label="Nội dung thông báo" />
-          {!selected.announcement && <p className="text-xs text-slate-500 mt-1">Bạn có thể chỉnh nội dung trước khi sao chép hoặc đánh dấu đã báo.</p>}
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
+            <section className="min-w-0">
+              <h4 className="mb-2 text-sm font-semibold text-slate-800">Nội dung thông báo</h4>
+              <Textarea ref={textRef} className="h-[min(55vh,460px)] read-only:bg-slate-50" value={message} readOnly={!!selected.announcement} onChange={e => setMessage(e.target.value)} aria-label="Nội dung thông báo" />
+              {!selected.announcement && <p className="mt-1 text-xs text-slate-500">Bạn có thể chỉnh nội dung trước khi sao chép hoặc đánh dấu đã báo.</p>}
+            </section>
+            <DriveImagesPanel items={selected.week.items} />
+          </div>
           <div className="flex justify-end items-center gap-2 mt-4 flex-wrap">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={() => { announcementActions.unmark(selected.announcement!.key); setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}

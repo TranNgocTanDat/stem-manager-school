@@ -17,8 +17,8 @@ export interface Registration {
 
 // Danh mục (cố định, sinh từ seed)
 export interface StemCourse { id: string; code: string; program: StemProgram; subject: StemSubject; grade?: number; module?: number; part: number }
-export interface Lesson { id: string; courseId: string; order: number; title: string }
-export interface DigitalLesson { id: string; program: DigitalProgram; grade: number; order: number; title: string }
+export interface Lesson { id: string; courseId: string; order: number; title: string; note?: string; driveImageUrl?: string }
+export interface DigitalLesson { id: string; program: DigitalProgram; grade: number; order: number; title: string; note?: string; driveImageUrl?: string }
 
 // Kế hoạch & tiến độ của từng trường
 export interface StemPlanItem { id: string; registrationId: string; grade: number; term: 1 | 2 | 3 | 4; courseId: string }
