@@ -6,6 +6,7 @@ import type { Holiday } from '../types'
 import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
 import { Input } from '../components/ui/input'
+import { toast } from '../components/ui/toast'
 
 export default function Holidays() {
   const holidays = useAppStore(s => s.holidays)
@@ -29,15 +30,16 @@ export default function Holidays() {
     try {
       await (editing ? api.put(`/holidays/${editing}`, draft) : api.post('/holidays', draft))
       await refreshAppData()
+      toast(editing ? 'Đã cập nhật ngày nghỉ.' : 'Đã thêm ngày nghỉ.')
       setDraft({ name: '', startDate: '', endDate: '' }); setEditing(null)
-    } catch (e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
+    } catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const remove = async (item: Holiday) => {
     if (!confirm(`Xóa ngày nghỉ “${item.name}”?`)) return
     setBusy(true); setError('')
     try {
-      await api.delete(`/holidays/${item.id}`); await refreshAppData()
-    } catch (e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
+      await api.delete(`/holidays/${item.id}`); await refreshAppData(); toast('Đã xóa ngày nghỉ.')
+    } catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   return <div className="space-y-5">
     <header><h2 className="text-2xl font-bold text-slate-900">Ngày nghỉ lễ</h2><p className="mt-1 text-sm text-slate-600">Khai báo ngày nghỉ chung. Lịch chỉ dời bài của chương trình có ngày học trùng ngày nghỉ.</p></header>

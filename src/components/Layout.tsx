@@ -7,6 +7,7 @@ import { storage } from '../storage'
 import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
+import { ToastViewport } from './ui/toast'
 
 const groups = [
   { label: '', links: [{ to: '/', label: 'Tổng quan', end: true }] },
@@ -111,6 +112,7 @@ export default function Layout() {
         </div>
       </aside>
       <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8"><div className="mx-auto w-full max-w-7xl">{syncError && <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{syncError}</div>}<Outlet /></div></main>
+      <ToastViewport />
     </div>
   )
 }

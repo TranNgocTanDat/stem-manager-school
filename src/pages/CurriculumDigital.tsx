@@ -9,6 +9,7 @@ import { Select } from '../components/ui/select'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
+import { toast } from '../components/ui/toast'
 
 type DigitalLessonRow = {id:string;program:DigitalProgram;grade:number;order:number;title:string;note?:string;driveImageUrl?:string}
 type DigitalLessonDraft = {id?:string;program:DigitalProgram;grade:number;order:string;title:string;note:string;driveImageUrl:string}
@@ -44,14 +45,14 @@ export default function CurriculumDigital() {
       const payload = { program:draft.program, grade:draft.grade, order:Number(draft.order), title:draft.title.trim(), note:draft.note.trim(), driveImageUrl:draft.driveImageUrl.trim() }
       if(draft.id) await api.put(`/curriculum/digital/lessons/${draft.id}`, { order:payload.order, title:payload.title, note:payload.note, driveImageUrl:payload.driveImageUrl })
       else await api.post('/curriculum/digital/lessons', payload)
-      setDraft(null); await reloadCatalog()
-    } catch(e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
+      setDraft(null); await reloadCatalog(); toast(draft.id ? 'Đã cập nhật bài học Công dân số.' : 'Đã tạo bài học Công dân số.')
+    } catch(e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const deleteLesson = async (lesson:DigitalLessonRow) => {
     if(!window.confirm(`Xóa bài ${lesson.order}: “${lesson.title}”?`))return
     setBusy(true);setError('')
-    try { await api.delete(`/curriculum/digital/lessons/${lesson.id}`); await reloadCatalog() }
-    catch(e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
+    try { await api.delete(`/curriculum/digital/lessons/${lesson.id}`); await reloadCatalog(); toast('Đã xóa bài học Công dân số.') }
+    catch(e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const lessons = apiLessons.filter(x => x.program === program && x.grade === grade)
   return (

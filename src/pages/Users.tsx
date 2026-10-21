@@ -4,6 +4,7 @@ import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
+import { toast } from '../components/ui/toast'
 
 type UserRow = {
   id: string
@@ -29,7 +30,6 @@ export default function Users() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [busy, setBusy] = useState(false)
@@ -115,9 +115,9 @@ export default function Users() {
       const updated = resultOf<UserRow>(response.data)
       setUsers(current => current.map(user => user.id === updated.id ? updated : user))
       setEditing(null)
-      setNotice('Đã cập nhật thông tin người dùng.')
+      toast('Đã cập nhật thông tin người dùng.')
     } catch (e) {
-      setError(apiErrorMessage(e))
+      const message = apiErrorMessage(e); setError(message); toast(message, 'error')
     } finally {
       setBusy(false)
     }
@@ -131,7 +131,6 @@ export default function Users() {
     }
     setBusy(true)
     setError('')
-    setNotice('')
     try {
       const response = await api.post('/auth/signup', {
         username: draft.username.trim(), email: draft.email.trim(), password: draft.password,
@@ -148,10 +147,10 @@ export default function Users() {
       })
       setShowCreate(false)
       setDraft({ username: '', firstName: '', lastName: '', email: '', password: '', role: 'USER', regionId: '' })
-      setNotice('Đã tạo tài khoản. Tài khoản đang chờ xác minh; admin có thể nhấn “Kích hoạt” ngay trong danh sách.')
+      toast('Đã tạo tài khoản. Tài khoản đang chờ xác minh; admin có thể nhấn “Kích hoạt” ngay trong danh sách.', 'info')
       await load()
     } catch (e) {
-      setError(apiErrorMessage(e))
+      const message = apiErrorMessage(e); setError(message); toast(message, 'error')
     } finally {
       setBusy(false)
     }
@@ -161,14 +160,13 @@ export default function Users() {
     if (!window.confirm(`Kích hoạt tài khoản ${user.username}?`)) return
     setBusy(true)
     setError('')
-    setNotice('')
     try {
       const response = await api.post(`/users/${user.id}/activate`)
       const updated = resultOf<UserRow>(response.data)
       setUsers(current => current.map(item => item.id === updated.id ? updated : item))
-      setNotice(`Đã kích hoạt tài khoản ${user.username}.`)
+      toast(`Đã kích hoạt tài khoản ${user.username}.`)
     } catch (e) {
-      setError(apiErrorMessage(e))
+      const message = apiErrorMessage(e); setError(message); toast(message, 'error')
     } finally {
       setBusy(false)
     }
@@ -178,13 +176,12 @@ export default function Users() {
     if (user.id === me?.id || !window.confirm(`Xóa tài khoản ${user.username}?`)) return
     setBusy(true)
     setError('')
-    setNotice('')
     try {
       await api.delete(`/users/${user.id}`)
       setUsers(current => current.filter(item => item.id !== user.id))
-      setNotice(`Đã xóa tài khoản ${user.username}.`)
+      toast(`Đã xóa tài khoản ${user.username}.`)
     } catch (e) {
-      setError(apiErrorMessage(e))
+      const message = apiErrorMessage(e); setError(message); toast(message, 'error')
     } finally {
       setBusy(false)
     }
@@ -219,7 +216,6 @@ export default function Users() {
   return <div className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-semibold">Quản lý người dùng</h2><p className="text-sm text-slate-600">Thêm, cập nhật, xóa tài khoản và kích hoạt tài khoản chờ xác minh.</p></div><div className="flex gap-2"><Button variant="outline" onClick={() => window.dispatchEvent(new Event('stem-api-logout'))}>Thoát</Button><Button onClick={() => { setError(''); setShowCreate(true) }}>Thêm người dùng</Button></div></header>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-    {notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
     <Card className="p-4"><div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto]"><Input placeholder="Tìm tên, email, khu vực…" value={query} onChange={event => setQuery(event.target.value)} /><Select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="ALL">Tất cả trạng thái</option><option value="PENDING">Chờ xác minh</option><option value="ACTIVE">Đã kích hoạt</option></Select><Button variant="outline" disabled={busy} onClick={() => void load()}>Tải lại</Button></div></Card>
     <Card className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-50"><tr>{['Người dùng','Email','Quyền','Khu vực','Trạng thái','Thao tác'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{filtered.map(user => <tr key={user.id}>
       <td className="px-4 py-3"><div className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ') || user.username}</div><div className="text-xs text-slate-500">@{user.username}</div></td>

@@ -9,6 +9,7 @@ import { Select } from '../components/ui/select'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
+import { toast } from '../components/ui/toast'
 
 type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
@@ -51,14 +52,14 @@ export default function CurriculumStem() {
     event.preventDefault(); if (!courseDraft) return
     setBusy(true); setError('')
     const payload = { ...courseDraft, grade: courseDraft.grade ? Number(courseDraft.grade) : null, module: courseDraft.module ? Number(courseDraft.module) : null, part: Number(courseDraft.part) }
-    try { await (editingCourse ? api.put(`/curriculum/stem/courses/${editingCourse}`, payload) : api.post('/curriculum/stem/courses', payload)); setCourseDraft(null); setEditingCourse(null); await reloadCatalog() }
-    catch (e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
+    try { await (editingCourse ? api.put(`/curriculum/stem/courses/${editingCourse}`, payload) : api.post('/curriculum/stem/courses', payload)); setCourseDraft(null); setEditingCourse(null); await reloadCatalog(); toast(editingCourse ? 'Đã cập nhật khóa học STEM.' : 'Đã tạo khóa học STEM.') }
+    catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const deleteCourse = async (course: CourseRow) => {
     if (!window.confirm(`Xóa khóa ${course.code} cùng ${course.lessons.length} bài học?`)) return
     setBusy(true); setError('')
-    try { await api.delete(`/curriculum/stem/courses/${course.id}`); await reloadCatalog() }
-    catch (e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
+    try { await api.delete(`/curriculum/stem/courses/${course.id}`); await reloadCatalog(); toast('Đã xóa khóa học STEM.') }
+    catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const saveLesson = async (event: FormEvent) => {
     event.preventDefault(); if (!lessonDraft) return
@@ -67,15 +68,15 @@ export default function CurriculumStem() {
     try {
       if (lessonDraft.id) await api.patch(`/curriculum/stem/lessons/${lessonDraft.id}`, payload)
       else await api.post(`/curriculum/stem/courses/${lessonDraft.courseId}/lessons`, payload)
-      setLessonDraft(null); await reloadCatalog()
+      setLessonDraft(null); await reloadCatalog(); toast(lessonDraft.id ? 'Đã cập nhật bài học STEM.' : 'Đã tạo bài học STEM.')
     }
-    catch (e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
+    catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const deleteLesson = async (lesson: {id:string;title:string}) => {
     if (!window.confirm(`Xóa bài “${lesson.title}”?`)) return
     setBusy(true); setError('')
-    try { await api.delete(`/curriculum/stem/lessons/${lesson.id}`); await reloadCatalog() }
-    catch (e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
+    try { await api.delete(`/curriculum/stem/lessons/${lesson.id}`); await reloadCatalog(); toast('Đã xóa bài học STEM.') }
+    catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const subjectInfo = SUBJECTS.find(s => s.key === subject)!
   const normalizedLessonSearch = lessonSearch.trim().toLocaleLowerCase('vi')
