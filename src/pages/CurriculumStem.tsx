@@ -147,7 +147,7 @@ export default function CurriculumStem() {
               </div>
             </CardHeader>
             <CardContent className="pt-4">
-              <ol className="grid grid-cols-1 gap-x-5 sm:grid-cols-2">
+              <ol className="grid grid-cols-1">
                 {courseLessons.map(lesson => <li key={lesson.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 border-b border-slate-100 py-2 text-sm leading-5 last:border-0">
                   <span className="row-span-2 shrink-0 font-semibold tabular-nums text-red-700">{lesson.order}.</span>
                   <span className="min-w-0 text-slate-700">{lesson.title}</span>
