@@ -18,6 +18,7 @@ export default function CurriculumStem() {
   const [program, setProgram] = useState<StemProgram>('KDI')
   const [subject, setSubject] = useState<StemSubject>('TINKERING')
   const [grade, setGrade] = useState(1)
+  const [lessonSearch, setLessonSearch] = useState('')
   const [apiCourses, setApiCourses] = useState<CourseRow[]>([])
   const [loaded, setLoaded] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
@@ -77,7 +78,12 @@ export default function CurriculumStem() {
     catch (e) { setError(apiErrorMessage(e)) } finally { setBusy(false) }
   }
   const subjectInfo = SUBJECTS.find(s => s.key === subject)!
-  const visibleCourses = apiCourses.filter(c => c.program === program && c.subject === subject && (grade === undefined || c.grade == null || c.grade === grade))
+  const normalizedLessonSearch = lessonSearch.trim().toLocaleLowerCase('vi')
+  const visibleCourses = normalizedLessonSearch
+    ? apiCourses
+        .map(course => ({ ...course, lessons: course.lessons.filter(lesson => lesson.title.toLocaleLowerCase('vi').includes(normalizedLessonSearch)) }))
+        .filter(course => course.lessons.length > 0)
+    : apiCourses.filter(c => c.program === program && c.subject === subject && (grade === undefined || c.grade == null || c.grade === grade))
   const lessonCount = visibleCourses.reduce((total, course) => total + course.lessons.length, 0)
   const startAddLesson = (course:CourseRow) => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...course.lessons.map(l => l.order)) + 1), title: '', note: '', driveImageUrl: '' })
   const startEditLesson = (courseId:string, lesson:CourseRow['lessons'][number]) => setLessonDraft({ id: lesson.id, courseId, order: String(lesson.order), title: lesson.title, note: lesson.note ?? '', driveImageUrl: lesson.driveImageUrl ?? '' })
@@ -95,8 +101,12 @@ export default function CurriculumStem() {
         <CardContent className="p-4 sm:p-5">
           <div className="mb-4">
             <h3 className="text-sm font-semibold text-slate-900">Điều kiện hiển thị</h3>
-            <p className="mt-0.5 text-xs text-slate-500">Chọn bộ lọc để xem danh sách khóa phù hợp.</p>
+            <p className="mt-0.5 text-xs text-slate-500">Tìm bài học trên toàn bộ khóa STEM hoặc chọn bộ lọc để tra cứu.</p>
           </div>
+          <label className="mb-3 block min-w-0">
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">Tìm bài học trong tất cả khóa học</span>
+            <Input type="search" value={lessonSearch} onChange={e => setLessonSearch(e.target.value)} placeholder="Nhập tên bài học cần tìm..." aria-label="Tìm bài học trong tất cả khóa học" />
+          </label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <label className="block min-w-0">
               <span className="mb-1.5 block text-xs font-medium text-slate-600">Chương trình</span>
@@ -124,8 +134,8 @@ export default function CurriculumStem() {
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-lg font-semibold text-slate-900">Danh sách khóa học</h3>
-          <p className="mt-0.5 text-sm text-slate-500">{subjectInfo.label}{subjectInfo.byGrade ? ` · Lớp ${grade}` : ''} · {PROGRAM_LABEL[program]}</p>
+          <h3 className="text-lg font-semibold text-slate-900">{normalizedLessonSearch ? 'Kết quả tìm bài học' : 'Danh sách khóa học'}</h3>
+          <p className="mt-0.5 text-sm text-slate-500">{normalizedLessonSearch ? 'Đang tìm trên tất cả chương trình, môn học và khối lớp.' : `${subjectInfo.label}${subjectInfo.byGrade ? ` · Lớp ${grade}` : ''} · ${PROGRAM_LABEL[program]}`}</p>
         </div>
         <div className="flex gap-2">
           <Badge variant="outline">{visibleCourses.length} khóa</Badge>
@@ -134,8 +144,8 @@ export default function CurriculumStem() {
       </div>
 
       {visibleCourses.length === 0 ? <Card><CardContent className="p-8 text-center">
-        <p className="font-medium text-slate-700">{!loaded ? 'Đang tải danh mục từ backend…' : 'Chưa có dữ liệu cho lựa chọn này'}</p>
-        {loaded && <p className="mt-1 text-sm text-slate-500">Thử chọn chương trình, môn học hoặc khối khác.</p>}
+        <p className="font-medium text-slate-700">{!loaded ? 'Đang tải danh mục từ backend…' : normalizedLessonSearch ? 'Không tìm thấy bài học phù hợp' : 'Chưa có dữ liệu cho lựa chọn này'}</p>
+        {loaded && <p className="mt-1 text-sm text-slate-500">{normalizedLessonSearch ? 'Thử từ khóa khác hoặc xóa từ khóa để xem theo bộ lọc.' : 'Thử chọn chương trình, môn học hoặc khối khác.'}</p>}
       </CardContent></Card> : <div className="grid grid-cols-1 gap-4">
         {visibleCourses.map(course => {
           const courseLessons = course.lessons
