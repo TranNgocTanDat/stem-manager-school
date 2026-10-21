@@ -116,7 +116,7 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
   const lines = row.items.flatMap(i => {
     const lesson = service === 'stem' ? `Khối ${i.grade}: ${i.title} (${i.periodLabel ?? '1 tiết'})` : `Khối ${i.grade}: ${i.title}`
     const note = i.note?.trim()
-    return [lesson, ...(note ? [`Lưu ý Khối ${i.grade}: ${note}`] : [])]
+    return [lesson, ...(note ? [`Lưu ý: ${note}`] : [])]
   })
   if (service === 'stem') return [
     '🔔 BÁO BÀI MÔN STEM 🔔',

@@ -9,21 +9,21 @@ import { fmtDM, fmtDMY, mondayOf, todayISO } from '../utils/dates'
 import type { Announcement, Schedule, ServiceKey } from '../types'
 import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
-import { Textarea } from '../components/ui/textarea'
 import { Card, CardContent } from '../components/ui/card'
 import { DriveImagesPanel } from '../components/DriveImagesPanel'
+import { AnnouncementEditor, copyAnnouncement } from '../components/AnnouncementEditor'
 
 function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }:
   { title: string; message: string; items: WeekRow['items']; ann?: Announcement; onMark: (text: string) => void; onUnmark: () => void; onClose: () => void }) {
   const [text, setText] = useState(message)
   const [copied, setCopied] = useState(false)
-  const ref = useRef<HTMLTextAreaElement>(null)
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [onClose])
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text) } catch { ref.current?.select(); document.execCommand('copy') }
+    await copyAnnouncement(text, ref.current)
     setCopied(true); setTimeout(() => setCopied(false), 2000)
   }
   return (
@@ -36,7 +36,7 @@ function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
           <section className="min-w-0">
             <h4 className="mb-2 text-sm font-semibold text-slate-800">Nội dung thông báo</h4>
-            <Textarea ref={ref} className="h-[min(55vh,460px)] read-only:bg-slate-50" value={text} readOnly={!!ann} onChange={e => setText(e.target.value)} aria-label="Nội dung thông báo" />
+            <AnnouncementEditor ref={ref} value={text} readOnly={!!ann} onChange={setText} ariaLabel="Nội dung thông báo" />
             {!ann && <p className="mt-1 text-xs text-slate-500">Có thể chỉnh nội dung trước khi sao chép.</p>}
           </section>
           <DriveImagesPanel items={items} />

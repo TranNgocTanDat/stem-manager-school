@@ -9,8 +9,8 @@ import type { Announcement, Registration, ServiceKey } from '../types'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
-import { Textarea } from '../components/ui/textarea'
 import { Card, CardContent } from '../components/ui/card'
+import { AnnouncementEditor, copyAnnouncement } from '../components/AnnouncementEditor'
 import { DriveImagesPanel } from '../components/DriveImagesPanel'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
@@ -29,7 +29,7 @@ export default function Announcements() {
   const [closureReason, setClosureReason] = useState('')
   const [message, setMessage] = useState('')
   const [copied, setCopied] = useState(false)
-  const textRef = useRef<HTMLTextAreaElement>(null)
+  const textRef = useRef<HTMLDivElement>(null)
   const thisWeek = mondayOf(todayISO())
   const nextWeek = addDays(thisWeek, 7)
   const today = todayISO()
@@ -73,8 +73,7 @@ export default function Announcements() {
     setCopied(false)
   }
   const copy = async () => {
-    try { await navigator.clipboard.writeText(message) }
-    catch { textRef.current?.select(); document.execCommand('copy') }
+    await copyAnnouncement(message, textRef.current)
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
   }
@@ -224,7 +223,7 @@ export default function Announcements() {
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
             <section className="min-w-0">
               <h4 className="mb-2 text-sm font-semibold text-slate-800">Nội dung thông báo</h4>
-              <Textarea ref={textRef} className="h-[min(55vh,460px)] read-only:bg-slate-50" value={message} readOnly={!!selected.announcement} onChange={e => setMessage(e.target.value)} aria-label="Nội dung thông báo" />
+              <AnnouncementEditor ref={textRef} value={message} readOnly={!!selected.announcement} onChange={setMessage} ariaLabel="Nội dung thông báo" />
               {!selected.announcement && <p className="mt-1 text-xs text-slate-500">Bạn có thể chỉnh nội dung trước khi sao chép hoặc đánh dấu đã báo.</p>}
             </section>
             <DriveImagesPanel items={selected.week.items} />
