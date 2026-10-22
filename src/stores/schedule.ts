@@ -2,7 +2,7 @@ import { stemCourses, lessonsOfCourse, digitalLessonsOf, PROGRAM_LABEL } from '.
 import { addDays, weekStartOf, fmtDM, fmtDMY, WEEKS_PER_TERM } from '../utils/dates'
 import type { Registration, ServiceKey, StemPlanItem, DigitalPlanItem, TermNo, Announcement, SchoolClosure, Holiday } from '../types'
 
-export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; periodLabel?: string; term?: TermNo; originalWeekStart?: string; note?: string; driveImageUrl?: string }
+export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; periodLabel?: string; term?: TermNo; originalWeekStart?: string; note?: string; driveImageUrl?: string; planItemId?: string; lessonId?: string }
 export interface WeekRow { weekStart: string; weekEnd: string; label: string; items: WeekItem[]; movedReason?: string }
 
 function periodLabelFor(lessons: ReturnType<typeof lessonsOfCourse>, index: number): string {
@@ -60,7 +60,7 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
         for (const p of stemPlans.filter(p => p.registrationId === reg.id && p.term === t && stem.grades.includes(p.grade))) {
           const course = stemCourses.find(c => c.id === p.courseId)
           const lesson = lessonsOfCourse(p.courseId)[i]
-          if (course && lesson) r.items.push({ grade: p.grade, code: course.code, title: lesson.title, lessonNo: i + 1, periodLabel: periodLabelFor(lessonsOfCourse(p.courseId), i), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl })
+          if (course && lesson) r.items.push({ grade: p.grade, code: course.code, title: lesson.title, lessonNo: i + 1, periodLabel: periodLabelFor(lessonsOfCourse(p.courseId), i), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl, planItemId: p.id, lessonId: lesson.id })
         }
         scheduledWeek = addDays(scheduledWeek, 7)
       }
@@ -79,7 +79,7 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
       const r = row(scheduledWeek, `Tuần ${i + 1}`, movedReason)
       for (const p of plans) {
         const lesson = digitalLessonsOf(digital.program, p.grade)[i]
-        if (lesson) r.items.push({ grade: p.grade, title: lesson.title, lessonNo: i + 1, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl })
+        if (lesson) r.items.push({ grade: p.grade, title: lesson.title, lessonNo: i + 1, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl, planItemId: p.id, lessonId: lesson.id })
       }
       scheduledWeek = addDays(scheduledWeek, 7)
     }

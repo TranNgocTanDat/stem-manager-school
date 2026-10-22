@@ -1,6 +1,7 @@
 import { useAppStore } from './useAppStore'
 import type { School, Registration, LessonStatus, Schedule, ServiceKey } from '../types'
-import { weekStartOf, normTerms } from '../utils/dates'
+import { weekStartOf, normTerms, todayISO } from '../utils/dates'
+import { buildWeeks, reportableWeeks } from './schedule'
 import { api } from '../api/client'
 import { apiMode, refreshAppData } from '../api/data'
 import { toast } from '../components/ui/toast'
@@ -172,12 +173,59 @@ export const digitalPlanActions = {
 
 export const announcementActions = {
   mark(registrationId: string, service: ServiceKey, weekStart: string, message: string) {
-    if (apiMode()) { const reg = useAppStore.getState().registrations.find(r => r.id === registrationId); if (reg) void syncMutation(() => api.post('/announcements', { schoolId: reg.schoolId, registrationId, service, weekStart, message }), 'Đã cập nhật trạng thái báo bài.'); return }
+    const db = useAppStore.getState()
+    const reg = db.registrations.find(r => r.id === registrationId)
+    if (!reg) { toast('Không tìm thấy đăng ký của trường.', 'error'); return }
+    const weeks = reportableWeeks(reg, service, db.stemPlans, db.digitalPlans, db.announcements, db.schoolClosures, db.holidays)
+    const row = weeks.find(item => item.weekStart === weekStart)
+    const targets = (row?.items ?? []).filter(item => item.planItemId && item.lessonId)
+      .map(item => ({ planType: service.toUpperCase(), planItemId: item.planItemId!, lessonId: item.lessonId! }))
+    if (apiMode()) {
+      void (async () => {
+        try {
+          await api.post('/announcements', { schoolId: reg.schoolId, registrationId, service, weekStart, message })
+          await Promise.all(targets.map(target => api.put('/lesson-progress', { ...target, status: 'DONE' })))
+          await refreshAppData()
+          toast(`Đã báo bài và cập nhật ${targets.length} bài sang hoàn thành.`)
+        } catch (e) { reportApiError(e) }
+      })()
+      return
+    }
     const key = `${registrationId}:${service}:${weekStart}`
-    upd(db => ({ announcements: [...db.announcements.filter(a => a.key !== key), { key, registrationId, service, weekStart, message, announcedAt: new Date().toISOString() }] }))
-    toast('Đã cập nhật trạng thái báo bài.')
+    upd(current => {
+      const progressByKey = new Map(current.progress.map(item => [item.key, item]))
+      targets.forEach(target => progressByKey.set(`${target.planItemId}:${target.lessonId}`, { key: `${target.planItemId}:${target.lessonId}`, status: 'DONE', date: todayISO() }))
+      return {
+        announcements: [...current.announcements.filter(a => a.key !== key), { key, registrationId, service, weekStart, message, announcedAt: new Date().toISOString() }],
+        progress: [...progressByKey.values()],
+      }
+    })
+    toast(`Đã báo bài và cập nhật ${targets.length} bài sang hoàn thành.`)
   },
-  unmark(key: string) { if (apiMode()) { void syncMutation(() => api.delete(`/announcements/${encodeURIComponent(key)}`), 'Đã bỏ đánh dấu báo bài.'); return } upd(db => ({ announcements: db.announcements.filter(a => a.key !== key) })); toast('Đã bỏ đánh dấu báo bài.') },
+  unmark(key: string) {
+    const [registrationId, service, weekStart] = key.split(':')
+    const db = useAppStore.getState()
+    const reg = db.registrations.find(item => item.id === registrationId)
+    const row = reg && (service === 'stem' || service === 'digital')
+      ? buildWeeks(reg, service, db.stemPlans, db.digitalPlans, db.schoolClosures, db.holidays).find(item => item.weekStart === weekStart)
+      : undefined
+    const targets = (row?.items ?? []).filter(item => item.planItemId && item.lessonId)
+      .map(item => ({ planType: service.toUpperCase(), planItemId: item.planItemId!, lessonId: item.lessonId! }))
+    if (apiMode()) {
+      void (async () => {
+        try {
+          await api.delete(`/announcements/${encodeURIComponent(key)}`)
+          await Promise.all(targets.map(target => api.put('/lesson-progress', { ...target, status: 'TODO' })))
+          await refreshAppData()
+          toast('Đã bỏ đánh dấu báo bài và cập nhật lại tiến độ bài học.')
+        } catch (e) { reportApiError(e) }
+      })()
+      return
+    }
+    const targetKeys = new Set(targets.map(target => `${target.planItemId}:${target.lessonId}`))
+    upd(current => ({ announcements: current.announcements.filter(a => a.key !== key), progress: current.progress.filter(item => !targetKeys.has(item.key)) }))
+    toast('Đã bỏ đánh dấu báo bài và cập nhật lại tiến độ bài học.')
+  },
 }
 
 export const schoolClosureActions = {
