@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, apiErrorMessage } from '../api/client'
-import { apiMode, refreshAppData } from '../api/data'
+import { api, apiErrorMessage, resultOf } from '../api/client'
+import { apiMode } from '../api/data'
 import { useAppStore } from '../stores/useAppStore'
 import type { Holiday } from '../types'
 import { Button } from '../components/ui/button'
@@ -28,8 +28,19 @@ export default function Holidays() {
     if (draft.endDate < draft.startDate) return setError('Ngày kết thúc phải bằng hoặc sau ngày bắt đầu.')
     setBusy(true)
     try {
-      await (editing ? api.put(`/holidays/${editing}`, draft) : api.post('/holidays', draft))
-      await refreshAppData()
+      if (editing) {
+        await api.put(`/holidays/${editing}`, draft)
+        useAppStore.getState().update(db => ({ holidays: db.holidays.map(item => item.id === editing ? { ...item, ...draft } : item) }))
+      } else {
+        const response = await api.post('/holidays', draft)
+        const created = resultOf<Partial<Holiday>>(response.data)
+        if (created.id != null) {
+          useAppStore.getState().update(db => ({ holidays: [...db.holidays, { ...draft, ...created, id: String(created.id) } as Holiday] }))
+        } else {
+          const list = await api.get('/holidays')
+          useAppStore.getState().update(() => ({ holidays: (resultOf<Holiday[]>(list.data) ?? []).map(item => ({ ...item, id: String(item.id) })) }))
+        }
+      }
       toast(editing ? 'Đã cập nhật ngày nghỉ.' : 'Đã thêm ngày nghỉ.')
       setDraft({ name: '', startDate: '', endDate: '' }); setEditing(null)
     } catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
@@ -38,7 +49,9 @@ export default function Holidays() {
     if (!confirm(`Xóa ngày nghỉ “${item.name}”?`)) return
     setBusy(true); setError('')
     try {
-      await api.delete(`/holidays/${item.id}`); await refreshAppData(); toast('Đã xóa ngày nghỉ.')
+      await api.delete(`/holidays/${item.id}`)
+      useAppStore.getState().update(db => ({ holidays: db.holidays.filter(holiday => holiday.id !== item.id) }))
+      toast('Đã xóa ngày nghỉ.')
     } catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   return <div className="space-y-5">

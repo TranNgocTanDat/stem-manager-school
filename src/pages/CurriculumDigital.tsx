@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, resultOf } from '../api/client'
-import { apiMode, refreshAppData } from '../api/data'
+import { apiMode, refreshDigitalCatalog } from '../api/data'
 import { DIGITAL_PROGRAMS, GRADES, PROGRAM_LABEL } from '../data/catalog'
 import type { DigitalProgram } from '../types'
 import { Badge } from '../components/ui/badge'
@@ -35,7 +35,11 @@ export default function CurriculumDigital() {
     } catch (e) { setError(apiErrorMessage(e)) }
   }
   useEffect(() => { void loadApi(); window.addEventListener('stem-api-auth', loadApi); return () => window.removeEventListener('stem-api-auth', loadApi) }, [])
-  const reloadCatalog = async () => { await refreshAppData(); await loadApi() }
+  const reloadCatalog = async () => {
+    const catalog = await refreshDigitalCatalog()
+    setApiLessons(catalog as DigitalLessonRow[])
+    setLoaded(true)
+  }
   const startAdd = () => setDraft({ program, grade, order: String(Math.max(0, ...lessons.map(l=>l.order)) + 1), title: '', note: '', driveImageUrl: '' })
   const startEdit = (lesson:DigitalLessonRow) => setDraft({ id:lesson.id, program:lesson.program, grade:lesson.grade, order:String(lesson.order), title:lesson.title, note:lesson.note ?? '', driveImageUrl:lesson.driveImageUrl ?? '' })
   const saveLesson = async (event:FormEvent) => {

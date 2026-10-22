@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, resultOf } from '../api/client'
-import { apiMode, refreshAppData } from '../api/data'
+import { apiMode, refreshStemCatalog } from '../api/data'
 import { STEM_PROGRAMS, SUBJECTS, GRADES, PROGRAM_LABEL } from '../data/catalog'
 import type { StemProgram, StemSubject } from '../types'
 import { Badge } from '../components/ui/badge'
@@ -40,7 +40,11 @@ export default function CurriculumStem() {
     } catch (e) { setError(apiErrorMessage(e)) }
   }
   useEffect(() => { void loadApi(); window.addEventListener('stem-api-auth', loadApi); return () => window.removeEventListener('stem-api-auth', loadApi) }, [])
-  const reloadCatalog = async () => { await refreshAppData(); await loadApi() }
+  const reloadCatalog = async () => {
+    const catalog = await refreshStemCatalog()
+    setApiCourses(catalog as CourseRow[])
+    setLoaded(true)
+  }
   const startCourse = (course?: CourseRow) => {
     const selectedSubject = course?.subject ?? subject
     setEditingCourse(course?.id ?? null)

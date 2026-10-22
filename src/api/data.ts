@@ -39,4 +39,19 @@ export async function refreshAppData() {
   useAppStore.getState().replaceFromServer(await fetchAppData())
 }
 
+export async function refreshStemCatalog() {
+  const response = await api.get('/curriculum/stem')
+  const remote = resultOf<Row[]>(response.data) ?? []
+  stemCourses.splice(0, stemCourses.length, ...remote.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
+  stemLessons.splice(0, stemLessons.length, ...remote.flatMap(x => (x.lessons ?? []).map((l: Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined }))))
+  return remote
+}
+
+export async function refreshDigitalCatalog() {
+  const response = await api.get('/curriculum/digital')
+  const remote = resultOf<Row[]>(response.data) ?? []
+  digitalLessons.splice(0, digitalLessons.length, ...remote.map(x => ({ id: x.id, program: x.program, grade: x.grade, order: x.order, title: x.title, note: x.note ?? undefined, driveImageUrl: x.driveImageUrl ?? undefined })))
+  return remote
+}
+
 export const apiMode = () => !!localStorage.getItem('stem-manager.access-token')
