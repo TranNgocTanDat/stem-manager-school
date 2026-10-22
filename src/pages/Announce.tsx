@@ -14,9 +14,10 @@ import { DriveImagesPanel } from '../components/DriveImagesPanel'
 import { AnnouncementEditor, copyAnnouncement } from '../components/AnnouncementEditor'
 
 function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }:
-  { title: string; message: string; items: WeekRow['items']; ann?: Announcement; onMark: (text: string) => void; onUnmark: () => void; onClose: () => void }) {
+  { title: string; message: string; items: WeekRow['items']; ann?: Announcement; onMark: (text: string) => Promise<boolean>; onUnmark: () => Promise<void>; onClose: () => void }) {
   const [text, setText] = useState(message)
   const [copied, setCopied] = useState(false)
+  const [submitting, setSubmitting] = useState<'mark' | 'unmark' | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -25,6 +26,14 @@ function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }
   const copy = async () => {
     await copyAnnouncement(text, ref.current)
     setCopied(true); setTimeout(() => setCopied(false), 2000)
+  }
+  const mark = async () => {
+    setSubmitting('mark')
+    try { await onMark(text) } finally { setSubmitting(null) }
+  }
+  const unmark = async () => {
+    setSubmitting('unmark')
+    try { await onUnmark() } finally { setSubmitting(null) }
   }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true" aria-label={title}>
@@ -42,11 +51,11 @@ function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }
           <DriveImagesPanel items={items} />
         </div>
         <div className="flex justify-between items-center gap-2 mt-4 flex-wrap">
-          <div>{ann && <Button variant="ghost" className="text-red-700" onClick={onUnmark}>Bỏ đánh dấu đã báo</Button>}</div>
+          <div>{ann && <Button variant="ghost" className="text-red-700" loading={submitting === 'unmark'} loadingText="Đang bỏ báo…" disabled={submitting !== null} onClick={() => void unmark()}>Bỏ đánh dấu đã báo</Button>}</div>
           <div className="flex gap-2 items-center">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>
-            {!ann && <Button onClick={() => onMark(text)}>Đã báo</Button>}
+            {!ann && <Button loading={submitting === 'mark'} loadingText="Đang báo…" disabled={submitting !== null} onClick={() => void mark()}>Đã báo</Button>}
             <Button variant="outline" onClick={onClose}>Đóng</Button>
           </div>
         </div>

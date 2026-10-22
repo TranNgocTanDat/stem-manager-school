@@ -12,20 +12,25 @@ export default function RegionManager() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState('')
   const [error, setError] = useState('')
+  const [busyAction, setBusyAction] = useState<string | null>(null)
   const unique = (value: string, exceptId?: string) => !regions.some(r => r.id !== exceptId && r.name.trim().toLocaleLowerCase('vi') === value.trim().toLocaleLowerCase('vi'))
 
-  const add = () => {
+  const add = async () => {
     const value = name.trim()
     if (!value) return setError('Nhập tên khu vực.')
     if (!unique(value)) return setError('Tên khu vực này đã tồn tại.')
-    regionActions.add(value); setName(''); setError('')
+    setBusyAction('add')
+    try { await regionActions.add(value); setName(''); setError('') }
+    finally { setBusyAction(null) }
   }
-  const rename = () => {
+  const rename = async () => {
     if (!editingId) return
     const value = editingName.trim()
     if (!value) return setError('Nhập tên khu vực.')
     if (!unique(value, editingId)) return setError('Tên khu vực này đã tồn tại.')
-    regionActions.rename(editingId, value); setEditingId(null); setEditingName(''); setError('')
+    setBusyAction(`rename:${editingId}`)
+    try { await regionActions.rename(editingId, value); setEditingId(null); setEditingName(''); setError('') }
+    finally { setBusyAction(null) }
   }
 
   return <div className="space-y-5">
@@ -35,9 +40,9 @@ export default function RegionManager() {
     </div>
     <Card><CardContent className="p-4 sm:p-5">
       <h3 className="mb-3 font-semibold text-slate-900">Thêm khu vực</h3>
-      <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e => { e.preventDefault(); add() }}>
+      <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e => { e.preventDefault(); void add() }}>
         <Input className="min-w-0 flex-1" aria-label="Tên khu vực mới" placeholder="Ví dụ: Khu vực A" value={name} onChange={e => setName(e.target.value)} />
-        <Button type="submit">Thêm khu vực</Button>
+        <Button type="submit" loading={busyAction === 'add'} loadingText="Đang thêm…">Thêm khu vực</Button>
       </form>
       {error && <p className="text-sm text-red-600 mt-2" role="alert">{error}</p>}
     </CardContent></Card>
@@ -53,8 +58,8 @@ export default function RegionManager() {
                 <Input id={`region-name-${region.id}`} value={editingName} onChange={e => setEditingName(e.target.value)} />
               </div>
               <div className="mt-auto flex justify-end gap-2">
-                <Button size="sm" variant="outline" onClick={() => { setEditingId(null); setError('') }}>Hủy</Button>
-                <Button size="sm" onClick={rename}>Lưu thay đổi</Button>
+                <Button size="sm" variant="outline" disabled={!!busyAction} onClick={() => { setEditingId(null); setError('') }}>Hủy</Button>
+                <Button size="sm" loading={busyAction === `rename:${region.id}`} loadingText="Đang lưu…" onClick={() => void rename()}>Lưu thay đổi</Button>
               </div>
             </> : <>
               <div className="flex min-h-12 items-start justify-between gap-3">
@@ -64,8 +69,8 @@ export default function RegionManager() {
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {region.id !== 'region-unassigned' && <Button size="sm" variant="outline" onClick={() => { setEditingId(region.id); setEditingName(region.name); setError('') }}>Đổi tên</Button>}
-                  <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50 hover:text-red-800" disabled={members.length > 0 || region.id === 'region-unassigned'} title={members.length > 0 ? 'Chuyển các trường ra khỏi khu vực trước khi xóa' : ''}
-                    onClick={() => { regionActions.remove(region.id); setError('') }}>Xóa</Button>
+                  <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50 hover:text-red-800" loading={busyAction === `delete:${region.id}`} loadingText="Đang xóa…" disabled={members.length > 0 || region.id === 'region-unassigned' || !!busyAction} title={members.length > 0 ? 'Chuyển các trường ra khỏi khu vực trước khi xóa' : ''}
+                    onClick={() => { setBusyAction(`delete:${region.id}`); void regionActions.remove(region.id).finally(() => { setBusyAction(null); setError('') }) }}>Xóa</Button>
                 </div>
               </div>
               <div className="mt-3 min-h-36 flex-1 rounded-lg border border-slate-100 bg-slate-50/60 p-3">

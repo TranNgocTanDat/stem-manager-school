@@ -5,6 +5,7 @@ import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
 import { toast } from '../components/ui/toast'
+import { SectionLoading, TableSkeleton } from '../components/ui/loading'
 
 type UserRow = {
   id: string
@@ -33,6 +34,7 @@ export default function Users() {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
   const [busy, setBusy] = useState(false)
+  const [busyUserId, setBusyUserId] = useState<string | null>(null)
   const [editing, setEditing] = useState<UserRow | null>(null)
   const [form, setForm] = useState<UserForm>(emptyForm)
   const [showCreate, setShowCreate] = useState(false)
@@ -158,7 +160,7 @@ export default function Users() {
 
   const activate = async (user: UserRow) => {
     if (!window.confirm(`Kích hoạt tài khoản ${user.username}?`)) return
-    setBusy(true)
+    setBusy(true); setBusyUserId(user.id)
     setError('')
     try {
       const response = await api.post(`/users/${user.id}/activate`)
@@ -168,13 +170,13 @@ export default function Users() {
     } catch (e) {
       const message = apiErrorMessage(e); setError(message); toast(message, 'error')
     } finally {
-      setBusy(false)
+      setBusy(false); setBusyUserId(null)
     }
   }
 
   const remove = async (user: UserRow) => {
     if (user.id === me?.id || !window.confirm(`Xóa tài khoản ${user.username}?`)) return
-    setBusy(true)
+    setBusy(true); setBusyUserId(user.id)
     setError('')
     try {
       await api.delete(`/users/${user.id}`)
@@ -183,17 +185,18 @@ export default function Users() {
     } catch (e) {
       const message = apiErrorMessage(e); setError(message); toast(message, 'error')
     } finally {
-      setBusy(false)
+      setBusy(false); setBusyUserId(null)
     }
   }
 
+  if (!me && busy) return <SectionLoading label="Đang tải quyền truy cập…" />
   if (!me || !isAdmin(me)) return <div className="mx-auto max-w-lg space-y-4">
     <div><h2 className="text-2xl font-semibold">Quản lý người dùng</h2><p className="mt-1 text-sm text-slate-600">Đăng nhập bằng tài khoản ADMIN để quản lý người dùng.</p></div>
     <Card className="p-5"><form onSubmit={event => void signIn(event)} className="space-y-3">
       <label className="block text-sm">Email<Input className="mt-1" type="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
       <label className="block text-sm">Mật khẩu<Input className="mt-1" type="password" required value={password} onChange={event => setPassword(event.target.value)} /></label>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <Button disabled={busy}>{busy ? 'Đang xử lý…' : 'Đăng nhập'}</Button>
+      <Button loading={busy} loadingText="Đang xử lý…">Đăng nhập</Button>
     </form></Card>
   </div>
 
@@ -217,12 +220,12 @@ export default function Users() {
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-semibold">Quản lý người dùng</h2><p className="text-sm text-slate-600">Thêm, cập nhật, xóa tài khoản và kích hoạt tài khoản chờ xác minh.</p></div><div className="flex gap-2"><Button variant="outline" onClick={() => window.dispatchEvent(new Event('stem-api-logout'))}>Thoát</Button><Button onClick={() => { setError(''); setShowCreate(true) }}>Thêm người dùng</Button></div></header>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <Card className="p-4"><div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto]"><Input placeholder="Tìm tên, email, khu vực…" value={query} onChange={event => setQuery(event.target.value)} /><Select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="ALL">Tất cả trạng thái</option><option value="PENDING">Chờ xác minh</option><option value="ACTIVE">Đã kích hoạt</option></Select><Button variant="outline" disabled={busy} onClick={() => void load()}>Tải lại</Button></div></Card>
-    <Card className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-50"><tr>{['Người dùng','Email','Quyền','Khu vực','Trạng thái','Thao tác'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{filtered.map(user => <tr key={user.id}>
+    {busy && users.length === 0 ? <TableSkeleton rows={6} columns={6} /> : <Card className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-50"><tr>{['Người dùng','Email','Quyền','Khu vực','Trạng thái','Thao tác'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{filtered.map(user => <tr key={user.id}>
       <td className="px-4 py-3"><div className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ') || user.username}</div><div className="text-xs text-slate-500">@{user.username}</div></td>
       <td className="px-4 py-3">{user.email}</td><td className="px-4 py-3">{isAdmin(user) ? 'ADMIN' : 'USER'}</td><td className="px-4 py-3">{user.regionName || (isAdmin(user) ? 'Toàn hệ thống' : 'Chưa gán')}</td>
       <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${user.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{user.enabled ? 'Đã kích hoạt' : 'Chờ xác minh'}</span></td>
-      <td className="px-4 py-3"><div className="flex justify-end gap-1">{!user.enabled && <Button size="sm" disabled={busy} onClick={() => void activate(user)}>Kích hoạt</Button>}<Button size="sm" variant="outline" disabled={busy} onClick={() => startEdit(user)}>Sửa</Button>{user.id !== me.id && <Button size="sm" variant="ghost" className="text-red-700" disabled={busy} onClick={() => void remove(user)}>Xóa</Button>}</div></td>
-    </tr>)}{filtered.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">{busy ? 'Đang tải…' : 'Không có người dùng phù hợp.'}</td></tr>}</tbody></table></Card>
+      <td className="px-4 py-3"><div className="flex justify-end gap-1">{!user.enabled && <Button size="sm" loading={busyUserId === user.id} loadingText="Đang kích hoạt…" disabled={busy && busyUserId !== user.id} onClick={() => void activate(user)}>Kích hoạt</Button>}<Button size="sm" variant="outline" disabled={busy} onClick={() => startEdit(user)}>Sửa</Button>{user.id !== me.id && <Button size="sm" variant="ghost" className="text-red-700" loading={busyUserId === user.id} loadingText="Đang xóa…" disabled={busy && busyUserId !== user.id} onClick={() => void remove(user)}>Xóa</Button>}</div></td>
+    </tr>)}{filtered.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">Không có người dùng phù hợp.</td></tr>}</tbody></table></Card>}
 
     {(editing || showCreate) && <div className="fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={editing ? event => void saveEdit(event) : event => void createUser(event)} className="my-auto max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
       <div><h3 className="text-lg font-semibold">{editing ? `Sửa người dùng · ${editing.username}` : 'Thêm người dùng'}</h3><p className="text-sm text-slate-500">{editing ? 'Cập nhật hồ sơ, quyền và khu vực.' : 'Tài khoản mới sẽ ở trạng thái chờ xác minh đến khi admin kích hoạt.'}</p></div>
@@ -232,7 +235,7 @@ export default function Users() {
         <label className="block text-sm">Quyền<Select className="mt-1" value={draft.role} onChange={event => setDraft({ ...draft, role: event.target.value, regionId: event.target.value === 'ADMIN' ? '' : draft.regionId })}><option value="USER">USER — theo khu vực</option><option value="ADMIN">ADMIN — toàn hệ thống</option></Select></label>
         {draft.role === 'USER' && <label className="block text-sm">Khu vực<Select className="mt-1" required value={draft.regionId} onChange={event => setDraft({ ...draft, regionId: event.target.value })}><option value="">Chọn khu vực</option>{regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}</Select></label>}
       </>}
-      <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => { setEditing(null); setShowCreate(false) }}>Hủy</Button><Button type="submit" disabled={busy}>{busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => { setEditing(null); setShowCreate(false) }}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">{editing ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button></div>
     </form></div>}
   </div>
 }

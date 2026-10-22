@@ -56,6 +56,7 @@ export default function Schools() {
   const [regionFilter, setRegionFilter] = useState('ALL')
   const [page, setPage] = useState(1)
   const [form, setForm] = useState<{ school?: School } | null>(null)
+  const [deletingSchoolId, setDeletingSchoolId] = useState<string | null>(null)
 
   const rows = [...schools].sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true })).map(s => {
     const regs = registrations.filter(x => x.schoolId === s.id)
@@ -71,7 +72,11 @@ export default function Schools() {
   const firstVisible = rows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0
   const lastVisible = Math.min(currentPage * PAGE_SIZE, rows.length)
 
-  const remove = (s: School) => { if (confirm(`Xóa trường "${s.name}"? Trường cần xóa hết đăng ký trước khi có thể xóa.`)) void schoolActions.remove(s.id) }
+  const remove = async (s: School) => {
+    if (!confirm(`Xóa trường "${s.name}"? Trường cần xóa hết đăng ký trước khi có thể xóa.`)) return
+    setDeletingSchoolId(s.id)
+    try { await schoolActions.remove(s.id) } finally { setDeletingSchoolId(null) }
+  }
   const schoolCount = schools.length
   const stemCount = schools.filter(s => registrations.some(r => r.schoolId === s.id && r.stem)).length
   const digitalCount = schools.filter(s => registrations.some(r => r.schoolId === s.id && r.digital)).length
@@ -199,7 +204,7 @@ export default function Schools() {
               </div>
               <div className="mt-auto flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
                 <Button variant="ghost" size="sm" onClick={() => setForm({ school: s })}>Chỉnh sửa</Button>
-                <Button variant="ghost" size="sm" className="text-red-700 hover:bg-red-50" onClick={() => remove(s)}>Xóa</Button>
+                <Button variant="ghost" size="sm" className="text-red-700 hover:bg-red-50" loading={deletingSchoolId === s.id} loadingText="Đang xóa…" onClick={() => void remove(s)}>Xóa</Button>
               </div>
             </CardContent>
           </Card>

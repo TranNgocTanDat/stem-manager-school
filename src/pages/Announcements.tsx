@@ -30,6 +30,7 @@ export default function Announcements() {
   const [closureDate, setClosureDate] = useState('')
   const [closureReason, setClosureReason] = useState('')
   const [message, setMessage] = useState('')
+  const [marking, setMarking] = useState(false)
   const [copied, setCopied] = useState(false)
   const textRef = useRef<HTMLDivElement>(null)
   const thisWeek = mondayOf(todayISO())
@@ -79,10 +80,12 @@ export default function Announcements() {
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
   }
-  const mark = () => {
+  const mark = async () => {
     if (!selected) return
-    announcementActions.mark(selected.reg.id, selected.service, selected.week.weekStart, message)
-    setSelected(null)
+    setMarking(true)
+    try {
+      if (await announcementActions.mark(selected.reg.id, selected.service, selected.week.weekStart, message)) setSelected(null)
+    } finally { setMarking(false) }
   }
   const closeSchool = schools.find(s => s.id === closureSchoolId)
   const selectedClosureWeek = closureDate ? weekStartOf(closureDate) : ''
@@ -244,7 +247,7 @@ export default function Announcements() {
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={async () => { if (await announcementActions.unmark(selected.announcement!.key)) setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>
-            {!selected.announcement && <Button onClick={mark}>Đã báo</Button>}
+            {!selected.announcement && <Button loading={marking} loadingText="Đang báo…" onClick={() => void mark()}>Đã báo</Button>}
             <Button variant="outline" onClick={() => setSelected(null)}>Đóng</Button>
           </div>
         </CardContent></Card>

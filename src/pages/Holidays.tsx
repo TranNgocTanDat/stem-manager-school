@@ -59,7 +59,7 @@ export default function Holidays() {
         <label className="text-sm">Tên ngày nghỉ<Input required maxLength={150} className="mt-1" placeholder="Ví dụ: Nghỉ lễ" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label>
         <label className="text-sm">Từ ngày<Input required type="date" className="mt-1" value={draft.startDate} onChange={e => setDraft({ ...draft, startDate: e.target.value })}/></label>
         <label className="text-sm">Đến ngày<Input required type="date" className="mt-1" value={draft.endDate} onChange={e => setDraft({ ...draft, endDate: e.target.value })}/></label>
-        <div className="flex gap-2"><Button disabled={busy}>{editing ? 'Lưu thay đổi' : 'Thêm ngày nghỉ'}</Button>{editing && <Button type="button" variant="outline" onClick={() => { setEditing(null); setDraft({ name: '', startDate: '', endDate: '' }) }}>Hủy</Button>}</div>
+        <div className="flex gap-2"><Button loading={busy} loadingText="Đang lưu…">{editing ? 'Lưu thay đổi' : 'Thêm ngày nghỉ'}</Button>{editing && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEditing(null); setDraft({ name: '', startDate: '', endDate: '' }) }}>Hủy</Button>}</div>
       </form>
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
     </CardContent></Card>}

@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { toast } from '../components/ui/toast'
+import { SectionLoading } from '../components/ui/loading'
 
 type DigitalLessonRow = {id:string;program:DigitalProgram;grade:number;order:number;title:string;note?:string;driveImageUrl?:string}
 type DigitalLessonDraft = {id?:string;program:DigitalProgram;grade:number;order:string;title:string;note:string;driveImageUrl:string}
@@ -23,6 +24,7 @@ export default function CurriculumDigital() {
   const [error, setError] = useState('')
   const [draft, setDraft] = useState<DigitalLessonDraft|null>(null)
   const [busy, setBusy] = useState(false)
+  const [deletingId, setDeletingId] = useState<string|null>(null)
   const loadRole = async () => {
     if (!hasAccessToken()) return
     try {
@@ -34,9 +36,9 @@ export default function CurriculumDigital() {
   }
   useEffect(() => { void loadRole(); window.addEventListener('stem-api-auth', loadRole); return () => window.removeEventListener('stem-api-auth', loadRole) }, [])
   const reloadCatalog = async () => {
-    const catalog = await refreshDigitalCatalog()
-    setApiLessons(catalog as DigitalLessonRow[])
-    setLoaded(true)
+    setLoaded(false)
+    try { const catalog = await refreshDigitalCatalog(); setApiLessons(catalog as DigitalLessonRow[]) }
+    finally { setLoaded(true) }
   }
   const startAdd = () => setDraft({ program, grade, order: String(Math.max(0, ...lessons.map(l=>l.order)) + 1), title: '', note: '', driveImageUrl: '' })
   const startEdit = (lesson:DigitalLessonRow) => setDraft({ id:lesson.id, program:lesson.program, grade:lesson.grade, order:String(lesson.order), title:lesson.title, note:lesson.note ?? '', driveImageUrl:lesson.driveImageUrl ?? '' })
@@ -52,9 +54,9 @@ export default function CurriculumDigital() {
   }
   const deleteLesson = async (lesson:DigitalLessonRow) => {
     if(!window.confirm(`Xóa bài ${lesson.order}: “${lesson.title}”?`))return
-    setBusy(true);setError('')
+    setBusy(true);setDeletingId(lesson.id);setError('')
     try { await api.delete(`/curriculum/digital/lessons/${lesson.id}`); await reloadCatalog(); toast('Đã xóa bài học Công dân số.') }
-    catch(e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
+    catch(e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false);setDeletingId(null) }
   }
   const lessons = apiLessons.filter(x => x.program === program && x.grade === grade)
   return (
@@ -99,7 +101,7 @@ export default function CurriculumDigital() {
 
       <Card>
         <CardContent className="p-4 sm:p-5">
-          {!loaded ? <p className="py-10 text-center text-sm text-slate-500">Đang tải danh mục từ backend…</p> : lessons.length ? <ol className="grid grid-cols-1 gap-x-8 lg:grid-cols-2">
+          {!loaded ? <SectionLoading label="Đang cập nhật danh sách bài học…" /> : lessons.length ? <ol className="grid grid-cols-1 gap-x-8 lg:grid-cols-2">
             {lessons.map(lesson => <li key={lesson.id} className="flex min-w-0 items-start gap-3 border-b border-slate-100 py-3 last:border-0">
               <span className="flex h-7 w-10 shrink-0 items-center justify-center rounded-md bg-red-50 text-xs font-semibold tabular-nums text-red-700">{String(lesson.order).padStart(2, '0')}</span>
               <span className="min-w-0 flex-1 pt-1 text-sm leading-5 text-slate-700">{lesson.title}
@@ -108,7 +110,7 @@ export default function CurriculumDigital() {
                   {lesson.driveImageUrl && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrl} target="_blank" rel="noreferrer">Mở hình ảnh Drive</a>}
                 </span>}
               </span>
-              {isAdmin && hasAccessToken() && <><Button size="sm" variant="outline" onClick={() => startEdit(lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></>}
+              {isAdmin && hasAccessToken() && <><Button size="sm" variant="outline" disabled={busy} onClick={() => startEdit(lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" loading={deletingId === lesson.id} loadingText="Đang xóa…" onClick={() => void deleteLesson(lesson)}>Xóa</Button></>}
             </li>)}
           </ol> : <div className="py-10 text-center">
             <p className="font-medium text-slate-700">Chưa có bài học cho lựa chọn này</p>
@@ -124,7 +126,7 @@ export default function CurriculumDigital() {
         <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
         <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} placeholder="Hướng dẫn hoặc lưu ý khi triển khai bài học" value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></label>
         <label className="block text-sm">Link Drive hình ảnh (không bắt buộc)<Input className="mt-1" type="url" maxLength={2048} placeholder="https://drive.google.com/..." value={draft.driveImageUrl} onChange={e=>setDraft({...draft,driveImageUrl:e.target.value})}/></label>
-        {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setDraft(null)}>Hủy</Button><Button type="submit" disabled={busy}>{busy?'Đang lưu…':'Lưu bài học'}</Button></div>
+        {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">Lưu bài học</Button></div>
       </form></div>}
     </div>
   )

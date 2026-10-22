@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @theme { --color-brand: #b91c1c; --color-brand-soft: #fee2e2; --color-ink: #1e293b; }
+@keyframes page-loading { 0% { transform: translateX(-110%); } 60% { transform: translateX(140%); } 100% { transform: translateX(260%); } }
 @layer base {
   :root {
     color-scheme: light;

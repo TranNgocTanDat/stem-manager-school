@@ -10,6 +10,7 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { toast } from '../components/ui/toast'
+import { SectionLoading } from '../components/ui/loading'
 
 type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
@@ -28,6 +29,7 @@ export default function CurriculumStem() {
   const [editingCourse, setEditingCourse] = useState<string | null>(null)
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
   const [busy, setBusy] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const loadRole = async () => {
     if (!hasAccessToken()) return
     try {
@@ -39,9 +41,9 @@ export default function CurriculumStem() {
   }
   useEffect(() => { void loadRole(); window.addEventListener('stem-api-auth', loadRole); return () => window.removeEventListener('stem-api-auth', loadRole) }, [])
   const reloadCatalog = async () => {
-    const catalog = await refreshStemCatalog()
-    setApiCourses(catalog as CourseRow[])
-    setLoaded(true)
+    setLoaded(false)
+    try { const catalog = await refreshStemCatalog(); setApiCourses(catalog as CourseRow[]) }
+    finally { setLoaded(true) }
   }
   const startCourse = (course?: CourseRow) => {
     const selectedSubject = course?.subject ?? subject
@@ -59,9 +61,9 @@ export default function CurriculumStem() {
   }
   const deleteCourse = async (course: CourseRow) => {
     if (!window.confirm(`Xóa khóa ${course.code} cùng ${course.lessons.length} bài học?`)) return
-    setBusy(true); setError('')
+    setBusy(true); setDeletingId(course.id); setError('')
     try { await api.delete(`/curriculum/stem/courses/${course.id}`); await reloadCatalog(); toast('Đã xóa khóa học STEM.') }
-    catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
+    catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false); setDeletingId(null) }
   }
   const saveLesson = async (event: FormEvent) => {
     event.preventDefault(); if (!lessonDraft) return
@@ -76,9 +78,9 @@ export default function CurriculumStem() {
   }
   const deleteLesson = async (lesson: {id:string;title:string}) => {
     if (!window.confirm(`Xóa bài “${lesson.title}”?`)) return
-    setBusy(true); setError('')
+    setBusy(true); setDeletingId(lesson.id); setError('')
     try { await api.delete(`/curriculum/stem/lessons/${lesson.id}`); await reloadCatalog(); toast('Đã xóa bài học STEM.') }
-    catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
+    catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false); setDeletingId(null) }
   }
   const subjectInfo = SUBJECTS.find(s => s.key === subject)!
   const normalizedSearch = lessonSearch.trim().toLocaleLowerCase('vi')
@@ -165,7 +167,7 @@ export default function CurriculumStem() {
         </div>
       </div>
 
-      {visibleCourses.length === 0 ? <Card><CardContent className="p-8 text-center">
+      {!loaded ? <SectionLoading label="Đang cập nhật danh sách khóa học…" /> : visibleCourses.length === 0 ? <Card><CardContent className="p-8 text-center">
         <p className="font-medium text-slate-700">{!loaded ? 'Đang tải danh mục từ backend…' : normalizedSearch ? 'Không tìm thấy khóa học hoặc bài học phù hợp' : 'Chưa có dữ liệu cho lựa chọn này'}</p>
         {loaded && <p className="mt-1 text-sm text-slate-500">{normalizedSearch ? `Thử mã khóa học hoặc tên bài khác, hoặc chọn ${PROGRAM_LABEL[program === 'KDI' ? 'ETECH' : 'KDI']} để tìm riêng chương trình đó.` : 'Thử chọn chương trình, môn học hoặc khối khác.'}</p>}
       </CardContent></Card> : <div className="grid grid-cols-1 gap-4">
@@ -175,7 +177,7 @@ export default function CurriculumStem() {
             <CardHeader className="border-b border-slate-100 bg-slate-50/70 pb-3">
               <div className="flex items-center justify-between gap-3">
                 <CardTitle className="text-base text-slate-900">{course.code}</CardTitle>
-                <div className="flex items-center gap-1"><Badge variant="outline">{courseLessons.length} bài</Badge>{isAdmin && <><Button size="sm" variant="outline" onClick={() => startCourse(course)}>Sửa khóa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteCourse(course)}>Xóa</Button></>}</div>
+                <div className="flex items-center gap-1"><Badge variant="outline">{courseLessons.length} bài</Badge>{isAdmin && <><Button size="sm" variant="outline" disabled={busy} onClick={() => startCourse(course)}>Sửa khóa</Button><Button size="sm" variant="ghost" className="text-red-700" loading={deletingId === course.id} loadingText="Đang xóa…" onClick={() => void deleteCourse(course)}>Xóa</Button></>}</div>
               </div>
             </CardHeader>
             <CardContent className="pt-4">
@@ -183,7 +185,7 @@ export default function CurriculumStem() {
                 {courseLessons.map(lesson => <li key={lesson.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 border-b border-slate-100 py-2 text-sm leading-5 last:border-0">
                   <span className="row-span-2 shrink-0 font-semibold tabular-nums text-red-700">{lesson.order}.</span>
                   <span className="min-w-0 text-slate-700">{lesson.title}</span>
-                  {isAdmin && hasAccessToken() && <span className="flex items-center gap-1"> <Button size="sm" variant="ghost" onClick={() => startEditLesson(course.id, lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></span>}
+                  {isAdmin && hasAccessToken() && <span className="flex items-center gap-1"> <Button size="sm" variant="ghost" disabled={busy} onClick={() => startEditLesson(course.id, lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" loading={deletingId === lesson.id} loadingText="Đang xóa…" onClick={() => void deleteLesson(lesson)}>Xóa</Button></span>}
                   {(lesson.note || lesson.driveImageUrl) && <span className="col-start-2 min-w-0 space-y-1 text-xs text-slate-500">
                     {lesson.note && <span className="block">Lưu ý: {lesson.note}</span>}
                     {lesson.driveImageUrl && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrl} target="_blank" rel="noreferrer">Mở hình ảnh Drive</a>}
@@ -203,7 +205,7 @@ export default function CurriculumStem() {
         <div className="grid grid-cols-3 gap-3"><label className="block text-sm">Khối (để trống nếu không áp dụng)<Input className="mt-1" type="number" min={1} max={12} value={courseDraft.grade} onChange={e=>setCourseDraft({...courseDraft,grade:e.target.value})}/></label>
         <label className="block text-sm">Module<Input className="mt-1" type="number" min={1} value={courseDraft.module} onChange={e=>setCourseDraft({...courseDraft,module:e.target.value})}/></label>
         <label className="block text-sm">Học phần<Input className="mt-1" type="number" min={1} max={4} required value={courseDraft.part} onChange={e=>setCourseDraft({...courseDraft,part:e.target.value})}/></label></div>
-        {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setCourseDraft(null)}>Hủy</Button><Button type="submit" disabled={busy}>{busy?'Đang lưu…':'Lưu khóa học'}</Button></div>
+        {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setCourseDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">Lưu khóa học</Button></div>
       </form></div>}
       {lessonDraft && <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
         <h3 className="text-lg font-semibold">{lessonDraft.id ? 'Sửa bài học STEM' : 'Thêm bài học STEM'}</h3>
@@ -211,7 +213,7 @@ export default function CurriculumStem() {
         <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={lessonDraft.title} onChange={e=>setLessonDraft({...lessonDraft,title:e.target.value})}/></label>
         <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} placeholder="Hướng dẫn hoặc lưu ý khi triển khai bài học" value={lessonDraft.note} onChange={e=>setLessonDraft({...lessonDraft,note:e.target.value})}/></label>
         <label className="block text-sm">Link Drive hình ảnh (không bắt buộc)<Input className="mt-1" type="url" maxLength={2048} placeholder="https://drive.google.com/..." value={lessonDraft.driveImageUrl} onChange={e=>setLessonDraft({...lessonDraft,driveImageUrl:e.target.value})}/></label>
-        {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={()=>setLessonDraft(null)}>Hủy</Button><Button type="submit" disabled={busy}>{busy?'Đang lưu…':lessonDraft.id?'Lưu thay đổi':'Thêm bài'}</Button></div>
+        {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setLessonDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">{lessonDraft.id?'Lưu thay đổi':'Thêm bài'}</Button></div>
       </form></div>}
     </div>
   )

@@ -157,36 +157,33 @@ export const digitalPlanActions = {
 }
 
 export const announcementActions = {
-  mark(registrationId: string, service: ServiceKey, weekStart: string, message: string) {
+  async mark(registrationId: string, service: ServiceKey, weekStart: string, message: string): Promise<boolean> {
     const db = useAppStore.getState()
     const reg = db.registrations.find(r => r.id === registrationId)
-    if (!reg) { toast('Không tìm thấy đăng ký của trường.', 'error'); return }
+    if (!reg) { toast('Không tìm thấy đăng ký của trường.', 'error'); return false }
     const weeks = reportableWeeks(reg, service, db.stemPlans, db.digitalPlans, db.announcements, db.schoolClosures, db.holidays)
     const row = weeks.find(item => item.weekStart === weekStart)
     const targets = (row?.items ?? []).filter(item => item.planItemId && item.lessonId)
       .map(item => ({ planType: service.toUpperCase(), planItemId: item.planItemId!, lessonId: item.lessonId! }))
-    {
-      void (async () => {
-        try {
-          const response = await api.post('/announcements', { schoolId: reg.schoolId, registrationId, service, weekStart, message, progress: targets })
-          const saved = resultOf<any>(response.data)
-          const key = saved.key ?? `${registrationId}:${service}:${weekStart}`
-          const announcedAt = saved.announcedAt ?? new Date().toISOString()
-          upd(current => {
-            const progressByKey = new Map(current.progress.map(item => [item.key, item]))
-            targets.forEach(target => {
-              const progressKey = `${target.planItemId}:${target.lessonId}`
-              progressByKey.set(progressKey, { key: progressKey, status: 'DONE', date: todayISO() })
-            })
-            return {
-              announcements: [...current.announcements.filter(a => a.key !== key), { key, registrationId, service, weekStart, message, announcedAt }],
-              progress: [...progressByKey.values()],
-            }
-          })
-          toast(`Đã báo bài và cập nhật ${targets.length} bài sang hoàn thành.`)
-        } catch (e) { reportApiError(e) }
-      })()
-    }
+    try {
+      const response = await api.post('/announcements', { schoolId: reg.schoolId, registrationId, service, weekStart, message, progress: targets })
+      const saved = resultOf<any>(response.data)
+      const key = saved.key ?? `${registrationId}:${service}:${weekStart}`
+      const announcedAt = saved.announcedAt ?? new Date().toISOString()
+      upd(current => {
+        const progressByKey = new Map(current.progress.map(item => [item.key, item]))
+        targets.forEach(target => {
+          const progressKey = `${target.planItemId}:${target.lessonId}`
+          progressByKey.set(progressKey, { key: progressKey, status: 'DONE', date: todayISO() })
+        })
+        return {
+          announcements: [...current.announcements.filter(a => a.key !== key), { key, registrationId, service, weekStart, message, announcedAt }],
+          progress: [...progressByKey.values()],
+        }
+      })
+      toast(`Đã báo bài và cập nhật ${targets.length} bài sang hoàn thành.`)
+      return true
+    } catch (e) { reportApiError(e); return false }
   },
   async unmark(key: string): Promise<boolean> {
     const db = useAppStore.getState()
@@ -226,19 +223,18 @@ export const schoolClosureActions = {
 }
 
 export const regionActions = {
-  add(name: string): string {
-    void syncMutation(() => api.post('/regions', { name: name.trim() }), 'Đã tạo khu vực.', async response => {
+  add(name: string): Promise<void> {
+    return syncMutation(() => api.post('/regions', { name: name.trim() }), 'Đã tạo khu vực.', async response => {
         const value = resultOf<{ id?: string | number; name?: string }>(response.data)
         if (value.id != null) { upd(db => ({ regions: [...db.regions, { id: String(value.id), name: value.name ?? name.trim() }] })); return }
         const list = await api.get('/regions')
         upd(db => ({ regions: resultOf<any[]>(list.data).map(region => ({ id: String(region.id), name: region.name })) }))
     })
-    return ''
   },
-  rename(id: string, name: string) {
-    void syncMutation(() => api.put(`/regions/${id}`, { name: name.trim() }), 'Đã cập nhật khu vực.', () => upd(db => ({ regions: db.regions.map(r => r.id === id ? { ...r, name: name.trim() } : r) })))
+  rename(id: string, name: string): Promise<void> {
+    return syncMutation(() => api.put(`/regions/${id}`, { name: name.trim() }), 'Đã cập nhật khu vực.', () => upd(db => ({ regions: db.regions.map(r => r.id === id ? { ...r, name: name.trim() } : r) })))
   },
-  remove(id: string) {
-    void syncMutation(() => api.delete(`/regions/${id}`), 'Đã xóa khu vực.', () => upd(db => db.schools.some(s => s.regionId === id) ? {} : { regions: db.regions.filter(r => r.id !== id) }))
+  remove(id: string): Promise<void> {
+    return syncMutation(() => api.delete(`/regions/${id}`), 'Đã xóa khu vực.', () => upd(db => db.schools.some(s => s.regionId === id) ? {} : { regions: db.regions.filter(r => r.id !== id) }))
   },
 }

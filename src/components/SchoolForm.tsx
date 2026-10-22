@@ -13,16 +13,19 @@ const empty: Draft = { name: '', code: '', address: '', contactName: '', phone: 
 export default function SchoolForm({ school, regions, levelLocked, onSave, onClose }: { school?: School; regions: Region[]; levelLocked?: boolean; onSave: (d: Draft) => void | Promise<void>; onClose: () => void }) {
   const [d, setD] = useState<Draft>(school ? { name: school.name, code: school.code, address: school.address, contactName: school.contactName, phone: school.phone, level: school.level, regionId: school.regionId } : { ...empty, regionId: regions.find(r => r.id !== 'region-unassigned')?.id ?? '' })
   const [err, setErr] = useState('')
+  const [saving, setSaving] = useState(false)
   const field = (key: Exclude<keyof Draft, 'level' | 'regionId'>, label: string) => (
     <label className="block text-sm mb-3">{label}
       <Input className="mt-1" value={d[key]} onChange={e => setD({ ...d, [key]: e.target.value })} />
     </label>
   )
-  const submit = () => {
+  const submit = async () => {
     if (!d.name.trim()) return setErr('Nhập tên trường.')
     if (!school && (!d.regionId || d.regionId === 'region-unassigned')) return setErr('Chọn khu vực trước khi thêm trường. Hãy tạo khu vực nếu danh sách chưa có.')
     if (!regions.some(r => r.id === d.regionId)) return setErr('Chọn một khu vực hợp lệ.')
-    void onSave({ ...d, name: d.name.trim(), code: school?.code ?? '' })
+    setSaving(true)
+    try { await onSave({ ...d, name: d.name.trim(), code: school?.code ?? '' }) }
+    finally { setSaving(false) }
   }
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true">
@@ -47,8 +50,8 @@ export default function SchoolForm({ school, regions, levelLocked, onSave, onClo
         </label>{field('address', 'Địa chỉ')}{field('contactName', 'Người liên hệ')}{field('phone', 'Số điện thoại')}
         {err && <p className="text-sm text-red-600 mb-2" role="alert">{err}</p>}
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-          <Button variant="outline" onClick={onClose}>Hủy</Button>
-          <Button onClick={submit}>Lưu trường</Button>
+          <Button variant="outline" disabled={saving} onClick={onClose}>Hủy</Button>
+          <Button loading={saving} loadingText="Đang lưu…" onClick={() => void submit()}>{school ? 'Lưu thay đổi' : 'Thêm trường'}</Button>
         </div>
         </CardContent>
       </Card>

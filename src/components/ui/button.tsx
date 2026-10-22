@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes } from 'react'
+import { Spinner } from './loading'
 
 const variants = {
   default: 'bg-red-700 text-white shadow-sm hover:bg-red-800',
@@ -17,12 +18,16 @@ export type ButtonVariant = keyof typeof variants
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
   size?: keyof typeof sizes
+  loading?: boolean
+  loadingText?: string
 }
 
 export function buttonVariants({ variant = 'default', size = 'default', className = '' }: Pick<ButtonProps, 'variant' | 'size' | 'className'> = {}) {
   return `inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 ${variants[variant]} ${sizes[size]} ${className}`
 }
 
-export function Button({ variant, size, className = '', type = 'button', ...props }: ButtonProps) {
-  return <button type={type} className={buttonVariants({ variant, size, className })} {...props} />
+export function Button({ variant, size, className = '', type = 'button', loading = false, loadingText, disabled, children, ...props }: ButtonProps) {
+  return <button type={type} className={buttonVariants({ variant, size, className })} disabled={disabled || loading} aria-busy={loading || undefined} {...props}>
+    {loading && <Spinner className="h-4 w-4" />}{loading ? loadingText ?? children : children}
+  </button>
 }

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { NavLink, Outlet, useLocation, useNavigation } from 'react-router-dom'
 import { hasAccessToken, refreshAppData } from '../api/data'
 import { api, apiErrorMessage, clearTokens, resultOf, saveTokens } from '../api/client'
 import { useAppStore } from '../stores/useAppStore'
@@ -7,6 +7,7 @@ import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
 import { ToastViewport } from './ui/toast'
+import { AppLoadingScreen, DashboardSkeleton, SchoolsListSkeleton } from './ui/loading'
 
 const groups = [
   { label: '', links: [{ to: '/', label: 'Tổng quan', end: true }] },
@@ -24,6 +25,10 @@ const groups = [
 ]
 type CurrentUser = { username?: string; email?: string; firstName?: string; lastName?: string }
 export default function Layout() {
+  const location = useLocation()
+  const navigation = useNavigation()
+  const [routeLoading, setRouteLoading] = useState(false)
+  const previousLocationKey = useRef(location.key)
   const [syncError, setSyncError] = useState('')
   const [authState, setAuthState] = useState<'checking'|'login'|'ready'>('checking')
   const [email, setEmail] = useState('')
@@ -52,6 +57,26 @@ export default function Layout() {
     window.addEventListener('stem-api-logout', logout)
     return () => { window.removeEventListener('stem-api-auth', sync); window.removeEventListener('stem-api-logout', logout) }
   }, [])
+  useEffect(() => {
+    const onInternalNavigation = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const anchor = (event.target as Element | null)?.closest('a[href]') as HTMLAnchorElement | null
+      if (!anchor || anchor.target || anchor.origin !== window.location.origin || anchor.pathname === location.pathname) return
+      setRouteLoading(true)
+    }
+    document.addEventListener('click', onInternalNavigation, true)
+    return () => document.removeEventListener('click', onInternalNavigation, true)
+  }, [location.pathname])
+  useEffect(() => {
+    if (previousLocationKey.current === location.key) return
+    previousLocationKey.current = location.key
+    setRouteLoading(true)
+  }, [location.key])
+  useEffect(() => {
+    if (!routeLoading) return
+    const timer = window.setTimeout(() => setRouteLoading(false), 260)
+    return () => window.clearTimeout(timer)
+  }, [location.key, routeLoading])
   const signIn = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setAuthError('')
     try {
@@ -65,10 +90,11 @@ export default function Layout() {
     finally { setBusy(false) }
   }
   const displayName = [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ') || currentUser?.username || 'Người dùng'
-  if (authState === 'checking') return <div className="grid min-h-screen place-items-center bg-slate-50 p-4"><Card className="w-full max-w-md"><CardContent className="p-6 text-center text-sm text-slate-600">Đang kết nối backend và tải dữ liệu…</CardContent></Card></div>
-  if (authState === 'login') return <div className="grid min-h-screen place-items-center bg-slate-50 p-4"><Card className="w-full max-w-md border-red-100"><CardContent className="p-6"><div className="mb-5"><div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-red-700 font-bold text-white">S</div><h1 className="text-xl font-bold text-slate-900">Đăng nhập hệ thống</h1><p className="mt-1 text-sm text-slate-600">Dữ liệu được tải và lưu trên backend.</p></div><form onSubmit={e => void signIn(e)} className="space-y-4"><label className="block text-sm font-medium">Email<Input className="mt-1" type="email" required autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-medium">Mật khẩu<Input className="mt-1" type="password" required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{authError&&<p role="alert" className="text-sm text-red-700">{authError}</p>}<Button type="submit" className="w-full" disabled={busy}>{busy?'Đang đăng nhập…':'Đăng nhập'}</Button></form></CardContent></Card></div>
+  if (authState === 'checking') return <AppLoadingScreen>{location.pathname === '/' ? <DashboardSkeleton /> : location.pathname === '/schools' ? <SchoolsListSkeleton /> : null}</AppLoadingScreen>
+  if (authState === 'login') return <div className="grid min-h-screen place-items-center bg-slate-50 p-4"><Card className="w-full max-w-md border-red-100"><CardContent className="p-6"><div className="mb-5"><div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-red-700 font-bold text-white">S</div><h1 className="text-xl font-bold text-slate-900">Đăng nhập hệ thống</h1><p className="mt-1 text-sm text-slate-600">Dữ liệu được tải và lưu trên backend.</p></div><form onSubmit={e => void signIn(e)} className="space-y-4"><label className="block text-sm font-medium">Email<Input className="mt-1" type="email" required autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-medium">Mật khẩu<Input className="mt-1" type="password" required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{authError&&<p role="alert" className="text-sm text-red-700">{authError}</p>}<Button type="submit" className="w-full" loading={busy} loadingText="Đang đăng nhập…">Đăng nhập</Button></form></CardContent></Card></div>
   return (
     <div className="min-h-screen bg-slate-50 md:flex">
+      {(routeLoading || navigation.state !== 'idle') && <div role="progressbar" aria-label="Đang chuyển trang" className="fixed inset-x-0 top-0 z-50 h-1 overflow-hidden bg-red-100"><div className="h-full w-2/5 animate-[page-loading_900ms_ease-in-out_infinite] rounded-full bg-red-700" /></div>}
       <aside className="flex max-h-screen flex-col overflow-y-auto overflow-x-hidden border-b border-red-900/10 bg-gradient-to-b from-red-800 to-red-700 text-white md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:overflow-hidden md:border-b-0 md:p-5">
         <div className="p-4 md:p-0">
           <div className="flex items-center gap-3">
