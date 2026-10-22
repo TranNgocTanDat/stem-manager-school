@@ -12,9 +12,10 @@ import { Select } from '../components/ui/select'
 import { Card, CardContent } from '../components/ui/card'
 import { AnnouncementEditor, copyAnnouncement } from '../components/AnnouncementEditor'
 import { DriveImagesPanel } from '../components/DriveImagesPanel'
+import { exportAnnouncementsToExcel } from '../utils/exportAnnouncementExcel'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
-type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
+export type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
 
 export default function Announcements() {
   const [searchParams] = useSearchParams()
@@ -93,6 +94,7 @@ export default function Announcements() {
           <p className="text-sm text-slate-600 mt-1">Danh sách được gom theo trường. Chọn tuần cần xem rồi mở thông báo ngay tại đây.</p>
         </div>
         <div className="flex items-center gap-3"><span className="text-sm text-slate-600">{rows.length} mục · {groups.length} trường</span>
+          <Button variant="outline" disabled={rows.length === 0} onClick={() => exportAnnouncementsToExcel(rows)}>Xuất Excel</Button>
           <Button variant="outline" disabled={schools.length === 0} onClick={() => { setClosureSchoolId(schools[0]?.id ?? null); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</Button>
         </div>
       </div>
