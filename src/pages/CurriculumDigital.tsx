@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, resultOf } from '../api/client'
-import { apiMode, refreshDigitalCatalog } from '../api/data'
+import { hasAccessToken, refreshDigitalCatalog } from '../api/data'
 import { DIGITAL_PROGRAMS, GRADES, PROGRAM_LABEL, digitalLessons } from '../data/catalog'
 import type { DigitalProgram } from '../types'
 import { Badge } from '../components/ui/badge'
@@ -24,7 +24,7 @@ export default function CurriculumDigital() {
   const [draft, setDraft] = useState<DigitalLessonDraft|null>(null)
   const [busy, setBusy] = useState(false)
   const loadRole = async () => {
-    if (!apiMode()) return
+    if (!hasAccessToken()) return
     try {
       const me = await api.get('/users/myInfo')
       const user = resultOf<{roles?:string[]}>(me.data)
@@ -62,7 +62,7 @@ export default function CurriculumDigital() {
       <header>
         <h2 className="text-2xl font-bold tracking-tight text-slate-900">Danh mục Công dân số</h2>
         <p className="mt-1 text-sm text-slate-600">Tra cứu nội dung bài học theo chương trình và khối lớp.</p>
-        {isAdmin && apiMode() && <Button className="mt-3" onClick={startAdd}>Thêm bài học</Button>}
+        {isAdmin && hasAccessToken() && <Button className="mt-3" onClick={startAdd}>Thêm bài học</Button>}
       </header>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
@@ -108,7 +108,7 @@ export default function CurriculumDigital() {
                   {lesson.driveImageUrl && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrl} target="_blank" rel="noreferrer">Mở hình ảnh Drive</a>}
                 </span>}
               </span>
-              {isAdmin && apiMode() && <><Button size="sm" variant="outline" onClick={() => startEdit(lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></>}
+              {isAdmin && hasAccessToken() && <><Button size="sm" variant="outline" onClick={() => startEdit(lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></>}
             </li>)}
           </ol> : <div className="py-10 text-center">
             <p className="font-medium text-slate-700">Chưa có bài học cho lựa chọn này</p>

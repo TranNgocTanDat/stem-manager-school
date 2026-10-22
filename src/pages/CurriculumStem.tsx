@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, resultOf } from '../api/client'
-import { apiMode, refreshStemCatalog } from '../api/data'
+import { hasAccessToken, refreshStemCatalog } from '../api/data'
 import { STEM_PROGRAMS, SUBJECTS, GRADES, PROGRAM_LABEL, stemCourses, lessons as stemLessons } from '../data/catalog'
 import type { StemProgram, StemSubject } from '../types'
 import { Badge } from '../components/ui/badge'
@@ -29,7 +29,7 @@ export default function CurriculumStem() {
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const loadRole = async () => {
-    if (!apiMode()) return
+    if (!hasAccessToken()) return
     try {
       const me = await api.get('/users/myInfo')
       const user = resultOf<{roles?:string[]}>(me.data)
@@ -115,7 +115,7 @@ export default function CurriculumStem() {
       <header>
         <h2 className="text-2xl font-bold tracking-tight text-slate-900">Danh mục STEM</h2>
         <p className="mt-1 text-sm text-slate-600">Tra cứu khóa học và nội dung bài học theo chương trình, môn học và khối lớp.</p>
-        {isAdmin && apiMode() && <Button className="mt-3" onClick={() => startCourse()}>Thêm khóa học</Button>}
+        {isAdmin && hasAccessToken() && <Button className="mt-3" onClick={() => startCourse()}>Thêm khóa học</Button>}
       </header>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
@@ -183,7 +183,7 @@ export default function CurriculumStem() {
                 {courseLessons.map(lesson => <li key={lesson.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 border-b border-slate-100 py-2 text-sm leading-5 last:border-0">
                   <span className="row-span-2 shrink-0 font-semibold tabular-nums text-red-700">{lesson.order}.</span>
                   <span className="min-w-0 text-slate-700">{lesson.title}</span>
-                  {isAdmin && apiMode() && <span className="flex items-center gap-1"> <Button size="sm" variant="ghost" onClick={() => startEditLesson(course.id, lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></span>}
+                  {isAdmin && hasAccessToken() && <span className="flex items-center gap-1"> <Button size="sm" variant="ghost" onClick={() => startEditLesson(course.id, lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" onClick={() => void deleteLesson(lesson)}>Xóa</Button></span>}
                   {(lesson.note || lesson.driveImageUrl) && <span className="col-start-2 min-w-0 space-y-1 text-xs text-slate-500">
                     {lesson.note && <span className="block">Lưu ý: {lesson.note}</span>}
                     {lesson.driveImageUrl && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrl} target="_blank" rel="noreferrer">Mở hình ảnh Drive</a>}

@@ -15,7 +15,7 @@ export interface Registration {
   digital?: { program: DigitalProgram; grades: number[]; startDate?: string; studyDay?: string }
 }
 
-// Danh mục (cố định, sinh từ seed)
+// Các kiểu dữ liệu của danh mục chương trình học.
 export interface StemCourse { id: string; code: string; program: StemProgram; subject: StemSubject; grade?: number; module?: number; part: number }
 export interface Lesson { id: string; courseId: string; order: number; title: string; note?: string; driveImageUrl?: string }
 export interface DigitalLesson { id: string; program: DigitalProgram; grade: number; order: number; title: string; note?: string; driveImageUrl?: string }

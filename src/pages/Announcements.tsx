@@ -242,7 +242,7 @@ export default function Announcements() {
           </div>
           <div className="flex justify-end items-center gap-2 mt-4 flex-wrap">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
-            {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={() => { announcementActions.unmark(selected.announcement!.key); setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}
+            {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={async () => { if (await announcementActions.unmark(selected.announcement!.key)) setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>
             {!selected.announcement && <Button onClick={mark}>Đã báo</Button>}
             <Button variant="outline" onClick={() => setSelected(null)}>Đóng</Button>

@@ -54,4 +54,4 @@ export async function refreshDigitalCatalog() {
   return remote
 }
 
-export const apiMode = () => !!localStorage.getItem('stem-manager.access-token')
+export const hasAccessToken = () => !!localStorage.getItem('stem-manager.access-token')

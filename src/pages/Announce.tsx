@@ -128,7 +128,7 @@ export default function Announce() {
       {modal && (
         <AnnounceModal key={service + modal.weekStart} title={`Báo bài ${svcName} · ${modal.label}`} message={buildMessage(school.name, reg, service, modal)} items={modal.items} ann={annOf(modal.weekStart)}
           onMark={text => announcementActions.mark(reg.id, service, modal.weekStart, text)}
-          onUnmark={() => announcementActions.unmark(annKey(reg.id, service, modal.weekStart))}
+          onUnmark={async () => { if (await announcementActions.unmark(annKey(reg.id, service, modal.weekStart))) setModal(null) }}
           onClose={() => setModal(null)} />
       )}
       {editSched && (

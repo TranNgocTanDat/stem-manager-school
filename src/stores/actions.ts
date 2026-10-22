@@ -3,10 +3,8 @@ import type { School, Registration, LessonStatus, Schedule, ServiceKey, SchoolCl
 import { weekStartOf, normTerms, todayISO } from '../utils/dates'
 import { buildWeeks, reportableWeeks } from './schedule'
 import { api, resultOf } from '../api/client'
-import { apiMode } from '../api/data'
 import { toast } from '../components/ui/toast'
 
-const uid = () => crypto.randomUUID()
 const upd = useAppStore.getState().update
 const reportApiError = (e: unknown) => toast(e instanceof Error ? e.message : 'Thao tác thất bại.', 'error')
 const syncMutation = async (fn: () => Promise<unknown>, message = 'Cập nhật thành công.', onSuccess?: (result: any) => void | Promise<void>) => {
@@ -73,164 +71,88 @@ const registrationPayload = (r: Registration) => ({
 
 export const schoolActions = {
   async add(d: Omit<School, 'id' | 'createdAt'>): Promise<string> {
-    if (apiMode()) {
-      try {
-        const response = await api.post('/schools', d)
-        const school = resultOf<Partial<School>>(response.data)
-        const id = String(school.id)
-        upd(db => ({ schools: [...db.schools, { ...d, ...school, id, createdAt: school.createdAt ?? todayISO() } as School] }))
-        toast('Đã tạo trường học.')
-        return id
-      }
-      catch (e) { reportApiError(e); return '' }
-    }
-    const id = uid()
-    upd(db => ({ schools: [...db.schools, { ...d, id, createdAt: new Date().toISOString().slice(0, 10) }] }))
-    toast('Đã tạo trường học.')
-    return id
+    try {
+      const response = await api.post('/schools', d)
+      const school = resultOf<Partial<School>>(response.data)
+      const id = String(school.id)
+      upd(db => ({ schools: [...db.schools, { ...d, ...school, id, createdAt: school.createdAt ?? todayISO() } as School] }))
+      toast('Đã tạo trường học.')
+      return id
+    } catch (e) { reportApiError(e); return '' }
   },
   async edit(id: string, d: Partial<School>) {
-    if (apiMode()) {
-      const current = useAppStore.getState().schools.find(s => s.id === id)
-      if (current) await syncMutation(() => api.put(`/schools/${id}`, { ...current, ...d }), 'Đã cập nhật trường học.', () => upd(db => ({ schools: db.schools.map(s => s.id === id ? { ...s, ...d } : s) })))
-      return
-    }
-    upd(db => ({ schools: db.schools.map(s => (s.id === id ? { ...s, ...d } : s)) }))
-    toast('Đã cập nhật trường học.')
+    const current = useAppStore.getState().schools.find(s => s.id === id)
+    if (current) await syncMutation(() => api.put(`/schools/${id}`, { ...current, ...d }), 'Đã cập nhật trường học.', () => upd(db => ({ schools: db.schools.map(s => s.id === id ? { ...s, ...d } : s) })))
   },
   async remove(id: string) {
-    if (apiMode()) { await syncMutation(() => api.delete(`/schools/${id}`), 'Đã xóa trường học.', () => removeSchoolFromStore(id)); return }
-    removeSchoolFromStore(id)
-    toast('Đã xóa trường học.')
+    await syncMutation(() => api.delete(`/schools/${id}`), 'Đã xóa trường học.', () => removeSchoolFromStore(id))
   },
 }
 
 export const registrationActions = {
   setSchedule(regId: string, s: Schedule) {
-    if (apiMode()) {
-      const current = useAppStore.getState().registrations.find(r => r.id === regId)
-      if (current) {
-        const next = { ...current, stem: current.stem && { ...current.stem, termStarts: normTerms(s.termStarts), studyDay: s.stemStudyDay ?? current.stem.studyDay }, digital: current.digital && { ...current.digital, startDate: s.startDate ? weekStartOf(s.startDate) : undefined, studyDay: s.digitalStudyDay ?? current.digital.studyDay } }
-        void syncMutation(() => api.put(`/registrations/${regId}`, registrationPayload(next)), 'Đã cập nhật lịch học.', () => upd(db => ({ registrations: db.registrations.map(r => r.id === regId ? next : r) })))
-      }
-      return
-    }
-    upd(db => ({
-      registrations: db.registrations.map(r => r.id !== regId ? r : {
-        ...r,
-        stem: r.stem && { ...r.stem, termStarts: normTerms(s.termStarts), studyDay: s.stemStudyDay ?? r.stem.studyDay },
-        digital: r.digital && { ...r.digital, startDate: s.startDate ? weekStartOf(s.startDate) : undefined, studyDay: s.digitalStudyDay ?? r.digital.studyDay },
-      }),
-    }))
+    const current = useAppStore.getState().registrations.find(r => r.id === regId)
+    if (!current) return
+    const next = { ...current, stem: current.stem && { ...current.stem, termStarts: normTerms(s.termStarts), studyDay: s.stemStudyDay ?? current.stem.studyDay }, digital: current.digital && { ...current.digital, startDate: s.startDate ? weekStartOf(s.startDate) : undefined, studyDay: s.digitalStudyDay ?? current.digital.studyDay } }
+    void syncMutation(() => api.put(`/registrations/${regId}`, registrationPayload(next)), 'Đã cập nhật lịch học.', () => upd(db => ({ registrations: db.registrations.map(r => r.id === regId ? next : r) })))
   },
   setGrades(regId: string, service: 'stem' | 'digital', grades: number[]) {
-    if (apiMode()) {
-      const current = useAppStore.getState().registrations.find(r => r.id === regId)
-      if (current?.[service]) {
-        const sorted = [...grades].sort((a, b) => a - b)
-        const next = { ...current, [service]: { ...current[service]!, grades: sorted } } as Registration
-        void syncMutation(() => api.put(`/registrations/${regId}`, registrationPayload(next)), 'Đã cập nhật khối lớp đăng ký.', async () => {
-          upd(db => {
-            const registrations = db.registrations.map(r => r.id === regId ? next : r)
-            if (service === 'stem') {
-              const removed = db.stemPlans.filter(p => p.registrationId === regId && !sorted.includes(p.grade))
-              return { registrations, stemPlans: db.stemPlans.filter(p => !removed.includes(p)), progress: db.progress.filter(p => !removed.some(plan => p.key.startsWith(`${plan.id}:`))) }
-            }
-            return { registrations }
-          })
-          if (service === 'digital') await syncDigitalPlans(regId)
-        })
-      }
-      return
-    }
-    upd(db => {
-      const reg = db.registrations.find(r => r.id === regId)
-      if (!reg || !reg[service]) return {}
-      const sorted = [...grades].sort((a, b) => a - b)
-      const registrations = db.registrations.map(r => (r.id === regId ? ({ ...r, [service]: { ...r[service]!, grades: sorted } } as Registration) : r))
-      const plans = service === 'stem' ? db.stemPlans : db.digitalPlans
-      const removed = plans.filter(p => p.registrationId === regId && !sorted.includes(p.grade))
-      const progress = db.progress.filter(p => !removed.some(x => p.key.startsWith(x.id + ':')))
-      if (service === 'stem') return { registrations, progress, stemPlans: db.stemPlans.filter(p => !removed.includes(p)) }
-      const have = new Set(plans.filter(p => p.registrationId === regId).map(p => p.grade))
-      const added = sorted.filter(g => !have.has(g)).map(g => ({ id: uid(), registrationId: regId, grade: g }))
-      return { registrations, progress, digitalPlans: [...db.digitalPlans.filter(p => !removed.includes(p)), ...added] }
+    const current = useAppStore.getState().registrations.find(r => r.id === regId)
+    if (!current?.[service]) return
+    const sorted = [...grades].sort((a, b) => a - b)
+    const next = { ...current, [service]: { ...current[service]!, grades: sorted } } as Registration
+    void syncMutation(() => api.put(`/registrations/${regId}`, registrationPayload(next)), 'Đã cập nhật khối lớp đăng ký.', async () => {
+      upd(db => {
+        const registrations = db.registrations.map(r => r.id === regId ? next : r)
+        if (service === 'stem') {
+          const removed = db.stemPlans.filter(p => p.registrationId === regId && !sorted.includes(p.grade))
+          return { registrations, stemPlans: db.stemPlans.filter(p => !removed.includes(p)), progress: db.progress.filter(p => !removed.some(plan => p.key.startsWith(`${plan.id}:`))) }
+        }
+        return { registrations }
+      })
+      if (service === 'digital') await syncDigitalPlans(regId)
     })
   },
   async add(r: Omit<Registration, 'id'>): Promise<string> {
-    if (apiMode()) {
-      try {
-        const response = await api.post('/registrations', registrationPayload({ ...r, id: '' }))
-        const registration = resultOf<Partial<Registration>>(response.data)
-        const id = String(registration.id)
-        upd(db => ({ registrations: [...db.registrations, { ...r, id }] }))
-        if (r.digital) await syncDigitalPlans(id)
-        toast('Đã tạo đăng ký chương trình.')
-        return id
-      }
-      catch (e) { reportApiError(e); return '' }
-    }
-    const id = uid()
-    upd(db => ({
-      registrations: [...db.registrations, { ...r, id }],
-      digitalPlans: [...db.digitalPlans, ...(r.digital?.grades ?? []).map(g => ({ id: uid(), registrationId: id, grade: g }))],
-    }))
-    toast('Đã tạo đăng ký chương trình.')
-    return id
+    try {
+      const response = await api.post('/registrations', registrationPayload({ ...r, id: '' }))
+      const registration = resultOf<Partial<Registration>>(response.data)
+      const id = String(registration.id)
+      upd(db => ({ registrations: [...db.registrations, { ...r, id }] }))
+      if (r.digital) await syncDigitalPlans(id)
+      toast('Đã tạo đăng ký chương trình.')
+      return id
+    } catch (e) { reportApiError(e); return '' }
   },
   async remove(id: string) {
-    if (apiMode()) { await syncMutation(() => api.delete(`/registrations/${id}`), 'Đã xóa đăng ký chương trình.', () => removeRegistrationFromStore(id)); return }
-    removeRegistrationFromStore(id)
-    toast('Đã xóa đăng ký chương trình.')
+    await syncMutation(() => api.delete(`/registrations/${id}`), 'Đã xóa đăng ký chương trình.', () => removeRegistrationFromStore(id))
   },
 }
 
 export const stemPlanActions = {
   setCourse(registrationId: string, grade: number, term: 1 | 2 | 3 | 4, courseId: string | null) {
-    if (apiMode()) { void syncMutation(() => api.put('/stem-plans', { registrationId, grade, term, courseId }), 'Đã cập nhật khóa học.', () => syncStemPlans(registrationId)); return }
-    upd(db => {
-      const old = db.stemPlans.find(p => p.registrationId === registrationId && p.grade === grade && p.term === term)
-      const rest = db.stemPlans.filter(p => p !== old)
-      const progress = old ? db.progress.filter(p => !p.key.startsWith(old.id + ':')) : db.progress
-      if (!courseId) return { stemPlans: rest, progress }
-      return { stemPlans: [...rest, { id: uid(), registrationId, grade, term, courseId }], progress }
-    })
+    void syncMutation(() => api.put('/stem-plans', { registrationId, grade, term, courseId }), 'Đã cập nhật khóa học.', () => syncStemPlans(registrationId))
   },
   setStatus(planItemId: string, lessonId: string, status: LessonStatus) {
-    if (apiMode()) { const plan = useAppStore.getState().stemPlans.find(p => p.id === planItemId); if (plan) void syncLessonProgress('STEM', planItemId, lessonId, status); return }
-    const key = `${planItemId}:${lessonId}`
-    upd(db => {
-      const rest = db.progress.filter(p => p.key !== key)
-      if (status === 'TODO') return { progress: rest }
-      return { progress: [...rest, { key, status, date: new Date().toISOString().slice(0, 10) }] }
-    })
+    const plan = useAppStore.getState().stemPlans.find(p => p.id === planItemId)
+    if (plan) void syncLessonProgress('STEM', planItemId, lessonId, status)
   },
 }
 
 export const digitalPlanActions = {
   toggleGrade(registrationId: string, grade: number, on: boolean) {
-    if (apiMode()) {
-      const current = useAppStore.getState().registrations.find(r => r.id === registrationId)
-      if (!current?.digital) return
-      const grades = new Set(current.digital.grades)
-      if (on) grades.add(grade); else grades.delete(grade)
-      const next = { ...current, digital: { ...current.digital, grades: [...grades].sort((a, b) => a - b) } }
-      void syncMutation(() => api.put(`/registrations/${registrationId}`, registrationPayload(next)), 'Đã cập nhật khối lớp đăng ký.', async () => {
-        upd(db => ({ registrations: db.registrations.map(r => r.id === registrationId ? next : r) }))
-        await syncDigitalPlans(registrationId)
-      })
-      return
-    }
-    upd(db => {
-      const old = db.digitalPlans.find(p => p.registrationId === registrationId && p.grade === grade)
-      if (on && !old) return { digitalPlans: [...db.digitalPlans, { id: uid(), registrationId, grade }] }
-      if (!on && old) return { digitalPlans: db.digitalPlans.filter(p => p !== old), progress: db.progress.filter(p => !p.key.startsWith(old.id + ':')) }
-      return {}
+    const current = useAppStore.getState().registrations.find(r => r.id === registrationId)
+    if (!current?.digital) return
+    const grades = new Set(current.digital.grades)
+    if (on) grades.add(grade); else grades.delete(grade)
+    const next = { ...current, digital: { ...current.digital, grades: [...grades].sort((a, b) => a - b) } }
+    void syncMutation(() => api.put(`/registrations/${registrationId}`, registrationPayload(next)), 'Đã cập nhật khối lớp đăng ký.', async () => {
+      upd(db => ({ registrations: db.registrations.map(r => r.id === registrationId ? next : r) }))
+      await syncDigitalPlans(registrationId)
     })
   },
   setStatus: (planItemId: string, lessonId: string, status: LessonStatus) => {
-    if (apiMode()) { void syncLessonProgress('DIGITAL', planItemId, lessonId, status); return }
-    stemPlanActions.setStatus(planItemId, lessonId, status)
+    void syncLessonProgress('DIGITAL', planItemId, lessonId, status)
   },
 }
 
@@ -243,13 +165,13 @@ export const announcementActions = {
     const row = weeks.find(item => item.weekStart === weekStart)
     const targets = (row?.items ?? []).filter(item => item.planItemId && item.lessonId)
       .map(item => ({ planType: service.toUpperCase(), planItemId: item.planItemId!, lessonId: item.lessonId! }))
-    if (apiMode()) {
+    {
       void (async () => {
         try {
-          await api.post('/announcements', { schoolId: reg.schoolId, registrationId, service, weekStart, message })
-          await Promise.all(targets.map(target => api.put('/lesson-progress', { ...target, status: 'DONE' })))
-          const key = `${registrationId}:${service}:${weekStart}`
-          const announcedAt = new Date().toISOString()
+          const response = await api.post('/announcements', { schoolId: reg.schoolId, registrationId, service, weekStart, message, progress: targets })
+          const saved = resultOf<any>(response.data)
+          const key = saved.key ?? `${registrationId}:${service}:${weekStart}`
+          const announcedAt = saved.announcedAt ?? new Date().toISOString()
           upd(current => {
             const progressByKey = new Map(current.progress.map(item => [item.key, item]))
             targets.forEach(target => {
@@ -264,50 +186,32 @@ export const announcementActions = {
           toast(`Đã báo bài và cập nhật ${targets.length} bài sang hoàn thành.`)
         } catch (e) { reportApiError(e) }
       })()
-      return
     }
-    const key = `${registrationId}:${service}:${weekStart}`
-    upd(current => {
-      const progressByKey = new Map(current.progress.map(item => [item.key, item]))
-      targets.forEach(target => progressByKey.set(`${target.planItemId}:${target.lessonId}`, { key: `${target.planItemId}:${target.lessonId}`, status: 'DONE', date: todayISO() }))
-      return {
-        announcements: [...current.announcements.filter(a => a.key !== key), { key, registrationId, service, weekStart, message, announcedAt: new Date().toISOString() }],
-        progress: [...progressByKey.values()],
-      }
-    })
-    toast(`Đã báo bài và cập nhật ${targets.length} bài sang hoàn thành.`)
   },
-  unmark(key: string) {
-    const [registrationId, service, weekStart] = key.split(':')
+  async unmark(key: string): Promise<boolean> {
     const db = useAppStore.getState()
+    const announcement = db.announcements.find(item => item.key === key)
+    if (!announcement) { toast('Không tìm thấy thông báo báo bài.', 'error'); return false }
+    const { registrationId, service, weekStart } = announcement
     const reg = db.registrations.find(item => item.id === registrationId)
     const row = reg && (service === 'stem' || service === 'digital')
       ? buildWeeks(reg, service, db.stemPlans, db.digitalPlans, db.schoolClosures, db.holidays).find(item => item.weekStart === weekStart)
       : undefined
     const targets = (row?.items ?? []).filter(item => item.planItemId && item.lessonId)
       .map(item => ({ planType: service.toUpperCase(), planItemId: item.planItemId!, lessonId: item.lessonId! }))
-    if (apiMode()) {
-      void (async () => {
-        try {
-          await api.delete(`/announcements/${encodeURIComponent(key)}`)
-          await Promise.all(targets.map(target => api.put('/lesson-progress', { ...target, status: 'TODO' })))
-          const targetKeys = new Set(targets.map(target => `${target.planItemId}:${target.lessonId}`))
-          upd(current => ({ announcements: current.announcements.filter(a => a.key !== key), progress: current.progress.filter(item => !targetKeys.has(item.key)) }))
-          toast('Đã bỏ đánh dấu báo bài và cập nhật lại tiến độ bài học.')
-        } catch (e) { reportApiError(e) }
-      })()
-      return
-    }
     const targetKeys = new Set(targets.map(target => `${target.planItemId}:${target.lessonId}`))
-    upd(current => ({ announcements: current.announcements.filter(a => a.key !== key), progress: current.progress.filter(item => !targetKeys.has(item.key)) }))
-    toast('Đã bỏ đánh dấu báo bài và cập nhật lại tiến độ bài học.')
+    try {
+      await api.delete(`/announcements/${encodeURIComponent(key)}`, { data: { progress: targets } })
+      upd(current => ({ announcements: current.announcements.filter(a => a.key !== key), progress: current.progress.filter(item => !targetKeys.has(item.key)) }))
+      toast('Đã bỏ đánh dấu báo bài và cập nhật lại tiến độ bài học.')
+      return true
+    } catch (e) { reportApiError(e); return false }
   },
 }
 
 export const schoolClosureActions = {
   add(schoolId: string, weekStart: string, reason: string) {
-    if (apiMode()) {
-      void syncMutation(() => api.post('/school-closures', { schoolId, weekStart, reason: reason.trim() }), 'Đã thêm tuần nghỉ của trường.', async response => {
+    void syncMutation(() => api.post('/school-closures', { schoolId, weekStart, reason: reason.trim() }), 'Đã thêm tuần nghỉ của trường.', async response => {
         const value = resultOf<Partial<SchoolClosure>>(response.data)
         if (value.id) {
           upd(db => ({ schoolClosures: [...db.schoolClosures.filter(c => !(c.schoolId === schoolId && c.weekStart === weekStart)), { ...value, id: String(value.id), schoolId, weekStart, reason: reason.trim() } as SchoolClosure] }))
@@ -315,47 +219,26 @@ export const schoolClosureActions = {
         }
         const list = await api.get('/school-closures')
         upd(db => ({ schoolClosures: resultOf<any[]>(list.data).map(c => ({ id: String(c.id), schoolId: String(c.schoolId), weekStart: c.weekStart, reason: c.reason })) }))
-      })
-      return ''
-    }
-    const id = uid()
-    upd(db => ({
-      schoolClosures: [
-        ...(db.schoolClosures ?? []).filter(c => !(c.schoolId === schoolId && c.weekStart === weekStart)),
-        { id, schoolId, weekStart, reason: reason.trim() },
-      ],
-    }))
-    toast('Đã thêm tuần nghỉ của trường.')
-    return id
+    })
+    return ''
   },
-  remove(id: string) { if (apiMode()) { void syncMutation(() => api.delete(`/school-closures/${id}`), 'Đã xóa tuần nghỉ của trường.', () => upd(db => ({ schoolClosures: db.schoolClosures.filter(c => c.id !== id) }))); return } upd(db => ({ schoolClosures: (db.schoolClosures ?? []).filter(c => c.id !== id) })); toast('Đã xóa tuần nghỉ của trường.') },
+  remove(id: string) { void syncMutation(() => api.delete(`/school-closures/${id}`), 'Đã xóa tuần nghỉ của trường.', () => upd(db => ({ schoolClosures: db.schoolClosures.filter(c => c.id !== id) }))) },
 }
 
 export const regionActions = {
   add(name: string): string {
-    if (apiMode()) {
-      void syncMutation(() => api.post('/regions', { name: name.trim() }), 'Đã tạo khu vực.', async response => {
+    void syncMutation(() => api.post('/regions', { name: name.trim() }), 'Đã tạo khu vực.', async response => {
         const value = resultOf<{ id?: string | number; name?: string }>(response.data)
         if (value.id != null) { upd(db => ({ regions: [...db.regions, { id: String(value.id), name: value.name ?? name.trim() }] })); return }
         const list = await api.get('/regions')
         upd(db => ({ regions: resultOf<any[]>(list.data).map(region => ({ id: String(region.id), name: region.name })) }))
-      })
-      return ''
-    }
-    const id = uid()
-    upd(db => ({ regions: [...(db.regions ?? []), { id, name: name.trim() }] }))
-    toast('Đã tạo khu vực.')
-    return id
+    })
+    return ''
   },
   rename(id: string, name: string) {
-    if (apiMode()) { void syncMutation(() => api.put(`/regions/${id}`, { name: name.trim() }), 'Đã cập nhật khu vực.', () => upd(db => ({ regions: db.regions.map(r => r.id === id ? { ...r, name: name.trim() } : r) }))); return }
-    upd(db => ({ regions: (db.regions ?? []).map(r => r.id === id ? { ...r, name: name.trim() } : r) }))
-    toast('Đã cập nhật khu vực.')
+    void syncMutation(() => api.put(`/regions/${id}`, { name: name.trim() }), 'Đã cập nhật khu vực.', () => upd(db => ({ regions: db.regions.map(r => r.id === id ? { ...r, name: name.trim() } : r) })))
   },
   remove(id: string) {
-    if (apiMode()) { void syncMutation(() => api.delete(`/regions/${id}`), 'Đã xóa khu vực.', () => upd(db => db.schools.some(s => s.regionId === id) ? {} : { regions: db.regions.filter(r => r.id !== id) })); return }
-    if (id === 'region-unassigned') return
-    upd(db => db.schools.some(s => s.regionId === id) ? {} : { regions: (db.regions ?? []).filter(r => r.id !== id) })
-    toast('Đã xóa khu vực.')
+    void syncMutation(() => api.delete(`/regions/${id}`), 'Đã xóa khu vực.', () => upd(db => db.schools.some(s => s.regionId === id) ? {} : { regions: db.regions.filter(r => r.id !== id) }))
   },
 }

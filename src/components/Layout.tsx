@@ -1,9 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { apiMode, refreshAppData } from '../api/data'
+import { hasAccessToken, refreshAppData } from '../api/data'
 import { api, apiErrorMessage, clearTokens, resultOf, saveTokens } from '../api/client'
 import { useAppStore } from '../stores/useAppStore'
-import { storage } from '../storage'
 import { Button } from './ui/button'
 import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
@@ -42,9 +41,8 @@ export default function Layout() {
     }
   }
   useEffect(() => {
-    storage.clearAll()
     const sync = () => {
-      if (!apiMode()) { setAuthState('login'); useAppStore.getState().reset(); return }
+      if (!hasAccessToken()) { setAuthState('login'); useAppStore.getState().reset(); return }
       setAuthState('checking')
       void refreshAppData().then(async () => { await loadCurrentUser(); setSyncError(''); setAuthState('ready') }).catch(e => { clearTokens(); useAppStore.getState().reset(); setCurrentUser(null); setAuthError(apiErrorMessage(e)); setAuthState('login') })
     }
