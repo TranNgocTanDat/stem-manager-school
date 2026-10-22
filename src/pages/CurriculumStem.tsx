@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, resultOf } from '../api/client'
 import { apiMode, refreshStemCatalog } from '../api/data'
-import { STEM_PROGRAMS, SUBJECTS, GRADES, PROGRAM_LABEL } from '../data/catalog'
+import { STEM_PROGRAMS, SUBJECTS, GRADES, PROGRAM_LABEL, stemCourses, lessons as stemLessons } from '../data/catalog'
 import type { StemProgram, StemSubject } from '../types'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
@@ -20,26 +20,24 @@ export default function CurriculumStem() {
   const [subject, setSubject] = useState<StemSubject>('TINKERING')
   const [grade, setGrade] = useState(1)
   const [lessonSearch, setLessonSearch] = useState('')
-  const [apiCourses, setApiCourses] = useState<CourseRow[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const [apiCourses, setApiCourses] = useState<CourseRow[]>(() => stemCourses.map(course => ({ ...course, lessons: stemLessons.filter(lesson => lesson.courseId === course.id) })))
+  const [loaded, setLoaded] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
   const [error, setError] = useState('')
   const [courseDraft, setCourseDraft] = useState<CourseDraft | null>(null)
   const [editingCourse, setEditingCourse] = useState<string | null>(null)
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
   const [busy, setBusy] = useState(false)
-  const loadApi = async () => {
+  const loadRole = async () => {
     if (!apiMode()) return
     try {
-      const [catalog, me] = await Promise.all([api.get('/curriculum/stem'), api.get('/users/myInfo')])
-      setApiCourses(resultOf<typeof apiCourses>(catalog.data) ?? [])
-      setLoaded(true)
+      const me = await api.get('/users/myInfo')
       const user = resultOf<{roles?:string[]}>(me.data)
       setIsAdmin(!!user.roles?.some(role => role === 'ADMIN' || role === 'ROLE_ADMIN'))
       setError('')
     } catch (e) { setError(apiErrorMessage(e)) }
   }
-  useEffect(() => { void loadApi(); window.addEventListener('stem-api-auth', loadApi); return () => window.removeEventListener('stem-api-auth', loadApi) }, [])
+  useEffect(() => { void loadRole(); window.addEventListener('stem-api-auth', loadRole); return () => window.removeEventListener('stem-api-auth', loadRole) }, [])
   const reloadCatalog = async () => {
     const catalog = await refreshStemCatalog()
     setApiCourses(catalog as CourseRow[])

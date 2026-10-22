@@ -13,19 +13,19 @@ const syncMutation = async (fn: () => Promise<unknown>, message = 'Cập nhật 
   try { const result = await fn(); await onSuccess?.(result); toast(message) } catch (e) { reportApiError(e) }
 }
 const syncDigitalPlans = async (registrationId: string) => {
-  const response = await api.get('/digital-plans')
-  const digitalPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade }))
+  const response = await api.get('/digital-plans', { params: { registrationId } })
+  const updatedPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade }))
   upd(db => {
-    const removedIds = db.digitalPlans.filter(p => p.registrationId === registrationId && !digitalPlans.some(next => next.id === p.id)).map(p => p.id)
-    return { digitalPlans, progress: db.progress.filter(p => !removedIds.some(id => p.key.startsWith(`${id}:`))) }
+    const removedIds = db.digitalPlans.filter(p => p.registrationId === registrationId && !updatedPlans.some(next => next.id === p.id)).map(p => p.id)
+    return { digitalPlans: [...db.digitalPlans.filter(p => p.registrationId !== registrationId), ...updatedPlans], progress: db.progress.filter(p => !removedIds.some(id => p.key.startsWith(`${id}:`))) }
   })
 }
-const syncStemPlans = async () => {
-  const response = await api.get('/stem-plans')
-  const stemPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId }))
+const syncStemPlans = async (registrationId: string) => {
+  const response = await api.get('/stem-plans', { params: { registrationId } })
+  const updatedPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId }))
   upd(db => {
-    const removedIds = db.stemPlans.filter(p => !stemPlans.some(next => next.id === p.id)).map(p => p.id)
-    return { stemPlans, progress: db.progress.filter(p => !removedIds.some(id => p.key.startsWith(`${id}:`))) }
+    const removedIds = db.stemPlans.filter(p => p.registrationId === registrationId && !updatedPlans.some(next => next.id === p.id)).map(p => p.id)
+    return { stemPlans: [...db.stemPlans.filter(p => p.registrationId !== registrationId), ...updatedPlans], progress: db.progress.filter(p => !removedIds.some(id => p.key.startsWith(`${id}:`))) }
   })
 }
 const removeSchoolFromStore = (id: string) => upd(db => {
@@ -187,7 +187,7 @@ export const registrationActions = {
 
 export const stemPlanActions = {
   setCourse(registrationId: string, grade: number, term: 1 | 2 | 3 | 4, courseId: string | null) {
-    if (apiMode()) { void syncMutation(() => api.put('/stem-plans', { registrationId, grade, term, courseId }), 'Đã cập nhật khóa học.', syncStemPlans); return }
+    if (apiMode()) { void syncMutation(() => api.put('/stem-plans', { registrationId, grade, term, courseId }), 'Đã cập nhật khóa học.', () => syncStemPlans(registrationId)); return }
     upd(db => {
       const old = db.stemPlans.find(p => p.registrationId === registrationId && p.grade === grade && p.term === term)
       const rest = db.stemPlans.filter(p => p !== old)

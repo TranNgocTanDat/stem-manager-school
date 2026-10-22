@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
 import { registrationStats, sum, type Count } from '../stores/stats'
@@ -51,15 +51,21 @@ function SystemProgressCard({ title, count, accent }: { title: string; count: Co
 export default function Dashboard() {
   const [page, setPage] = useState(1)
   const { schools, registrations, stemPlans, digitalPlans, progress, announcements, schoolClosures, holidays } = useAppStore()
-  const stats = registrations.map(r => ({ r, ...registrationStats(r, stemPlans, digitalPlans, progress) }))
+  const stats = useMemo(() => registrations.map(r => ({ r, ...registrationStats(r, stemPlans, digitalPlans, progress) })), [registrations, stemPlans, digitalPlans, progress])
   const zero = { done: 0, doing: 0, total: 0 }
   const stemAll = stats.reduce((a, s) => sum(a, s.stem), zero)
   const digitalAll = stats.reduce((a, s) => sum(a, s.digital), zero)
 
-  const schoolServices = schools.map(s => {
-    const regs = registrations.filter(r => r.schoolId === s.id)
-    return { school: s, stem: regs.some(r => !!r.stem), digital: regs.some(r => !!r.digital) }
-  })
+  const schoolServices = useMemo(() => {
+    const bySchool = new Map<string, { stem: boolean; digital: boolean }>()
+    registrations.forEach(reg => {
+      const flags = bySchool.get(reg.schoolId) ?? { stem: false, digital: false }
+      flags.stem ||= !!reg.stem
+      flags.digital ||= !!reg.digital
+      bySchool.set(reg.schoolId, flags)
+    })
+    return schools.map(school => ({ school, ...(bySchool.get(school.id) ?? { stem: false, digital: false }) }))
+  }, [schools, registrations])
   const cards: [string, number][] = [
     ['Tổng số trường', schools.length],
     ['Chỉ STEM', schoolServices.filter(s => s.stem && !s.digital).length],
@@ -69,15 +75,19 @@ export default function Dashboard() {
   const today = todayISO()
   const currentWeek = mondayOf(today)
   const nextWeek = addDays(currentWeek, 7)
-  const unannounced = registrations.flatMap(r => {
-    const school = schools.find(s => s.id === r.schoolId)
-    if (!school) return []
-    return (['stem', 'digital'] as const).flatMap(service => r[service]
-      ? reportableWeeks(r, service, stemPlans, digitalPlans, announcements, schoolClosures, holidays)
-        .filter(w => w.items.length > 0 && !announcements.some(a => a.key === annKey(r.id, service, w.weekStart)))
-        .map(week => ({ r, school, service, week, program: service === 'stem' ? stemProgramLabels(r.stem!) : PROGRAM_LABEL[r.digital!.program] }))
-      : [])
-  }).sort((a, b) => a.week.weekStart.localeCompare(b.week.weekStart))
+  const unannounced = useMemo(() => {
+    const schoolById = new Map(schools.map(school => [school.id, school]))
+    const announcementKeys = new Set(announcements.map(announcement => announcement.key))
+    return registrations.flatMap(r => {
+      const school = schoolById.get(r.schoolId)
+      if (!school) return []
+      return (['stem', 'digital'] as const).flatMap(service => r[service]
+        ? reportableWeeks(r, service, stemPlans, digitalPlans, announcements, schoolClosures, holidays)
+          .filter(w => w.items.length > 0 && !announcementKeys.has(annKey(r.id, service, w.weekStart)))
+          .map(week => ({ r, school, service, week, program: service === 'stem' ? stemProgramLabels(r.stem!) : PROGRAM_LABEL[r.digital!.program] }))
+        : [])
+    }).sort((a, b) => a.week.weekStart.localeCompare(b.week.weekStart))
+  }, [registrations, schools, stemPlans, digitalPlans, announcements, schoolClosures, holidays])
   const nextWeekTasks = unannounced.filter(task => task.week.weekStart === nextWeek && today <= addDays(task.week.weekStart, -4))
   const urgentTasks = unannounced.filter(task => today > addDays(task.week.weekStart, -4))
   const nextWeekHasUrgent = urgentTasks.some(task => task.week.weekStart === nextWeek)

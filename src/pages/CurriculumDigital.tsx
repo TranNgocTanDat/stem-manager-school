@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, resultOf } from '../api/client'
 import { apiMode, refreshDigitalCatalog } from '../api/data'
-import { DIGITAL_PROGRAMS, GRADES, PROGRAM_LABEL } from '../data/catalog'
+import { DIGITAL_PROGRAMS, GRADES, PROGRAM_LABEL, digitalLessons } from '../data/catalog'
 import type { DigitalProgram } from '../types'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent } from '../components/ui/card'
@@ -17,24 +17,22 @@ type DigitalLessonDraft = {id?:string;program:DigitalProgram;grade:number;order:
 export default function CurriculumDigital() {
   const [program, setProgram] = useState<DigitalProgram>('KDC')
   const [grade, setGrade] = useState(1)
-  const [apiLessons, setApiLessons] = useState<DigitalLessonRow[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const [apiLessons, setApiLessons] = useState<DigitalLessonRow[]>(() => [...digitalLessons])
+  const [loaded, setLoaded] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
   const [error, setError] = useState('')
   const [draft, setDraft] = useState<DigitalLessonDraft|null>(null)
   const [busy, setBusy] = useState(false)
-  const loadApi = async () => {
+  const loadRole = async () => {
     if (!apiMode()) return
     try {
-      const [catalog, me] = await Promise.all([api.get('/curriculum/digital'), api.get('/users/myInfo')])
-      setApiLessons(resultOf<typeof apiLessons>(catalog.data) ?? [])
-      setLoaded(true)
+      const me = await api.get('/users/myInfo')
       const user = resultOf<{roles?:string[]}>(me.data)
       setIsAdmin(!!user.roles?.some(role => role === 'ADMIN' || role === 'ROLE_ADMIN'))
       setError('')
     } catch (e) { setError(apiErrorMessage(e)) }
   }
-  useEffect(() => { void loadApi(); window.addEventListener('stem-api-auth', loadApi); return () => window.removeEventListener('stem-api-auth', loadApi) }, [])
+  useEffect(() => { void loadRole(); window.addEventListener('stem-api-auth', loadRole); return () => window.removeEventListener('stem-api-auth', loadRole) }, [])
   const reloadCatalog = async () => {
     const catalog = await refreshDigitalCatalog()
     setApiLessons(catalog as DigitalLessonRow[])
