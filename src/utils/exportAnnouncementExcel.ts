@@ -46,7 +46,9 @@ export function exportAnnouncementsToExcel(rows: TaskRow[]) {
   const url = URL.createObjectURL(blob)
   const anchor = window.document.createElement('a')
   anchor.href = url
-  anchor.download = `bao-bai-${new Date().toISOString().slice(0, 10)}.xls`
+  const row = rows[0]
+  const safeSchool = row?.school.code.replace(/[^a-z0-9-]/gi, '-') ?? 'truong'
+  anchor.download = `bao-bai-${safeSchool}-${row?.week.weekStart ?? new Date().toISOString().slice(0, 10)}.xls`
   window.document.body.appendChild(anchor)
   anchor.click()
   anchor.remove()

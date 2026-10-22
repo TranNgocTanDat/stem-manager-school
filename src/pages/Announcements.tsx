@@ -13,6 +13,7 @@ import { Card, CardContent } from '../components/ui/card'
 import { AnnouncementEditor, copyAnnouncement } from '../components/AnnouncementEditor'
 import { DriveImagesPanel } from '../components/DriveImagesPanel'
 import { exportAnnouncementsToExcel } from '../utils/exportAnnouncementExcel'
+import { toast } from '../components/ui/toast'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
 export type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
@@ -94,7 +95,6 @@ export default function Announcements() {
           <p className="text-sm text-slate-600 mt-1">Danh sách được gom theo trường. Chọn tuần cần xem rồi mở thông báo ngay tại đây.</p>
         </div>
         <div className="flex items-center gap-3"><span className="text-sm text-slate-600">{rows.length} mục · {groups.length} trường</span>
-          <Button variant="outline" disabled={rows.length === 0} onClick={() => exportAnnouncementsToExcel(rows)}>Xuất Excel</Button>
           <Button variant="outline" disabled={schools.length === 0} onClick={() => { setClosureSchoolId(schools[0]?.id ?? null); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</Button>
         </div>
       </div>
@@ -154,6 +154,14 @@ export default function Announcements() {
               const movedFrom = [...new Set(row.week.items.map(item => item.originalWeekStart).filter((d): d is string => !!d && d !== row.week.weekStart))]
               const urgent = !row.announcement && today > addDays(row.week.weekStart, -4)
               const program = row.service === 'stem' ? stemProgramLabels(row.reg.stem!) : PROGRAM_LABEL[row.reg.digital!.program]
+              const copyThisWeek = async () => {
+                try {
+                  await copyAnnouncement(row.announcement?.message ?? buildMessage(row.school.name, row.reg, row.service, row.week))
+                  toast(`Đã sao chép thông báo tuần ${fmtDM(row.week.weekStart)} – ${fmtDMY(row.week.weekEnd)}.`)
+                } catch {
+                  toast('Không thể sao chép thông báo. Hãy mở nội dung thông báo và thử lại.', 'error')
+                }
+              }
               return <div key={`${row.reg.id}:${row.service}:${row.week.weekStart}`} className="px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
                 <div className="min-w-64 flex-1">
                   <div className="flex items-center gap-2 flex-wrap text-sm">
@@ -167,6 +175,8 @@ export default function Announcements() {
                 <div className="flex items-center gap-3">
                   {row.announcement && <span className="text-xs font-medium text-brand">Đã báo</span>}
                   {urgent && <span className="text-xs font-semibold text-red-700">Gấp · hạn {fmtDMY(addDays(row.week.weekStart, -4))}</span>}
+                  <Button size="sm" variant="outline" onClick={copyThisWeek}>Sao chép</Button>
+                  <Button size="sm" variant="outline" onClick={() => exportAnnouncementsToExcel([row])}>Xuất Excel</Button>
                   <Button size="sm" variant={row.announcement ? 'outline' : 'default'} onClick={() => openTask(row)}>{row.announcement ? 'Xem thông báo' : urgent ? 'Báo gấp' : 'Báo bài'}</Button>
                 </div>
               </div>
