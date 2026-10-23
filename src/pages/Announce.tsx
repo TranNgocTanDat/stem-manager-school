@@ -14,6 +14,8 @@ import { DriveImagesPanel } from '../components/DriveImagesPanel'
 import { AnnouncementEditor, copyAnnouncement } from '../components/AnnouncementEditor'
 import { PageHeader } from '../components/ui/page-header'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
+import { exportAnnouncementsToExcel } from '../utils/exportAnnouncementExcel'
+import type { TaskRow } from './Announcements'
 
 function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }:
   { title: string; message: string; items: WeekRow['items']; ann?: Announcement; onMark: (text: string) => Promise<boolean>; onUnmark: () => Promise<void>; onClose: () => void }) {
@@ -124,7 +126,7 @@ export default function Announce() {
                     <td className="p-2">{grades.length ? 'Lớp ' + grades.join(', ') : <span className="text-slate-400">Chưa xếp</span>}</td>
                     <td className="p-2">{ann ? <span className="rounded px-2 py-0.5 text-xs font-medium bg-brand-soft text-brand">Đã báo</span> : <span className="text-slate-500">Chưa báo</span>}</td>
                     <td className="p-2 text-right">
-                      {r.items.length > 0 && <Button size="sm" onClick={() => setModal(r)}>{ann ? 'Xem thông báo' : 'Báo bài'}</Button>}
+                      {r.items.length > 0 && <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={() => exportAnnouncementsToExcel([{ reg, school: { id: school.id, name: school.name, code: school.code, regionId: school.regionId }, service, week: r, announcement: ann } satisfies TaskRow])}>Xuất Excel</Button><Button size="sm" onClick={() => setModal(r)}>{ann ? 'Xem thông báo' : 'Báo bài'}</Button></div>}
                     </td>
                   </tr>
                 )

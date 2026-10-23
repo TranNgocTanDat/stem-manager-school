@@ -91,9 +91,9 @@ export default function StemPlan() {
                       const st = statusOf(item.id, l.id)
                       const info = STATUS.find(s => s.key === st)!
                       return (
-                        <li key={l.id} className="flex items-center justify-between gap-2 text-sm border-t border-slate-100 pt-2">
-                          <span>Bài {l.order}. {l.title}</span>
-                          <Select aria-label={`Trạng thái bài ${l.order}`} className={`h-9 w-auto py-1 ${info.cls}`} value={st}
+                        <li key={l.id} className="grid grid-cols-[minmax(0,1fr)_minmax(8.5rem,10rem)] items-center gap-3 border-t border-slate-100 pt-2 text-sm">
+                          <span className="min-w-0 break-words leading-5 text-slate-700">Bài {l.order}. {l.title}</span>
+                          <Select aria-label={`Trạng thái bài ${l.order}`} className={`h-9 w-full py-1 ${info.cls}`} value={st}
                             onChange={e => stemPlanActions.setStatus(item.id, l.id, e.target.value as LessonStatus)}>
                             {STATUS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
                           </Select>

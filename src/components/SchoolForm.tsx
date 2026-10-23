@@ -30,7 +30,7 @@ export default function SchoolForm({ school, regions, levelLocked, onSave, onClo
   }
   return (
     <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true">
-      <Card className="my-auto max-h-[92vh] w-full max-w-lg overflow-y-auto shadow-xl">
+      <Card className="modal-scrollbar-hidden my-auto max-h-[92vh] w-full max-w-lg overflow-y-auto shadow-xl">
         <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-lg">{school ? 'Sửa thông tin trường' : 'Thêm trường mới'}</CardTitle><p className="text-sm text-slate-500">Cập nhật thông tin nhận diện, khu vực và liên hệ.</p></div><ModalCloseButton onClick={onClose} /></div></CardHeader>
         <CardContent className="pt-0 sm:pt-0">
         {field('name', 'Tên trường')}
