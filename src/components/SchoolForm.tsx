@@ -31,7 +31,7 @@ export default function SchoolForm({ school, regions, levelLocked, onSave, onClo
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true">
       <Card className="w-full max-w-lg shadow-xl">
         <CardHeader><CardTitle className="text-lg">{school ? 'Sửa thông tin trường' : 'Thêm trường mới'}</CardTitle><p className="text-sm text-slate-500">Cập nhật thông tin nhận diện, khu vực và liên hệ.</p></CardHeader>
-        <CardContent>
+        <CardContent className="pt-0 sm:pt-0">
         {field('name', 'Tên trường')}
         {school ? <label className="mb-3 block text-sm">Mã trường<Input className="mt-1 bg-slate-50 text-slate-500" value={school.code} readOnly disabled /><span className="mt-1 block text-xs text-slate-500">Mã trường được backend cấp và giữ cố định.</span></label> : <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Mã trường sẽ được hệ thống tự tạo sau khi lưu.</p>}
         <label className="block text-sm mb-3">Khu vực

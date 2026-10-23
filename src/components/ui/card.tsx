@@ -15,5 +15,5 @@ export function CardTitle({ className = '', ...props }: CardProps) {
 }
 
 export function CardContent({ className = '', ...props }: CardProps) {
-  return <div className={`p-4 pt-0 sm:p-5 sm:pt-0 ${className}`} {...props} />
+  return <div className={`p-4 sm:p-5 ${className}`} {...props} />
 }

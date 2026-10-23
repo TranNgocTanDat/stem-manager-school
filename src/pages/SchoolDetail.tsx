@@ -65,7 +65,7 @@ export default function SchoolDetail() {
 
       <Card className="border-slate-200/80">
         <CardHeader className="pb-3"><CardTitle className="text-base">Thông tin trường</CardTitle></CardHeader>
-        <CardContent>
+        <CardContent className="pt-0 sm:pt-0">
           <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <div><dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Mã trường</dt><dd className="mt-1 font-medium text-slate-900">{school.code}</dd></div>
             <div><dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Khu vực</dt><dd className="mt-1 font-medium text-slate-900">{region}</dd></div>
@@ -104,7 +104,7 @@ export default function SchoolDetail() {
                 <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" onClick={() => void removeRegistration(r.id)}>Xóa đăng ký</Button>
               </div>
             </CardHeader>
-            <CardContent className="p-4 sm:p-5">
+            <CardContent className="p-4 pt-0 sm:p-5 sm:pt-0">
               <div className="grid gap-4 lg:grid-cols-2">
                 {r.stem && <Card className="flex h-full flex-col border-red-100 bg-gradient-to-b from-red-50/70 to-white shadow-none">
                   <CardHeader className="pb-3">
@@ -113,7 +113,7 @@ export default function SchoolDetail() {
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-lg text-red-700" aria-hidden="true">✦</span>
                     </div>
                   </CardHeader>
-                  <CardContent className="flex flex-1 flex-col">
+                  <CardContent className="flex flex-1 flex-col pt-0 sm:pt-0">
                     <div><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Khối lớp</p>
                       {r.stem.grades.length ? <div className="flex flex-wrap gap-1.5">{r.stem.grades.map(g => <Badge key={g} variant="outline" className="border-red-100 bg-white text-red-800">Lớp {g}</Badge>)}</div> : <p className="text-sm text-slate-500">Chưa chọn khối lớp</p>}
                     </div>
@@ -131,7 +131,7 @@ export default function SchoolDetail() {
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-lg text-rose-700" aria-hidden="true">◎</span>
                     </div>
                   </CardHeader>
-                  <CardContent className="flex flex-1 flex-col">
+                  <CardContent className="flex flex-1 flex-col pt-0 sm:pt-0">
                     <div><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Khối lớp</p>
                       {r.digital.grades.length ? <div className="flex flex-wrap gap-1.5">{r.digital.grades.map(g => <Badge key={g} variant="outline" className="border-rose-100 bg-white text-rose-800">Lớp {g}</Badge>)}</div> : <p className="text-sm text-slate-500">Chưa chọn khối lớp</p>}
                     </div>
@@ -153,7 +153,7 @@ export default function SchoolDetail() {
       {gradeEdit && <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
         <Card className="w-full max-w-md shadow-xl">
           <CardHeader><CardTitle className="text-lg">Chỉnh sửa khối lớp</CardTitle><p className="text-sm text-slate-500">Chọn các khối đang tham gia {gradeEdit.svc === 'stem' ? 'STEM' : 'Công dân số'}.</p></CardHeader>
-          <CardContent><GradePicker grades={gradesOfLevel(school.level)} value={gradeEdit.value} onChange={v => setGradeEdit({ ...gradeEdit, value: v })} />
+          <CardContent className="pt-0 sm:pt-0"><GradePicker grades={gradesOfLevel(school.level)} value={gradeEdit.value} onChange={v => setGradeEdit({ ...gradeEdit, value: v })} />
             <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Button variant="outline" onClick={() => setGradeEdit(null)}>Hủy</Button><Button onClick={() => void saveGrades()}>Lưu khối lớp</Button>
             </div>

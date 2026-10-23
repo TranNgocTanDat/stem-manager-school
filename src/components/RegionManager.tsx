@@ -64,7 +64,7 @@ export default function RegionManager() {
                 <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50 hover:text-red-800" loading={busyAction === `delete:${region.id}`} loadingText="Đang xóa…" disabled={members.length > 0 || !!busyAction} title={members.length > 0 ? 'Chuyển các trường ra khỏi khu vực trước khi xóa' : undefined} onClick={() => void remove(region.id, region.name)}>Xóa</Button>
               </div>}
             </div>
-            <div className="mt-4 min-h-36 flex-1 rounded-lg border border-slate-100 bg-slate-50/60 p-3">
+            <div className="mt-3 rounded-lg border border-slate-100 bg-slate-50/60 p-3">
               {members.length > 0 ? <ul className="grid max-h-36 grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto text-sm sm:grid-cols-2">
                 {members.map(s => <li key={s.id} className="min-w-0 truncate"><Link className="text-brand hover:underline" to={`/schools/${s.id}`}>{s.name}</Link><span className="ml-2 text-xs text-slate-500">{s.code}</span></li>)}
               </ul> : <p className="text-sm text-slate-400">Chưa có trường trong khu vực này.</p>}
