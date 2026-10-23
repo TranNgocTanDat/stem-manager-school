@@ -8,6 +8,7 @@ import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
 import { Select } from '../components/ui/select'
+import { PageHeader } from '../components/ui/page-header'
 
 const STATUS: { key: LessonStatus; label: string; cls: string }[] = [
   { key: 'TODO', label: 'Chưa dạy', cls: 'text-slate-600' },
@@ -46,8 +47,7 @@ export default function StemPlan() {
   return (
     <div>
       <BackLink to={`/schools/${school.id}`} label={`Trở về ${school.name}`} />
-      <h2 className="text-2xl font-semibold mt-2">Kế hoạch STEM · {stemProgramLabels(reg.stem)}</h2>
-      <p className="text-sm text-slate-600 mb-4">Năm học {reg.academicYear} · {done}/{total} bài hoàn thành</p>
+      <PageHeader className="mb-4 mt-2" title={`Kế hoạch STEM · ${stemProgramLabels(reg.stem)}`} description={`Năm học ${reg.academicYear} · ${done}/${total} bài hoàn thành`} />
 
       <div className="flex gap-1 flex-wrap mb-5" role="tablist" aria-label="Chọn lớp">
         {grades.map(g => (

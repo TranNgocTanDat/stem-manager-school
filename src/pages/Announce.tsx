@@ -12,6 +12,7 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
 import { DriveImagesPanel } from '../components/DriveImagesPanel'
 import { AnnouncementEditor, copyAnnouncement } from '../components/AnnouncementEditor'
+import { PageHeader } from '../components/ui/page-header'
 
 function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }:
   { title: string; message: string; items: WeekRow['items']; ann?: Announcement; onMark: (text: string) => Promise<boolean>; onUnmark: () => Promise<void>; onClose: () => void }) {
@@ -85,11 +86,8 @@ export default function Announce() {
   return (
     <div>
       <BackLink to={`/schools/${school.id}`} label={`Trở về ${school.name}`} />
-      <div className="flex items-center justify-between mt-2 mb-4 flex-wrap gap-2">
-        <h2 className="text-2xl font-semibold">Lịch học &amp; báo bài · {reg.academicYear}</h2>
-        <Button variant="outline"
-          onClick={() => setEditSched({ termStarts: reg.stem?.termStarts ?? {}, startDate: reg.digital?.startDate ?? '', stemStudyDay: reg.stem?.studyDay ?? 'MONDAY', digitalStudyDay: reg.digital?.studyDay ?? 'MONDAY' })}>Sửa lịch bắt đầu</Button>
-      </div>
+      <PageHeader className="mb-4 mt-2" title={`Lịch học & báo bài · ${reg.academicYear}`} actions={<Button variant="outline"
+        onClick={() => setEditSched({ termStarts: reg.stem?.termStarts ?? {}, startDate: reg.digital?.startDate ?? '', stemStudyDay: reg.stem?.studyDay ?? 'MONDAY', digitalStudyDay: reg.digital?.studyDay ?? 'MONDAY' })}>Sửa lịch bắt đầu</Button>} />
 
       {services.length > 1 && (
         <div className="flex gap-1 mb-4" role="tablist">

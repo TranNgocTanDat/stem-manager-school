@@ -3,11 +3,11 @@ import type { HTMLAttributes } from 'react'
 type CardProps = HTMLAttributes<HTMLDivElement>
 
 export function Card({ className = '', ...props }: CardProps) {
-  return <div className={`rounded-xl border border-slate-200 bg-white text-slate-950 shadow-sm ${className}`} {...props} />
+  return <div className={`rounded-xl border border-border bg-card text-card-foreground shadow-sm ${className}`} {...props} />
 }
 
 export function CardHeader({ className = '', ...props }: CardProps) {
-  return <div className={`flex flex-col space-y-1.5 p-5 ${className}`} {...props} />
+  return <div className={`flex flex-col space-y-1.5 p-4 sm:p-5 ${className}`} {...props} />
 }
 
 export function CardTitle({ className = '', ...props }: CardProps) {
@@ -15,5 +15,5 @@ export function CardTitle({ className = '', ...props }: CardProps) {
 }
 
 export function CardContent({ className = '', ...props }: CardProps) {
-  return <div className={`p-5 pt-0 ${className}`} {...props} />
+  return <div className={`p-4 pt-0 sm:p-5 sm:pt-0 ${className}`} {...props} />
 }

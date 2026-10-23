@@ -10,7 +10,9 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { toast } from '../components/ui/toast'
+import { PageHeader } from '../components/ui/page-header'
 import { SectionLoading } from '../components/ui/loading'
+import { confirmDialog } from '../components/ui/confirm-dialog'
 
 type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
@@ -60,7 +62,7 @@ export default function CurriculumStem() {
     catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const deleteCourse = async (course: CourseRow) => {
-    if (!window.confirm(`Xóa khóa ${course.code} cùng ${course.lessons.length} bài học?`)) return
+    if (!await confirmDialog({ title: 'Xóa khóa học STEM?', description: `Khóa ${course.code} và ${course.lessons.length} bài học đi kèm sẽ bị xóa.`, confirmLabel: 'Xóa khóa học' })) return
     setBusy(true); setDeletingId(course.id); setError('')
     try { await api.delete(`/curriculum/stem/courses/${course.id}`); await reloadCatalog(); toast('Đã xóa khóa học STEM.') }
     catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false); setDeletingId(null) }
@@ -77,7 +79,7 @@ export default function CurriculumStem() {
     catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const deleteLesson = async (lesson: {id:string;title:string}) => {
-    if (!window.confirm(`Xóa bài “${lesson.title}”?`)) return
+    if (!await confirmDialog({ title: 'Xóa bài học STEM?', description: `“${lesson.title}” sẽ bị xóa khỏi khóa học.`, confirmLabel: 'Xóa bài học' })) return
     setBusy(true); setDeletingId(lesson.id); setError('')
     try { await api.delete(`/curriculum/stem/lessons/${lesson.id}`); await reloadCatalog(); toast('Đã xóa bài học STEM.') }
     catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false); setDeletingId(null) }
@@ -114,11 +116,7 @@ export default function CurriculumStem() {
 
   return (
     <div className="space-y-5">
-      <header>
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">Danh mục STEM</h2>
-        <p className="mt-1 text-sm text-slate-600">Tra cứu khóa học và nội dung bài học theo chương trình, môn học và khối lớp.</p>
-        {isAdmin && hasAccessToken() && <Button className="mt-3" onClick={() => startCourse()}>Thêm khóa học</Button>}
-      </header>
+      <PageHeader title="Danh mục STEM" description="Tra cứu khóa học và nội dung bài học theo chương trình, môn học và khối lớp." actions={isAdmin && hasAccessToken() && <Button onClick={() => startCourse()}>Thêm khóa học</Button>} />
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <Card>

@@ -10,6 +10,8 @@ import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Textarea } from '../components/ui/textarea'
 import { toast } from '../components/ui/toast'
+import { PageHeader } from '../components/ui/page-header'
+import { confirmDialog } from '../components/ui/confirm-dialog'
 import { SectionLoading } from '../components/ui/loading'
 
 type DigitalLessonRow = {id:string;program:DigitalProgram;grade:number;order:number;title:string;note?:string;driveImageUrl?:string}
@@ -53,7 +55,7 @@ export default function CurriculumDigital() {
     } catch(e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   const deleteLesson = async (lesson:DigitalLessonRow) => {
-    if(!window.confirm(`Xóa bài ${lesson.order}: “${lesson.title}”?`))return
+    if (!await confirmDialog({ title: 'Xóa bài học?', description: `Bài ${lesson.order}: “${lesson.title}” sẽ bị xóa khỏi danh mục Công dân số.`, confirmLabel: 'Xóa bài học' })) return
     setBusy(true);setDeletingId(lesson.id);setError('')
     try { await api.delete(`/curriculum/digital/lessons/${lesson.id}`); await reloadCatalog(); toast('Đã xóa bài học Công dân số.') }
     catch(e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false);setDeletingId(null) }
@@ -61,11 +63,7 @@ export default function CurriculumDigital() {
   const lessons = apiLessons.filter(x => x.program === program && x.grade === grade)
   return (
     <div className="space-y-5">
-      <header>
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">Danh mục Công dân số</h2>
-        <p className="mt-1 text-sm text-slate-600">Tra cứu nội dung bài học theo chương trình và khối lớp.</p>
-        {isAdmin && hasAccessToken() && <Button className="mt-3" onClick={startAdd}>Thêm bài học</Button>}
-      </header>
+      <PageHeader title="Danh mục Công dân số" description="Tra cứu nội dung bài học theo chương trình và khối lớp." actions={isAdmin && hasAccessToken() && <Button onClick={startAdd}>Thêm bài học</Button>} />
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
       <Card>

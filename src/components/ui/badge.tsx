@@ -1,10 +1,10 @@
 import type { HTMLAttributes } from 'react'
 
 const variants = {
-  default: 'border-transparent bg-red-700 text-white',
-  secondary: 'border-transparent bg-red-50 text-red-800',
-  outline: 'border-slate-200 bg-white text-slate-700',
-  destructive: 'border-transparent bg-red-100 text-red-800',
+  default: 'border-transparent bg-primary text-primary-foreground',
+  secondary: 'border-transparent bg-secondary text-secondary-foreground',
+  outline: 'border-border bg-background text-foreground',
+  destructive: 'border-transparent bg-destructive/10 text-destructive',
 } as const
 
 export function Badge({ variant = 'default', className = '', ...props }: HTMLAttributes<HTMLSpanElement> & { variant?: keyof typeof variants }) {

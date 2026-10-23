@@ -14,6 +14,7 @@ import { AnnouncementEditor, copyAnnouncement } from '../components/Announcement
 import { DriveImagesPanel } from '../components/DriveImagesPanel'
 import { exportAnnouncementsToExcel } from '../utils/exportAnnouncementExcel'
 import { toast } from '../components/ui/toast'
+import { PageHeader } from '../components/ui/page-header'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
 export type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
@@ -92,15 +93,10 @@ export default function Announcements() {
 
   return (
     <div>
-      <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
-        <div>
-          <h2 className="text-2xl font-semibold">Lịch &amp; báo bài</h2>
-          <p className="text-sm text-slate-600 mt-1">Danh sách được gom theo trường. Chọn tuần cần xem rồi mở thông báo ngay tại đây.</p>
-        </div>
-        <div className="flex items-center gap-3"><span className="text-sm text-slate-600">{rows.length} mục · {groups.length} trường</span>
+      <PageHeader className="mb-4" title="Lịch & báo bài" description="Danh sách được gom theo trường. Chọn tuần cần xem rồi mở thông báo ngay tại đây." actions={<>
+        <span className="text-sm text-muted-foreground">{rows.length} mục · {groups.length} trường</span>
           <Button variant="outline" disabled={schools.length === 0} onClick={() => { setClosureSchoolId(schools[0]?.id ?? null); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</Button>
-        </div>
-      </div>
+      </>} />
 
       <Card className="mb-5"><CardContent className="p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

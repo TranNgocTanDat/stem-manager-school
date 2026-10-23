@@ -6,6 +6,9 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { toast } from '../components/ui/toast'
+import { PageHeader } from '../components/ui/page-header'
+import { confirmDialog } from '../components/ui/confirm-dialog'
+import { Dialog } from '../components/ui/dialog'
 
 export default function Holidays() {
   const holidays = useAppStore(s => s.holidays)
@@ -13,6 +16,7 @@ export default function Holidays() {
   const [editing, setEditing] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [modalOpen, setModalOpen] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
   useEffect(() => {
     const loadRole = async () => {
@@ -40,11 +44,13 @@ export default function Holidays() {
         }
       }
       toast(editing ? 'Đã cập nhật ngày nghỉ.' : 'Đã thêm ngày nghỉ.')
-      setDraft({ name: '', startDate: '', endDate: '' }); setEditing(null)
+      setDraft({ name: '', startDate: '', endDate: '' }); setEditing(null); setModalOpen(false)
     } catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
+  const openCreate = () => { setDraft({ name: '', startDate: '', endDate: '' }); setEditing(null); setError(''); setModalOpen(true) }
+  const openEdit = (holiday: Holiday) => { setDraft({ name: holiday.name, startDate: holiday.startDate, endDate: holiday.endDate }); setEditing(holiday.id); setError(''); setModalOpen(true) }
   const remove = async (item: Holiday) => {
-    if (!confirm(`Xóa ngày nghỉ “${item.name}”?`)) return
+    if (!await confirmDialog({ title: 'Xóa ngày nghỉ?', description: `“${item.name}” sẽ bị xóa khỏi danh sách ngày nghỉ.`, confirmLabel: 'Xóa ngày nghỉ' })) return
     setBusy(true); setError('')
     try {
       await api.delete(`/holidays/${item.id}`)
@@ -53,17 +59,19 @@ export default function Holidays() {
     } catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
   return <div className="space-y-5">
-    <header><h2 className="text-2xl font-bold text-slate-900">Ngày nghỉ lễ</h2><p className="mt-1 text-sm text-slate-600">Khai báo ngày nghỉ chung. Lịch chỉ dời bài của chương trình có ngày học trùng ngày nghỉ.</p></header>
-    {isAdmin && <Card><CardContent className="p-4 sm:p-5">
-      <form onSubmit={e => void save(e)} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_auto] lg:items-end">
-        <label className="text-sm">Tên ngày nghỉ<Input required maxLength={150} className="mt-1" placeholder="Ví dụ: Nghỉ lễ" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label>
-        <label className="text-sm">Từ ngày<Input required type="date" className="mt-1" value={draft.startDate} onChange={e => setDraft({ ...draft, startDate: e.target.value })}/></label>
-        <label className="text-sm">Đến ngày<Input required type="date" className="mt-1" value={draft.endDate} onChange={e => setDraft({ ...draft, endDate: e.target.value })}/></label>
-        <div className="flex gap-2"><Button loading={busy} loadingText="Đang lưu…">{editing ? 'Lưu thay đổi' : 'Thêm ngày nghỉ'}</Button>{editing && <Button type="button" variant="outline" disabled={busy} onClick={() => { setEditing(null); setDraft({ name: '', startDate: '', endDate: '' }) }}>Hủy</Button>}</div>
-      </form>
-      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-    </CardContent></Card>}
+    <PageHeader title="Ngày nghỉ lễ" description="Khai báo ngày nghỉ chung. Lịch chỉ dời bài của chương trình có ngày học trùng ngày nghỉ." actions={isAdmin && <Button onClick={openCreate}>Thêm ngày nghỉ</Button>} />
     {!isAdmin && <p className="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-600">Chỉ ADMIN được thêm hoặc sửa ngày nghỉ. Bạn vẫn có thể xem lịch ngày nghỉ.</p>}
-    <Card className="overflow-hidden"><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Ngày nghỉ</th><th className="px-4 py-3">Từ ngày</th><th className="px-4 py-3">Đến ngày</th>{isAdmin&&<th className="px-4 py-3 text-right">Thao tác</th>}</tr></thead><tbody className="divide-y">{[...holidays].sort((a,b)=>a.startDate.localeCompare(b.startDate)).map(h => <tr key={h.id}><td className="px-4 py-3 font-medium">{h.name}</td><td className="px-4 py-3">{h.startDate}</td><td className="px-4 py-3">{h.endDate}</td>{isAdmin&&<td className="space-x-1 px-4 py-3 text-right"><Button size="sm" variant="outline" onClick={() => { setEditing(h.id); setDraft({ name: h.name, startDate: h.startDate, endDate: h.endDate }) }}>Sửa</Button><Button size="sm" variant="ghost" disabled={busy} className="text-red-700" onClick={() => void remove(h)}>Xóa</Button></td>}</tr>)}{!holidays.length && <tr><td className="p-8 text-center text-slate-500" colSpan={isAdmin?4:3}>Chưa khai báo ngày nghỉ nào.</td></tr>}</tbody></table></CardContent></Card>
+    <Card className="overflow-hidden"><CardContent className="overflow-x-auto p-0"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">Ngày nghỉ</th><th className="px-4 py-3">Từ ngày</th><th className="px-4 py-3">Đến ngày</th>{isAdmin&&<th className="px-4 py-3 text-right">Thao tác</th>}</tr></thead><tbody className="divide-y">{[...holidays].sort((a,b)=>a.startDate.localeCompare(b.startDate)).map(h => <tr key={h.id}><td className="px-4 py-3 font-medium">{h.name}</td><td className="px-4 py-3">{h.startDate}</td><td className="px-4 py-3">{h.endDate}</td>{isAdmin&&<td className="space-x-1 px-4 py-3 text-right"><Button size="sm" variant="outline" onClick={() => openEdit(h)}>Sửa</Button><Button size="sm" variant="ghost" disabled={busy} className="text-red-700" onClick={() => void remove(h)}>Xóa</Button></td>}</tr>)}{!holidays.length && <tr><td className="p-8 text-center text-slate-500" colSpan={isAdmin?4:3}>Chưa khai báo ngày nghỉ nào.</td></tr>}</tbody></table></CardContent></Card>
+    <Dialog open={modalOpen} title={editing ? 'Sửa ngày nghỉ' : 'Thêm ngày nghỉ'} description={editing ? 'Cập nhật thời gian nghỉ lễ.' : 'Khai báo khoảng thời gian nghỉ áp dụng chung.'} onOpenChange={open => { if (!busy) { setModalOpen(open); if (!open) setError('') } }}>
+      <form onSubmit={event => void save(event)} className="space-y-4">
+        <label className="block text-sm font-medium text-slate-700">Tên ngày nghỉ<Input required maxLength={150} className="mt-1.5" placeholder="Ví dụ: Nghỉ lễ" value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-slate-700">Từ ngày<Input required type="date" className="mt-1.5" value={draft.startDate} onChange={event => setDraft({ ...draft, startDate: event.target.value })} /></label>
+          <label className="block text-sm font-medium text-slate-700">Đến ngày<Input required type="date" className="mt-1.5" value={draft.endDate} onChange={event => setDraft({ ...draft, endDate: event.target.value })} /></label>
+        </div>
+        {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end"><Button type="button" variant="outline" disabled={busy} onClick={() => setModalOpen(false)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">{editing ? 'Lưu thay đổi' : 'Thêm ngày nghỉ'}</Button></div>
+      </form>
+    </Dialog>
   </div>
 }

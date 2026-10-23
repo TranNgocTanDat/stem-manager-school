@@ -6,6 +6,8 @@ import { Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
 import { toast } from '../components/ui/toast'
 import { SectionLoading, TableSkeleton } from '../components/ui/loading'
+import { PageHeader } from '../components/ui/page-header'
+import { confirmDialog } from '../components/ui/confirm-dialog'
 
 type UserRow = {
   id: string
@@ -159,7 +161,7 @@ export default function Users() {
   }
 
   const activate = async (user: UserRow) => {
-    if (!window.confirm(`Kích hoạt tài khoản ${user.username}?`)) return
+    if (!await confirmDialog({ title: 'Kích hoạt tài khoản?', description: `Tài khoản ${user.username} sẽ được kích hoạt và có thể đăng nhập.`, confirmLabel: 'Kích hoạt', tone: 'primary' })) return
     setBusy(true); setBusyUserId(user.id)
     setError('')
     try {
@@ -175,7 +177,7 @@ export default function Users() {
   }
 
   const remove = async (user: UserRow) => {
-    if (user.id === me?.id || !window.confirm(`Xóa tài khoản ${user.username}?`)) return
+    if (user.id === me?.id || !await confirmDialog({ title: 'Xóa tài khoản?', description: `Tài khoản ${user.username} sẽ bị xóa khỏi hệ thống.`, confirmLabel: 'Xóa tài khoản' })) return
     setBusy(true); setBusyUserId(user.id)
     setError('')
     try {
@@ -191,7 +193,7 @@ export default function Users() {
 
   if (!me && busy) return <SectionLoading label="Đang tải quyền truy cập…" />
   if (!me || !isAdmin(me)) return <div className="mx-auto max-w-lg space-y-4">
-    <div><h2 className="text-2xl font-semibold">Quản lý người dùng</h2><p className="mt-1 text-sm text-slate-600">Đăng nhập bằng tài khoản ADMIN để quản lý người dùng.</p></div>
+    <PageHeader title="Quản lý người dùng" description="Đăng nhập bằng tài khoản ADMIN để quản lý người dùng." />
     <Card className="p-5"><form onSubmit={event => void signIn(event)} className="space-y-3">
       <label className="block text-sm">Email<Input className="mt-1" type="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
       <label className="block text-sm">Mật khẩu<Input className="mt-1" type="password" required value={password} onChange={event => setPassword(event.target.value)} /></label>
@@ -217,7 +219,7 @@ export default function Users() {
   </>
 
   return <div className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-2xl font-semibold">Quản lý người dùng</h2><p className="text-sm text-slate-600">Thêm, cập nhật, xóa tài khoản và kích hoạt tài khoản chờ xác minh.</p></div><div className="flex gap-2"><Button variant="outline" onClick={() => window.dispatchEvent(new Event('stem-api-logout'))}>Thoát</Button><Button onClick={() => { setError(''); setShowCreate(true) }}>Thêm người dùng</Button></div></header>
+    <PageHeader title="Quản lý người dùng" description="Thêm, cập nhật, xóa tài khoản và kích hoạt tài khoản chờ xác minh." actions={<><Button variant="outline" onClick={() => window.dispatchEvent(new Event('stem-api-logout'))}>Thoát</Button><Button onClick={() => { setError(''); setShowCreate(true) }}>Thêm người dùng</Button></>} />
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <Card className="p-4"><div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto]"><Input placeholder="Tìm tên, email, khu vực…" value={query} onChange={event => setQuery(event.target.value)} /><Select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="ALL">Tất cả trạng thái</option><option value="PENDING">Chờ xác minh</option><option value="ACTIVE">Đã kích hoạt</option></Select><Button variant="outline" disabled={busy} onClick={() => void load()}>Tải lại</Button></div></Card>
     {busy && users.length === 0 ? <TableSkeleton rows={6} columns={6} /> : <Card className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-50"><tr>{['Người dùng','Email','Quyền','Khu vực','Trạng thái','Thao tác'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{filtered.map(user => <tr key={user.id}>

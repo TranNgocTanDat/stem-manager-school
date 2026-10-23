@@ -11,6 +11,7 @@ import { Button } from '../components/ui/button'
 import { Badge } from '../components/ui/badge'
 import { Select } from '../components/ui/select'
 import { buttonVariants } from '../components/ui/button'
+import { confirmDialog } from '../components/ui/confirm-dialog'
 
 type Svc = 'stem' | 'digital'
 const actionClass = buttonVariants({ variant: 'outline', size: 'sm' })
@@ -29,14 +30,18 @@ export default function SchoolDetail() {
   const regs = allRegs.filter(r => yearFilter === 'ALL' || r.academicYear === yearFilter)
   const region = regions.find(r => r.id === school.regionId)?.name ?? 'Chưa phân khu'
 
-  const saveGrades = () => {
+  const saveGrades = async () => {
     if (!gradeEdit) return
     const reg = regs.find(r => r.id === gradeEdit.regId)
     if (!reg) return
     const removed = (reg[gradeEdit.svc]?.grades ?? []).filter(g => !gradeEdit.value.includes(g))
-    if (removed.length && !confirm(`Bỏ lớp ${removed.join(', ')} sẽ xóa kế hoạch và tiến độ của các lớp này. Tiếp tục?`)) return
+    if (removed.length && !await confirmDialog({ title: 'Bỏ khối lớp khỏi chương trình?', description: `Bỏ lớp ${removed.join(', ')} sẽ xóa kế hoạch và tiến độ của các lớp này.`, confirmLabel: 'Bỏ khối lớp' })) return
     registrationActions.setGrades(gradeEdit.regId, gradeEdit.svc, gradeEdit.value)
     setGradeEdit(null)
+  }
+  const removeRegistration = async (registrationId: string) => {
+    if (!await confirmDialog({ title: 'Xóa đăng ký chương trình?', description: 'Đăng ký cùng kế hoạch và tiến độ đi kèm sẽ bị xóa khỏi năm học này.', confirmLabel: 'Xóa đăng ký' })) return
+    registrationActions.remove(registrationId)
   }
 
   return (
@@ -96,7 +101,7 @@ export default function SchoolDetail() {
               <div><CardTitle className="text-base">Năm học {r.academicYear}</CardTitle><p className="mt-1 text-xs text-slate-500">Quản lý đăng ký và kế hoạch theo chương trình</p></div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Link className={actionClass} to={`/schools/${school.id}/announce/${r.id}`}>Lịch &amp; báo bài</Link>
-                <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" onClick={() => { if (confirm('Xóa đăng ký này và kế hoạch đi kèm?')) registrationActions.remove(r.id) }}>Xóa đăng ký</Button>
+                <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" onClick={() => void removeRegistration(r.id)}>Xóa đăng ký</Button>
               </div>
             </CardHeader>
             <CardContent className="p-4 sm:p-5">
@@ -150,7 +155,7 @@ export default function SchoolDetail() {
           <CardHeader><CardTitle className="text-lg">Chỉnh sửa khối lớp</CardTitle><p className="text-sm text-slate-500">Chọn các khối đang tham gia {gradeEdit.svc === 'stem' ? 'STEM' : 'Công dân số'}.</p></CardHeader>
           <CardContent><GradePicker grades={gradesOfLevel(school.level)} value={gradeEdit.value} onChange={v => setGradeEdit({ ...gradeEdit, value: v })} />
             <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
-              <Button variant="outline" onClick={() => setGradeEdit(null)}>Hủy</Button><Button onClick={saveGrades}>Lưu khối lớp</Button>
+              <Button variant="outline" onClick={() => setGradeEdit(null)}>Hủy</Button><Button onClick={() => void saveGrades()}>Lưu khối lớp</Button>
             </div>
           </CardContent>
         </Card>

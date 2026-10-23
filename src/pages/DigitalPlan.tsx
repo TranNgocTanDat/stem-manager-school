@@ -8,6 +8,7 @@ import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
 import { Select } from '../components/ui/select'
+import { PageHeader } from '../components/ui/page-header'
 
 
 
@@ -40,8 +41,7 @@ export default function DigitalPlan() {
   return (
     <div>
       <BackLink to={`/schools/${school.id}`} label={`Trở về ${school.name}`} />
-      <h2 className="text-2xl font-semibold mt-2">Kế hoạch Công dân số · {PROGRAM_LABEL[program]}</h2>
-      <p className="text-sm text-slate-600 mb-4">Năm học {reg.academicYear} · {myPlans.length} lớp · {done}/{total} bài hoàn thành</p>
+      <PageHeader className="mb-4 mt-2" title={`Kế hoạch Công dân số · ${PROGRAM_LABEL[program]}`} description={`Năm học ${reg.academicYear} · ${myPlans.length} lớp · ${done}/${total} bài hoàn thành`} />
 
       <div className="flex gap-1 flex-wrap mb-5" role="tablist" aria-label="Chọn lớp">
         {grades.map(g => (

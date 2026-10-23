@@ -10,6 +10,7 @@ import { Badge } from '../components/ui/badge'
 import { Button, buttonVariants } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
 import { Progress } from '../components/ui/progress'
+import { PageHeader } from '../components/ui/page-header'
 
 const PAGE_SIZE = 10
 
@@ -99,10 +100,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900">Tổng quan</h2>
-        <p className="mt-1 text-sm text-slate-600">Tình hình trường học, công việc cần báo và tiến độ chương trình.</p>
-      </header>
+      <PageHeader title="Tổng quan" description="Tình hình trường học, công việc cần báo và tiến độ chương trình." />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4">
         {cards.map(([label, n]) => (

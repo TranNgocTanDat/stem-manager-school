@@ -1,46 +1,68 @@
 @import "tailwindcss";
 @theme { --color-brand: #b91c1c; --color-brand-soft: #fee2e2; --color-ink: #1e293b; }
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
 @keyframes page-loading { 0% { transform: translateX(-110%); } 60% { transform: translateX(140%); } 100% { transform: translateX(260%); } }
 @layer base {
   :root {
     color-scheme: light;
-    --background: 0 0% 100%;
+    --background: 0 0% 98%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
     --primary: 0 72% 42%;
     --primary-foreground: 0 0% 100%;
+    --secondary: 0 80% 97%;
+    --secondary-foreground: 0 68% 34%;
     --muted: 210 40% 96%;
     --muted-foreground: 215 16% 47%;
+    --accent: 0 80% 97%;
+    --accent-foreground: 0 68% 34%;
+    --destructive: 0 72% 42%;
+    --destructive-foreground: 0 0% 100%;
     --border: 214 32% 91%;
+    --input: 214 32% 91%;
     --ring: 0 72% 51%;
     --radius: 0.75rem;
   }
   * { border-color: hsl(var(--border)); }
-  body { min-width: 320px; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--color-ink); background: #f8fafc; }
-  button:not(:disabled) { cursor: pointer; }
-  button {
-    display: inline-flex;
-    min-height: 2.25rem;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius);
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    line-height: 1.25rem;
-    transition: color 150ms, background-color 150ms, border-color 150ms, box-shadow 150ms;
-  }
-  button:disabled { cursor: not-allowed; opacity: 0.5; }
+  html { min-width: 320px; scroll-behavior: smooth; }
+  body { min-width: 320px; min-height: 100vh; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: hsl(var(--foreground)); background: hsl(var(--background)); text-rendering: optimizeLegibility; }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+  button { min-height: 2.25rem; border-radius: var(--radius-md); padding: 0.5rem 0.75rem; font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; transition: color 150ms, background-color 150ms, border-color 150ms, box-shadow 150ms; }
+  button:disabled { cursor: not-allowed; }
   table { border-collapse: collapse; }
-  thead th { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #64748b; }
+  thead th { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: hsl(var(--muted-foreground)); }
   tbody tr { transition: background-color 150ms; }
   tbody tr:hover { background-color: #fff7f7; }
-  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea {
-    border-radius: var(--radius);
-    border-color: hsl(var(--border));
-  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea { border-radius: var(--radius-md); }
   input[type="checkbox"], input[type="radio"] { accent-color: #b91c1c; }
   :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  ::selection { color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); }
 }
+.sidebar-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.sidebar-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }

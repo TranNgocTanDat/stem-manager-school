@@ -10,6 +10,7 @@ import { Progress } from '../components/ui/progress'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
+import { confirmDialog } from '../components/ui/confirm-dialog'
 
 type Filter = 'ALL' | 'STEM' | 'DIGITAL' | 'BOTH' | 'NONE'
 type LessonCount = { done: number; total: number }
@@ -73,7 +74,7 @@ export default function Schools() {
   const lastVisible = Math.min(currentPage * PAGE_SIZE, rows.length)
 
   const remove = async (s: School) => {
-    if (!confirm(`Xóa trường "${s.name}"? Trường cần xóa hết đăng ký trước khi có thể xóa.`)) return
+    if (!await confirmDialog({ title: 'Xóa trường học?', description: `Trường “${s.name}” sẽ bị xóa. Hãy xóa các đăng ký của trường trước nếu hệ thống yêu cầu.`, confirmLabel: 'Xóa trường' })) return
     setDeletingSchoolId(s.id)
     try { await schoolActions.remove(s.id) } finally { setDeletingSchoolId(null) }
   }

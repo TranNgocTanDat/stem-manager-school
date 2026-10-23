@@ -10,6 +10,7 @@ import type { StemProgram, DigitalProgram, Schedule } from '../types'
 import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
+import { PageHeader } from '../components/ui/page-header'
 import { Input } from '../components/ui/input'
 import { Badge } from '../components/ui/badge'
 import { Checkbox, Radio } from '../components/ui/checkbox'
@@ -69,7 +70,7 @@ export default function RegisterWizard() {
   return (
     <div className="max-w-xl">
       <BackLink to={`/schools/${school.id}`} label={`Trở về ${school.name}`} />
-      <h2 className="mb-4 mt-2 text-2xl font-semibold">Đăng ký chương trình</h2>
+      <PageHeader className="mb-4 mt-2" title="Đăng ký chương trình" />
       <ol className="mb-6 flex flex-wrap gap-2 text-sm">
         {steps.map((s, i) => <li key={s}><Badge variant={i === step ? 'default' : i < step ? 'secondary' : 'outline'} className={i === step ? 'rounded-md px-3 py-1.5' : 'rounded-md px-3 py-1.5 text-slate-500'}>{i + 1}. {s}</Badge></li>)}
       </ol>
