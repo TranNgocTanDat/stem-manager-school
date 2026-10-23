@@ -8,6 +8,7 @@ import { toast } from '../components/ui/toast'
 import { SectionLoading, TableSkeleton } from '../components/ui/loading'
 import { PageHeader } from '../components/ui/page-header'
 import { confirmDialog } from '../components/ui/confirm-dialog'
+import { ModalCloseButton } from '../components/ui/modal-close-button'
 
 type UserRow = {
   id: string
@@ -229,8 +230,8 @@ export default function Users() {
       <td className="px-4 py-3"><div className="flex justify-end gap-1">{!user.enabled && <Button size="sm" loading={busyUserId === user.id} loadingText="Đang kích hoạt…" disabled={busy && busyUserId !== user.id} onClick={() => void activate(user)}>Kích hoạt</Button>}<Button size="sm" variant="outline" disabled={busy} onClick={() => startEdit(user)}>Sửa</Button>{user.id !== me.id && <Button size="sm" variant="ghost" className="text-red-700" loading={busyUserId === user.id} loadingText="Đang xóa…" disabled={busy && busyUserId !== user.id} onClick={() => void remove(user)}>Xóa</Button>}</div></td>
     </tr>)}{filtered.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">Không có người dùng phù hợp.</td></tr>}</tbody></table></Card>}
 
-    {(editing || showCreate) && <div className="fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={editing ? event => void saveEdit(event) : event => void createUser(event)} className="my-auto max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
-      <div><h3 className="text-lg font-semibold">{editing ? `Sửa người dùng · ${editing.username}` : 'Thêm người dùng'}</h3><p className="text-sm text-slate-500">{editing ? 'Cập nhật hồ sơ, quyền và khu vực.' : 'Tài khoản mới sẽ ở trạng thái chờ xác minh đến khi admin kích hoạt.'}</p></div>
+    {(editing || showCreate) && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={editing ? event => void saveEdit(event) : event => void createUser(event)} className="modal-scrollbar-hidden my-auto max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+      <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">{editing ? `Sửa người dùng · ${editing.username}` : 'Thêm người dùng'}</h3><p className="text-sm text-slate-500">{editing ? 'Cập nhật hồ sơ, quyền và khu vực.' : 'Tài khoản mới sẽ ở trạng thái chờ xác minh đến khi admin kích hoạt.'}</p></div><ModalCloseButton onClick={() => { setEditing(null); setShowCreate(false) }} /></div>
       {editing ? fields(form, setForm) : <>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="block text-sm">Tên tài khoản<Input className="mt-1" minLength={3} required value={draft.username} onChange={event => setDraft({ ...draft, username: event.target.value })} /></label><label className="block text-sm">Email<Input className="mt-1" type="email" required value={draft.email} onChange={event => setDraft({ ...draft, email: event.target.value })} /></label><label className="block text-sm">Họ<Input className="mt-1" value={draft.firstName} onChange={event => setDraft({ ...draft, firstName: event.target.value })} /></label><label className="block text-sm">Tên<Input className="mt-1" value={draft.lastName} onChange={event => setDraft({ ...draft, lastName: event.target.value })} /></label></div>
         <label className="block text-sm">Mật khẩu ban đầu<Input className="mt-1" type="password" minLength={3} required value={draft.password} onChange={event => setDraft({ ...draft, password: event.target.value })} /></label>

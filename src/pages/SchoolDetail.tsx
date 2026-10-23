@@ -12,6 +12,7 @@ import { Badge } from '../components/ui/badge'
 import { Select } from '../components/ui/select'
 import { buttonVariants } from '../components/ui/button'
 import { confirmDialog } from '../components/ui/confirm-dialog'
+import { ModalCloseButton } from '../components/ui/modal-close-button'
 
 type Svc = 'stem' | 'digital'
 const actionClass = buttonVariants({ variant: 'outline', size: 'sm' })
@@ -150,9 +151,9 @@ export default function SchoolDetail() {
       </section>
 
       {editing && <SchoolForm school={school} regions={regions} levelLocked={regs.length > 0} onClose={() => setEditing(false)} onSave={async d => { await schoolActions.edit(school.id, d); setEditing(false) }} />}
-      {gradeEdit && <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
-        <Card className="w-full max-w-md shadow-xl">
-          <CardHeader><CardTitle className="text-lg">Chỉnh sửa khối lớp</CardTitle><p className="text-sm text-slate-500">Chọn các khối đang tham gia {gradeEdit.svc === 'stem' ? 'STEM' : 'Công dân số'}.</p></CardHeader>
+      {gradeEdit && <div className="modal-scrollbar-hidden fixed inset-0 z-20 grid place-items-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
+        <Card className="my-auto max-h-[92vh] w-full max-w-md overflow-y-auto shadow-xl">
+          <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-lg">Chỉnh sửa khối lớp</CardTitle><p className="text-sm text-slate-500">Chọn các khối đang tham gia {gradeEdit.svc === 'stem' ? 'STEM' : 'Công dân số'}.</p></div><ModalCloseButton onClick={() => setGradeEdit(null)} /></div></CardHeader>
           <CardContent className="pt-0 sm:pt-0"><GradePicker grades={gradesOfLevel(school.level)} value={gradeEdit.value} onChange={v => setGradeEdit({ ...gradeEdit, value: v })} />
             <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Button variant="outline" onClick={() => setGradeEdit(null)}>Hủy</Button><Button onClick={() => void saveGrades()}>Lưu khối lớp</Button>

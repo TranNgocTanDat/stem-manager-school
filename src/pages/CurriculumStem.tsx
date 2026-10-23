@@ -13,6 +13,7 @@ import { toast } from '../components/ui/toast'
 import { PageHeader } from '../components/ui/page-header'
 import { SectionLoading } from '../components/ui/loading'
 import { confirmDialog } from '../components/ui/confirm-dialog'
+import { ModalCloseButton } from '../components/ui/modal-close-button'
 
 type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
@@ -195,8 +196,8 @@ export default function CurriculumStem() {
           </Card>
         })}
       </div>}
-      {courseDraft && <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={e => void saveCourse(e)} className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
-        <h3 className="text-lg font-semibold">{editingCourse ? 'Sửa khóa STEM' : 'Thêm khóa STEM'}</h3>
+      {courseDraft && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={e => void saveCourse(e)} className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+        <div className="flex items-start justify-between gap-3"><h3 className="text-lg font-semibold">{editingCourse ? 'Sửa khóa STEM' : 'Thêm khóa STEM'}</h3><ModalCloseButton onClick={() => setCourseDraft(null)} /></div>
         <label className="block text-sm">Mã khóa<Input className="mt-1" required maxLength={40} value={courseDraft.code} onChange={e=>setCourseDraft({...courseDraft,code:e.target.value})}/></label>
         <div className="grid grid-cols-2 gap-3"><label className="block text-sm">Chương trình<Select className="mt-1" value={courseDraft.program} onChange={e=>setCourseDraft({...courseDraft,program:e.target.value as StemProgram})}>{STEM_PROGRAMS.map(x=><option key={x} value={x}>{PROGRAM_LABEL[x]}</option>)}</Select></label>
         <label className="block text-sm">Môn học<Select className="mt-1" value={courseDraft.subject} onChange={e=>setCourseDraft({...courseDraft,subject:e.target.value as StemSubject,grade:SUBJECTS.find(s=>s.key===e.target.value)?.byGrade?String(grade):''})}>{SUBJECTS.map(x=><option key={x.key} value={x.key}>{x.label}</option>)}</Select></label></div>
@@ -205,8 +206,8 @@ export default function CurriculumStem() {
         <label className="block text-sm">Học phần<Input className="mt-1" type="number" min={1} max={4} required value={courseDraft.part} onChange={e=>setCourseDraft({...courseDraft,part:e.target.value})}/></label></div>
         {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setCourseDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">Lưu khóa học</Button></div>
       </form></div>}
-      {lessonDraft && <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
-        <h3 className="text-lg font-semibold">{lessonDraft.id ? 'Sửa bài học STEM' : 'Thêm bài học STEM'}</h3>
+      {lessonDraft && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+        <div className="flex items-start justify-between gap-3"><h3 className="text-lg font-semibold">{lessonDraft.id ? 'Sửa bài học STEM' : 'Thêm bài học STEM'}</h3><ModalCloseButton onClick={() => setLessonDraft(null)} /></div>
         <label className="block text-sm">Thứ tự bài<Input className="mt-1" type="number" min={1} required disabled={!!lessonDraft.id} value={lessonDraft.order} onChange={e=>setLessonDraft({...lessonDraft,order:e.target.value})}/></label>
         <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={lessonDraft.title} onChange={e=>setLessonDraft({...lessonDraft,title:e.target.value})}/></label>
         <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} placeholder="Hướng dẫn hoặc lưu ý khi triển khai bài học" value={lessonDraft.note} onChange={e=>setLessonDraft({...lessonDraft,note:e.target.value})}/></label>

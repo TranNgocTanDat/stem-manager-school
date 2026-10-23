@@ -12,6 +12,7 @@ import { Textarea } from '../components/ui/textarea'
 import { toast } from '../components/ui/toast'
 import { PageHeader } from '../components/ui/page-header'
 import { confirmDialog } from '../components/ui/confirm-dialog'
+import { ModalCloseButton } from '../components/ui/modal-close-button'
 import { SectionLoading } from '../components/ui/loading'
 
 type DigitalLessonRow = {id:string;program:DigitalProgram;grade:number;order:number;title:string;note?:string;driveImageUrl?:string}
@@ -116,8 +117,8 @@ export default function CurriculumDigital() {
           </div>}
         </CardContent>
       </Card>
-      {draft && <div className="fixed inset-0 z-30 grid place-items-center bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
-        <h3 className="text-lg font-semibold">{draft.id?'Sửa bài Công dân số':'Thêm bài Công dân số'}</h3>
+      {draft && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
+        <div className="flex items-start justify-between gap-3"><h3 className="text-lg font-semibold">{draft.id?'Sửa bài Công dân số':'Thêm bài Công dân số'}</h3><ModalCloseButton onClick={() => setDraft(null)} /></div>
         <label className="block text-sm">Chương trình<Select className="mt-1" disabled={!!draft.id} value={draft.program} onChange={e=>setDraft({...draft,program:e.target.value as DigitalProgram})}>{DIGITAL_PROGRAMS.map(p=><option key={p} value={p}>{PROGRAM_LABEL[p]}</option>)}</Select></label>
         <label className="block text-sm">Khối lớp<Select className="mt-1" disabled={!!draft.id} value={draft.grade} onChange={e=>setDraft({...draft,grade:Number(e.target.value)})}>{GRADES.map(g=><option key={g} value={g}>Lớp {g}</option>)}</Select></label>
         <label className="block text-sm">Thứ tự bài<Input className="mt-1" type="number" min={1} required value={draft.order} onChange={e=>setDraft({...draft,order:e.target.value})}/></label>

@@ -13,6 +13,7 @@ import { Card, CardContent } from '../components/ui/card'
 import { DriveImagesPanel } from '../components/DriveImagesPanel'
 import { AnnouncementEditor, copyAnnouncement } from '../components/AnnouncementEditor'
 import { PageHeader } from '../components/ui/page-header'
+import { ModalCloseButton } from '../components/ui/modal-close-button'
 
 function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }:
   { title: string; message: string; items: WeekRow['items']; ann?: Announcement; onMark: (text: string) => Promise<boolean>; onUnmark: () => Promise<void>; onClose: () => void }) {
@@ -37,10 +38,11 @@ function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }
     try { await onUnmark() } finally { setSubmitting(null) }
   }
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true" aria-label={title}>
-      <Card className="max-h-[90vh] w-full max-w-5xl overflow-y-auto shadow-xl"><CardContent className="p-5">
+    <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <Card className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-5xl overflow-y-auto shadow-xl"><CardContent className="p-5">
         <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
           <h3 className="text-lg font-semibold">{title}</h3>
+          <ModalCloseButton onClick={onClose} />
           {ann && <span className="rounded px-2 py-0.5 text-xs font-medium bg-brand-soft text-brand">{ann.announcedAt ? `Đã báo lúc ${new Date(ann.announcedAt).toLocaleString('vi-VN')}` : 'Đã báo'}</span>}
         </div>
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
@@ -139,9 +141,9 @@ export default function Announce() {
           onClose={() => setModal(null)} />
       )}
       {editSched && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true">
-          <Card className="w-full max-w-lg shadow-xl"><CardContent className="p-5">
-            <h3 className="text-lg font-semibold mb-3">Lịch bắt đầu</h3>
+        <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true">
+          <Card className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto shadow-xl"><CardContent className="p-5">
+            <div className="mb-3 flex items-start justify-between gap-3"><h3 className="text-lg font-semibold">Lịch bắt đầu</h3><ModalCloseButton onClick={() => setEditSched(null)} /></div>
             <ScheduleForm stem={!!reg.stem} digital={!!reg.digital} value={editSched} onChange={setEditSched} />
             <div className="flex justify-end gap-2 mt-4">
               <Button variant="outline" onClick={() => setEditSched(null)}>Hủy</Button>

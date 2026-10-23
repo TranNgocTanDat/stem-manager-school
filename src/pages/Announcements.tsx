@@ -185,8 +185,8 @@ export default function Announcements() {
         </Card>)}
       </div>}
 
-      {closeSchool && <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-20" role="dialog" aria-modal="true" aria-label={`Lịch nghỉ của ${closeSchool.name}`}>
-        <Card className="w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-xl"><CardContent className="p-5">
+      {closeSchool && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={`Lịch nghỉ của ${closeSchool.name}`}>
+        <Card className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto shadow-xl"><CardContent className="p-5">
           <div className="flex items-start justify-between gap-3 mb-2">
             <div><h3 className="text-lg font-semibold">Tuần nghỉ · {closeSchool.name}</h3><p className="text-sm text-slate-600 mt-1">Đánh dấu tuần không học. Lịch của trường này sẽ tự dời bài và các tuần sau; trường khác không bị ảnh hưởng.</p></div>
             <Button size="sm" variant="ghost" onClick={() => setClosureSchoolId(null)}>Đóng</Button>
@@ -223,8 +223,8 @@ export default function Announcements() {
         </CardContent></Card>
       </div>}
 
-      {selected && <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-20" role="dialog" aria-modal="true" aria-label="Thông báo bài học">
-        <Card className="max-h-[90vh] w-full max-w-5xl overflow-y-auto shadow-xl"><CardContent className="p-5">
+      {selected && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Thông báo bài học">
+        <Card className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-5xl overflow-y-auto shadow-xl"><CardContent className="p-5">
           <div className="flex items-start justify-between gap-3 mb-3">
             <div><h3 className="text-lg font-semibold">{selected.announcement ? 'Thông báo đã gửi' : 'Soạn thông báo bài học'}</h3>
               <p className="text-sm text-slate-600">{selected.school.name} · {selected.service === 'stem' ? 'STEM' : 'Công dân số'} · {selected.week.label}</p></div>

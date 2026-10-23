@@ -6,6 +6,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
+import { ModalCloseButton } from './ui/modal-close-button'
 
 type Draft = Omit<School, 'id' | 'createdAt'>
 const empty: Draft = { name: '', code: '', address: '', contactName: '', phone: '', level: 'PRIMARY', regionId: '' }
@@ -28,9 +29,9 @@ export default function SchoolForm({ school, regions, levelLocked, onSave, onClo
     finally { setSaving(false) }
   }
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-10" role="dialog" aria-modal="true">
-      <Card className="w-full max-w-lg shadow-xl">
-        <CardHeader><CardTitle className="text-lg">{school ? 'Sửa thông tin trường' : 'Thêm trường mới'}</CardTitle><p className="text-sm text-slate-500">Cập nhật thông tin nhận diện, khu vực và liên hệ.</p></CardHeader>
+    <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true">
+      <Card className="my-auto max-h-[92vh] w-full max-w-lg overflow-y-auto shadow-xl">
+        <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-lg">{school ? 'Sửa thông tin trường' : 'Thêm trường mới'}</CardTitle><p className="text-sm text-slate-500">Cập nhật thông tin nhận diện, khu vực và liên hệ.</p></div><ModalCloseButton onClick={onClose} /></div></CardHeader>
         <CardContent className="pt-0 sm:pt-0">
         {field('name', 'Tên trường')}
         {school ? <label className="mb-3 block text-sm">Mã trường<Input className="mt-1 bg-slate-50 text-slate-500" value={school.code} readOnly disabled /><span className="mt-1 block text-xs text-slate-500">Mã trường được backend cấp và giữ cố định.</span></label> : <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Mã trường sẽ được hệ thống tự tạo sau khi lưu.</p>}
