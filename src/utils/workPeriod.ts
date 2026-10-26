@@ -96,9 +96,10 @@ export function workSnapshot(work: { status: string; progress: number; originalD
     if (isComplete && !wasComplete) completionEventDate = update.updatedAt.slice(0, 10)
     wasComplete = isComplete
   }
+  const recordedCompletionDate = work.completedDate && work.completedDate <= asOfDate ? work.completedDate : undefined
   const completedDate = last
-    ? last.status === 'Hoàn thành' ? completionEventDate : undefined
-    : work.completedDate && work.completedDate <= asOfDate ? work.completedDate : undefined
+    ? last.status === 'Hoàn thành' ? recordedCompletionDate ?? completionEventDate : undefined
+    : recordedCompletionDate
   const completedByCutoff = !!completedDate
   const currentStatus = last?.status ?? work.status
   // The API used to return a live "Trễ hạn" status. Normalize it so it cannot leak into a historical snapshot.
