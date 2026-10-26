@@ -18,7 +18,7 @@ import { confirmDialog } from '../../components/ui/confirm-dialog'
 import { toast } from '../../components/ui/toast'
 import { currentWorkPeriod, effectiveWorkDueDate, formatDate, isWorkInRangeAsOf, localDateISO, reportCutoffDate, reportPeriodPhase, workPeriodRange, workSnapshot, type WorkPeriodType } from '../../utils/workPeriod'
 
-type FormState = { title: string; groupId: string; ownerId: string; startDate: string; originalDueDate: string; progress: string; status: string; impact: string }
+type FormState = { title: string; groupId: string; ownerId: string; startDate: string; originalDueDate: string; completedDate: string; progress: string; status: string; impact: string }
 const today = () => localDateISO()
 const current = currentWorkPeriod()
 export default function ReportWorkPage() {
@@ -39,7 +39,7 @@ export default function ReportWorkPage() {
   const [adjustingDeadline, setAdjustingDeadline] = useState<Work | null>(null)
   const [adjustmentDueDate, setAdjustmentDueDate] = useState('')
   const [adjustmentReason, setAdjustmentReason] = useState('')
-  const [form, setForm] = useState<FormState>({ title: '', groupId: '', ownerId: '', startDate: today(), originalDueDate: today(), progress: '0', status: 'Chưa bắt đầu', impact: '' })
+  const [form, setForm] = useState<FormState>({ title: '', groupId: '', ownerId: '', startDate: today(), originalDueDate: today(), completedDate: '', progress: '0', status: 'Chưa bắt đầu', impact: '' })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   useEffect(() => {
@@ -75,7 +75,7 @@ export default function ReportWorkPage() {
 
   const startCreate = () => {
     setEditing(null); setError('')
-    setForm({ title: '', groupId: data.workGroups.find(item => item.active)?.id ?? '', ownerId: data.staff.find(item => item.status === 'Đang làm')?.id ?? '', startDate: today(), originalDueDate: today(), progress: '0', status: 'Chưa bắt đầu', impact: '' })
+    setForm({ title: '', groupId: data.workGroups.find(item => item.active)?.id ?? '', ownerId: data.staff.find(item => item.status === 'Đang làm')?.id ?? '', startDate: today(), originalDueDate: today(), completedDate: '', progress: '0', status: 'Chưa bắt đầu', impact: '' })
     setOpen(true)
   }
   const startEdit = (work: Work) => {
@@ -83,20 +83,23 @@ export default function ReportWorkPage() {
     const fallbackMonth = work.period || today().slice(0, 7)
     const fallbackDue = new Date(Number(fallbackMonth.slice(0, 4)), Number(fallbackMonth.slice(5, 7)), 0)
     const fallbackDueISO = `${fallbackDue.getFullYear()}-${String(fallbackDue.getMonth() + 1).padStart(2, '0')}-${String(fallbackDue.getDate()).padStart(2, '0')}`
-    setForm({ title: work.title, groupId: work.groupId ?? '', ownerId: work.ownerId, startDate: work.startDate ?? `${fallbackMonth}-01`, originalDueDate: work.originalDueDate ?? fallbackDueISO, progress: String(work.progress), status: work.status === 'Trễ hạn' ? 'Đang thực hiện' : work.status, impact: work.impact ?? '' })
+    setForm({ title: work.title, groupId: work.groupId ?? '', ownerId: work.ownerId, startDate: work.startDate ?? `${fallbackMonth}-01`, originalDueDate: work.originalDueDate ?? fallbackDueISO, completedDate: work.completedDate ?? (work.status === 'Hoàn thành' ? today() : ''), progress: String(work.progress), status: work.status === 'Trễ hạn' ? 'Đang thực hiện' : work.status, impact: work.impact ?? '' })
     setOpen(true)
   }
   const save = async (event: FormEvent) => {
     event.preventDefault(); setError('')
     if (!form.groupId || !form.ownerId) { setError('Vui lòng chọn nhóm công việc và người phụ trách.'); return }
     if (form.originalDueDate < form.startDate) { setError('Hạn hoàn thành phải cùng ngày hoặc sau ngày bắt đầu.'); return }
+    if (form.status === 'Hoàn thành' && !form.completedDate) { setError('Vui lòng nhập ngày hoàn thành thực tế.'); return }
+    if (form.status === 'Hoàn thành' && form.completedDate < form.startDate) { setError('Ngày hoàn thành không được trước ngày bắt đầu.'); return }
+    if (form.status === 'Hoàn thành' && form.completedDate > today()) { setError('Ngày hoàn thành không được ở tương lai.'); return }
     const group = data.workGroups.find(item => item.id === form.groupId)
     if (!group) { setError('Nhóm công việc không hợp lệ.'); return }
     const body: Work = {
       id: editing?.id ?? '', period: `${form.startDate.slice(0, 7)}`, group: group.name, groupId: group.id,
       title: form.title.trim(), ownerId: form.ownerId, progress: Number(form.progress), status: form.status as Work['status'], impact: form.impact.trim(),
       startDate: form.startDate, originalDueDate: editing?.originalDueDate ?? form.originalDueDate,
-      currentDueDate: editing?.currentDueDate ?? form.originalDueDate, completedDate: form.status === 'Hoàn thành' ? editing?.completedDate ?? today() : null,
+      currentDueDate: editing?.currentDueDate ?? form.originalDueDate, completedDate: form.status === 'Hoàn thành' ? form.completedDate : null,
     }
     setSaving(true)
     try { await data.save('work', body); setOpen(false); toast(editing ? 'Đã cập nhật công việc và lưu lịch sử tiến độ.' : 'Đã tạo công việc.'); }
@@ -208,7 +211,9 @@ export default function ReportWorkPage() {
       <label className="text-sm font-medium">Ngày bắt đầu *<Input className="mt-1" type="date" required value={form.startDate} onChange={event => setForm({ ...form, startDate: event.target.value })}/></label>
       <label className="text-sm font-medium">Hạn hoàn thành ban đầu *<Input className="mt-1" type="date" required disabled={!!editing} value={form.originalDueDate} onChange={event => setForm({ ...form, originalDueDate: event.target.value })}/>{editing && <small className="mt-1 block text-slate-500">Hạn hiện tại: {formatDate(editing.currentDueDate)} · Dùng nút Gia hạn để đổi hạn và lưu lý do.</small>}</label>
       {!futurePeriod && <label className="text-sm font-medium">Tiến độ (%)<Input className="mt-1" type="number" min={0} max={100} value={form.progress} onChange={event => setForm({ ...form, progress: event.target.value })}/></label>}
-      {!futurePeriod && <label className="text-sm font-medium">Trạng thái<Select className="mt-1" value={form.status} onChange={event => setForm({ ...form, status: event.target.value })}>{REPORT_STATUSES.filter(status => status !== 'Trễ hạn').map(status => <option key={status}>{status}</option>)}</Select></label>}
+      {!futurePeriod && <label className="text-sm font-medium">Trạng thái<Select className="mt-1" value={form.status} onChange={event => setForm({ ...form, status: event.target.value, completedDate: event.target.value === 'Hoàn thành' ? form.completedDate || today() : '' })}>{REPORT_STATUSES.filter(status => status !== 'Trễ hạn').map(status => <option key={status}>{status}</option>)}</Select></label>}
+      {!futurePeriod && form.status === 'Hoàn thành' && <label className="text-sm font-medium">Ngày hoàn thành thực tế *<Input className="mt-1" type="date" required min={form.startDate} max={today()} value={form.completedDate} onChange={event => setForm({ ...form, completedDate: event.target.value })}/><small className="mt-1 block font-normal text-slate-500">Nhập ngày công việc thực sự hoàn tất, không phải ngày nhập vào hệ thống.</small></label>}
+      {!futurePeriod && form.status !== 'Hoàn thành' && form.originalDueDate < today() && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">Hạn này đã qua. Công việc còn mở sẽ được tính trễ tại ngày chốt {formatDate(today())}; nếu đã hoàn thành, chọn “Hoàn thành” và nhập ngày hoàn thành thực tế.</p>}
       {!futurePeriod && <label className="text-sm font-medium sm:col-span-2">Kết quả / ghi chú cập nhật<Textarea className="mt-1" rows={3} maxLength={2000} value={form.impact} onChange={event => setForm({ ...form, impact: event.target.value })}/></label>}
     </div>{error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2 border-t pt-4"><Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Hủy</Button><Button type="submit" loading={saving} loadingText="Đang lưu…">{futurePeriod ? (editing ? 'Lưu kế hoạch' : 'Tạo kế hoạch') : (editing ? 'Lưu cập nhật' : 'Tạo công việc')}</Button></div></form></Dialog>
 
