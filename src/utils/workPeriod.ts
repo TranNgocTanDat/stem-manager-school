@@ -121,8 +121,8 @@ export function workSnapshot(work: { status: string; progress: number; originalD
   const deadlineResult = completedByCutoff
     ? work.originalDueDate && completedDate && completedDate <= work.originalDueDate ? 'Đúng hạn ban đầu' : completedDate && dueDate && completedDate <= dueDate ? 'Đúng hạn sau gia hạn' : 'Hoàn thành trễ'
     : dueDate && dueDate < asOfDate ? 'Quá hạn' : 'Trong hạn'
-  const completedDeadlineResult = completedByCutoff && completedDate && dueDate && completedDate <= dueDate
-    ? latestDeadlineChange?.changeType === 'ADMIN_CORRECTION' ? 'Đúng hạn sau điều chỉnh' : 'Đúng hạn sau gia hạn'
+  const completedDeadlineResult = deadlineResult === 'Đúng hạn sau gia hạn' && latestDeadlineChange?.changeType === 'ADMIN_CORRECTION'
+    ? 'Đúng hạn sau điều chỉnh'
     : deadlineResult
   const late = !completedByCutoff && dueDate !== undefined && dueDate < asOfDate
   return { status: late ? 'Trễ hạn' : status, progress, deadlineResult: completedDeadlineResult, effectiveDueDate: dueDate, completedDate: completedDate ?? null }
