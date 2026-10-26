@@ -12,7 +12,16 @@ export function ReportPeriodPicker({ value, onChange }: { value: Pick<ReportPeri
   const pickerRef = useRef<HTMLDivElement>(null)
   const current = currentWorkPeriod()
   const date = new Date(`${selectedDate}T00:00:00`)
-  const yearOptions = Array.from({ length: 11 }, (_, index) => current.year - 5 + index)
+  const yearOptions = [...new Set([...Array.from({ length: 11 }, (_, index) => current.year - 5 + index), value.year])].sort((a, b) => a - b)
+  useEffect(() => {
+    const range = workPeriodRange(value.type, value.year, value.index)
+    const currentDate = localDateISO()
+    const selected = value.type === 'year' ? String(value.year) + '-07-01'
+      : value.type === 'quarter' ? String(value.year) + '-' + String((value.index - 1) * 3 + 2).padStart(2, '0') + '-15'
+        : value.type === 'month' && currentDate.slice(0, 7) === range.startDate.slice(0, 7) ? currentDate
+          : range.startDate
+    setSelectedDate(selected)
+  }, [value.type, value.year, value.index])
   const reportRange = workPeriodRange(value.type, value.year, value.index)
   const [startYear, startMonth, startDay] = reportRange.startDate.split('-')
   const [endYear, endMonth, endDay] = reportRange.endDate.split('-')
