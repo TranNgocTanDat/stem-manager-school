@@ -223,23 +223,23 @@ export default function Announcements() {
         </CardContent></Card>
       </div>}
 
-      {selected && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Thông báo bài học">
-        <Card className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-5xl overflow-y-auto shadow-xl"><CardContent className="p-5">
-          <div className="flex items-start justify-between gap-3 mb-3">
+      {selected && <div className="modal-scrollbar-hidden fixed inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Thông báo bài học">
+        <Card className="modal-scrollbar-hidden my-auto flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden shadow-xl"><CardContent className="flex min-h-0 flex-1 flex-col overflow-hidden p-5">
+          <div className="mb-3 flex shrink-0 items-start justify-between gap-3">
             <div><h3 className="text-lg font-semibold">{selected.announcement ? 'Thông báo đã gửi' : 'Soạn thông báo bài học'}</h3>
               <p className="text-sm text-slate-600">{selected.school.name} · {selected.service === 'stem' ? 'STEM' : 'Công dân số'} · {selected.week.label}</p></div>
             <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>Đóng</Button>
           </div>
-          {selected.announcement && <p className="text-xs text-brand mb-2">{selected.announcement.announcedAt ? `Đã đánh dấu báo lúc ${new Date(selected.announcement.announcedAt).toLocaleString('vi-VN')}` : 'Đã báo trước đó (chưa có thời điểm cụ thể).'}</p>}
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
+          {selected.announcement && <p className="mb-2 shrink-0 text-xs text-brand">{selected.announcement.announcedAt ? `Đã đánh dấu báo lúc ${new Date(selected.announcement.announcedAt).toLocaleString('vi-VN')}` : 'Đã báo trước đó (chưa có thời điểm cụ thể).'}</p>}
+          <div className="modal-scrollbar-hidden grid min-h-0 flex-1 grid-cols-1 items-start gap-4 overflow-y-auto lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
             <section className="min-w-0">
               <h4 className="mb-2 text-sm font-semibold text-slate-800">Nội dung thông báo</h4>
               <AnnouncementEditor ref={textRef} value={message} readOnly={!!selected.announcement} onChange={setMessage} ariaLabel="Nội dung thông báo" />
               {!selected.announcement && <p className="mt-1 text-xs text-slate-500">Bạn có thể chỉnh nội dung trước khi sao chép hoặc đánh dấu đã báo.</p>}
             </section>
-            <DriveImagesPanel items={selected.week.items} />
+            <div className="modal-scrollbar-hidden min-h-0 max-h-[min(55vh,460px)] overflow-y-auto rounded-xl"><DriveImagesPanel items={selected.week.items} /></div>
           </div>
-          <div className="flex justify-end items-center gap-2 mt-4 flex-wrap">
+          <div className="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white pt-3">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={async () => { if (await announcementActions.unmark(selected.announcement!.key)) setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>

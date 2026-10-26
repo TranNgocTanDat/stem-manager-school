@@ -40,22 +40,22 @@ function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }
     try { await onUnmark() } finally { setSubmitting(null) }
   }
   return (
-    <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <Card className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-5xl overflow-y-auto shadow-xl"><CardContent className="p-5">
-        <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
+    <div className="modal-scrollbar-hidden fixed inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <Card className="modal-scrollbar-hidden my-auto flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden shadow-xl"><CardContent className="flex min-h-0 flex-1 flex-col overflow-hidden p-5">
+        <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-semibold">{title}</h3>
           <ModalCloseButton onClick={onClose} />
           {ann && <span className="rounded px-2 py-0.5 text-xs font-medium bg-brand-soft text-brand">{ann.announcedAt ? `Đã báo lúc ${new Date(ann.announcedAt).toLocaleString('vi-VN')}` : 'Đã báo'}</span>}
         </div>
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
+        <div className="modal-scrollbar-hidden grid min-h-0 flex-1 grid-cols-1 items-start gap-4 overflow-y-auto lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
           <section className="min-w-0">
             <h4 className="mb-2 text-sm font-semibold text-slate-800">Nội dung thông báo</h4>
             <AnnouncementEditor ref={ref} value={text} readOnly={!!ann} onChange={setText} ariaLabel="Nội dung thông báo" />
             {!ann && <p className="mt-1 text-xs text-slate-500">Có thể chỉnh nội dung trước khi sao chép.</p>}
           </section>
-          <DriveImagesPanel items={items} />
+          <div className="modal-scrollbar-hidden min-h-0 max-h-[min(55vh,460px)] overflow-y-auto rounded-xl"><DriveImagesPanel items={items} /></div>
         </div>
-        <div className="flex justify-between items-center gap-2 mt-4 flex-wrap">
+        <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white pt-3">
           <div>{ann && <Button variant="ghost" className="text-red-700" loading={submitting === 'unmark'} loadingText="Đang bỏ báo…" disabled={submitting !== null} onClick={() => void unmark()}>Bỏ đánh dấu đã báo</Button>}</div>
           <div className="flex gap-2 items-center">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
