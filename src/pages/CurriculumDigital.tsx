@@ -33,7 +33,7 @@ export default function CurriculumDigital() {
     try {
       const me = await api.get('/users/myInfo')
       const user = resultOf<{roles?:string[]}>(me.data)
-      setIsAdmin(!!user.roles?.some(role => role === 'ADMIN' || role === 'ROLE_ADMIN'))
+      setIsAdmin(!!user.roles?.some(role => ['ADMIN', 'ROLE_ADMIN', 'ADMIN_SCHOOL', 'ROLE_ADMIN_SCHOOL'].includes(role)))
       setError('')
     } catch (e) { setError(apiErrorMessage(e)) }
   }

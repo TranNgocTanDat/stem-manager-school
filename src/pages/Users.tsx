@@ -25,6 +25,13 @@ type UserRow = {
 type Region = { id: string; name: string }
 type UserForm = { username: string; firstName: string; lastName: string; email: string; dob: string; role: string; regionId: string }
 const isAdmin = (user?: UserRow | null) => !!user?.roles?.some(role => role === 'ADMIN' || role === 'ROLE_ADMIN')
+const primaryRole = (user: UserRow) => {
+  const roles = new Set((user.roles ?? []).map(role => role.replace(/^ROLE_/i, '').toUpperCase()))
+  if (roles.has('ADMIN')) return 'ADMIN'
+  if (roles.has('ADMIN_SCHOOL')) return 'ADMIN_SCHOOL'
+  if (roles.has('REPORT_WORK')) return 'REPORT_WORK'
+  return 'USER'
+}
 const emptyForm: UserForm = { username: '', firstName: '', lastName: '', email: '', dob: '', role: 'USER', regionId: '' }
 
 export default function Users() {
@@ -96,7 +103,7 @@ export default function Users() {
       lastName: user.lastName ?? '',
       email: user.email,
       dob: user.dob ?? '',
-      role: isAdmin(user) ? 'ADMIN' : 'USER',
+      role: primaryRole(user),
       regionId: user.regionId ?? '',
     })
     setError('')
@@ -214,7 +221,7 @@ export default function Users() {
       <label className="block text-sm">Họ<Input className="mt-1" value={value.firstName} onChange={event => setValue({ ...value, firstName: event.target.value })} /></label>
       <label className="block text-sm">Tên<Input className="mt-1" value={value.lastName} onChange={event => setValue({ ...value, lastName: event.target.value })} /></label>
       <label className="block text-sm">Ngày sinh<Input className="mt-1" type="date" value={value.dob} onChange={event => setValue({ ...value, dob: event.target.value })} /></label>
-      <label className="block text-sm">Quyền<Select disabled={editing?.id === me?.id} className="mt-1" value={value.role} onChange={event => setValue({ ...value, role: event.target.value, regionId: event.target.value === 'ADMIN' ? '' : value.regionId })}><option value="USER">USER — theo khu vực</option><option value="ADMIN">ADMIN — toàn hệ thống</option></Select>{editing?.id === me?.id && <span className="mt-1 block text-xs text-slate-500">Không thể đổi quyền của tài khoản admin đang đăng nhập.</span>}</label>
+      <label className="block text-sm">Quyền<Select disabled={editing?.id === me?.id} className="mt-1" value={value.role} onChange={event => setValue({ ...value, role: event.target.value, regionId: event.target.value === 'USER' ? value.regionId : '' })}><option value="USER">USER — theo khu vực</option><option value="ADMIN_SCHOOL">ADMIN_SCHOOL — quản lý trường học</option><option value="REPORT_WORK">REPORT_WORK — báo cáo</option><option value="ADMIN">ADMIN — toàn hệ thống</option></Select>{editing?.id === me?.id && <span className="mt-1 block text-xs text-slate-500">Không thể đổi quyền của tài khoản admin đang đăng nhập.</span>}</label>
     </div>
     {value.role === 'USER' && <label className="block text-sm">Khu vực<Select className="mt-1" required value={value.regionId} onChange={event => setValue({ ...value, regionId: event.target.value })}><option value="">Chọn khu vực</option>{regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}</Select></label>}
   </>
@@ -225,7 +232,7 @@ export default function Users() {
     <Card className="p-4"><div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_220px_auto]"><Input placeholder="Tìm tên, email, khu vực…" value={query} onChange={event => setQuery(event.target.value)} /><Select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="ALL">Tất cả trạng thái</option><option value="PENDING">Chờ xác minh</option><option value="ACTIVE">Đã kích hoạt</option></Select><Button variant="outline" disabled={busy} onClick={() => void load()}>Tải lại</Button></div></Card>
     {busy && users.length === 0 ? <TableSkeleton rows={6} columns={6} /> : <Card className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-50"><tr>{['Người dùng','Email','Quyền','Khu vực','Trạng thái','Thao tác'].map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody className="divide-y">{filtered.map(user => <tr key={user.id}>
       <td className="px-4 py-3"><div className="font-medium">{[user.firstName, user.lastName].filter(Boolean).join(' ') || user.username}</div><div className="text-xs text-slate-500">@{user.username}</div></td>
-      <td className="px-4 py-3">{user.email}</td><td className="px-4 py-3">{isAdmin(user) ? 'ADMIN' : 'USER'}</td><td className="px-4 py-3">{user.regionName || (isAdmin(user) ? 'Toàn hệ thống' : 'Chưa gán')}</td>
+      <td className="px-4 py-3">{user.email}</td><td className="px-4 py-3">{primaryRole(user)}</td><td className="px-4 py-3">{user.regionName || (primaryRole(user) !== 'USER' ? 'Toàn hệ thống' : 'Chưa gán')}</td>
       <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium ${user.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{user.enabled ? 'Đã kích hoạt' : 'Chờ xác minh'}</span></td>
       <td className="px-4 py-3"><div className="flex justify-end gap-1">{!user.enabled && <Button size="sm" loading={busyUserId === user.id} loadingText="Đang kích hoạt…" disabled={busy && busyUserId !== user.id} onClick={() => void activate(user)}>Kích hoạt</Button>}<Button size="sm" variant="outline" disabled={busy} onClick={() => startEdit(user)}>Sửa</Button>{user.id !== me.id && <Button size="sm" variant="ghost" className="text-red-700" loading={busyUserId === user.id} loadingText="Đang xóa…" disabled={busy && busyUserId !== user.id} onClick={() => void remove(user)}>Xóa</Button>}</div></td>
     </tr>)}{filtered.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">Không có người dùng phù hợp.</td></tr>}</tbody></table></Card>}
@@ -235,7 +242,7 @@ export default function Users() {
       {editing ? fields(form, setForm) : <>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label className="block text-sm">Tên tài khoản<Input className="mt-1" minLength={3} required value={draft.username} onChange={event => setDraft({ ...draft, username: event.target.value })} /></label><label className="block text-sm">Email<Input className="mt-1" type="email" required value={draft.email} onChange={event => setDraft({ ...draft, email: event.target.value })} /></label><label className="block text-sm">Họ<Input className="mt-1" value={draft.firstName} onChange={event => setDraft({ ...draft, firstName: event.target.value })} /></label><label className="block text-sm">Tên<Input className="mt-1" value={draft.lastName} onChange={event => setDraft({ ...draft, lastName: event.target.value })} /></label></div>
         <label className="block text-sm">Mật khẩu ban đầu<Input className="mt-1" type="password" minLength={3} required value={draft.password} onChange={event => setDraft({ ...draft, password: event.target.value })} /></label>
-        <label className="block text-sm">Quyền<Select className="mt-1" value={draft.role} onChange={event => setDraft({ ...draft, role: event.target.value, regionId: event.target.value === 'ADMIN' ? '' : draft.regionId })}><option value="USER">USER — theo khu vực</option><option value="ADMIN">ADMIN — toàn hệ thống</option></Select></label>
+        <label className="block text-sm">Quyền<Select className="mt-1" value={draft.role} onChange={event => setDraft({ ...draft, role: event.target.value, regionId: event.target.value === 'USER' ? draft.regionId : '' })}><option value="USER">USER — theo khu vực</option><option value="ADMIN_SCHOOL">ADMIN_SCHOOL — quản lý trường học</option><option value="REPORT_WORK">REPORT_WORK — báo cáo</option><option value="ADMIN">ADMIN — toàn hệ thống</option></Select></label>
         {draft.role === 'USER' && <label className="block text-sm">Khu vực<Select className="mt-1" required value={draft.regionId} onChange={event => setDraft({ ...draft, regionId: event.target.value })}><option value="">Chọn khu vực</option>{regions.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}</Select></label>}
       </>}
       <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => { setEditing(null); setShowCreate(false) }}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">{editing ? 'Lưu thay đổi' : 'Tạo tài khoản'}</Button></div>

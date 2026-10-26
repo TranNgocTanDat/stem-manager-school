@@ -25,6 +25,7 @@
   --radius-sm: calc(var(--radius) - 4px);
 }
 @keyframes page-loading { 0% { transform: translateX(-110%); } 60% { transform: translateX(140%); } 100% { transform: translateX(260%); } }
+@keyframes bell-shake { 0%, 84%, 100% { transform: rotate(0); } 87% { transform: rotate(14deg); } 90% { transform: rotate(-14deg); } 93% { transform: rotate(10deg); } 96% { transform: rotate(-6deg); } }
 @layer base {
   :root {
     color-scheme: light;

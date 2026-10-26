@@ -1,0 +1,5 @@
+import { ReportEntityManager, statusBadge, type Column, type Field } from '../../components/reports/ReportEntityManager'
+import type { Staff } from '../../api/reportWork'
+const fields: Field[] = [{key:'name',label:'Họ và tên'},{key:'role',label:'Vai trò chính'},{key:'scope',label:'Phạm vi phụ trách',type:'textarea',wide:true},{key:'output',label:'Đầu ra kỳ vọng',type:'textarea',wide:true},{key:'status',label:'Trạng thái',type:'select',options:[{value:'Đang làm',label:'Đang làm'},{value:'Tạm nghỉ',label:'Tạm nghỉ'}]}]
+const columns: Column[] = [{label:'Họ tên',render:item=><><b>{(item as Staff).name}</b><div className="text-xs text-slate-500">{(item as Staff).role}</div></>},{label:'Phạm vi phụ trách',render:item=>(item as Staff).scope},{label:'Đầu ra kỳ vọng',render:item=>(item as Staff).output},{label:'Trạng thái',render:item=>statusBadge((item as Staff).status)}]
+export default function ReportStaffPage(){return <ReportEntityManager collection="staff" title="Nhân sự" noun="nhân sự" description="Quản lý vai trò, phạm vi phụ trách và đầu ra kỳ vọng." fields={fields} columns={columns}/>}

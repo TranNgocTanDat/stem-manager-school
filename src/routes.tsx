@@ -14,6 +14,15 @@ import Announcements from './pages/Announcements'
 import RegionManager from './components/RegionManager'
 import Users from './pages/Users'
 import Holidays from './pages/Holidays'
+import ReportWorkspace from './pages/ReportWorkspace'
+import ReportOverviewPage from './pages/reports/ReportOverviewPage'
+import ReportStaffPage from './pages/reports/ReportStaffPage'
+import ReportWorkPage from './pages/reports/ReportWorkPage'
+import ReportKpiPage from './pages/reports/ReportKpiPage'
+import ReportGoalsPage from './pages/reports/ReportGoalsPage'
+import ReportIssuesPage from './pages/reports/ReportIssuesPage'
+import ReportSummaryPage from './pages/reports/ReportSummaryPage'
+import ReportWorkGroupsPage from './pages/reports/ReportWorkGroupsPage'
 export const router = createBrowserRouter([
   { path: '/', element: <Layout />, children: [
     { index: true, element: <Dashboard /> },
@@ -30,5 +39,15 @@ export const router = createBrowserRouter([
     { path: 'curriculum/stem', element: <CurriculumStem /> },
     { path: 'curriculum/digital', element: <CurriculumDigital /> },
     { path: 'settings', element: <Settings /> },
+    { path: 'reports', element: <ReportWorkspace />, children: [
+      { index: true, element: <ReportOverviewPage /> },
+      { path: 'staff', element: <ReportStaffPage /> },
+      { path: 'work', element: <ReportWorkPage /> },
+      { path: 'groups', element: <ReportWorkGroupsPage /> },
+      { path: 'kpi', element: <ReportKpiPage /> },
+      { path: 'goals', element: <ReportGoalsPage /> },
+      { path: 'issues', element: <ReportIssuesPage /> },
+      { path: 'report', element: <ReportSummaryPage /> },
+    ] },
   ] },
 ])
