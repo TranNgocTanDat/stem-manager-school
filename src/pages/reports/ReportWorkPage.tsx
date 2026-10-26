@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { Download, History, Plus, RefreshCw } from 'lucide-react'
+import { CalendarClock, Download, History, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { apiErrorMessage } from '../../api/client'
 import { exportReportExcel, REPORT_STATUSES, type Work } from '../../api/reportWork'
 import { useReportWork } from '../../components/reports/ReportWorkContext'
@@ -106,20 +106,66 @@ export default function ReportWorkPage() {
   }
   const statusBadge = (status: string) => <Badge variant={status === 'Hoàn thành' ? 'secondary' : status === 'Trễ hạn' ? 'destructive' : 'outline'}>{status}</Badge>
 
-  return <div className="space-y-5">
-    <PageHeader title="Công việc" description="Theo dõi nhóm việc, thời gian thực hiện, tiến độ, hạn cam kết và gia hạn." actions={<><Button variant="outline" onClick={() => void downloadExcel()}><Download className="mr-2 h-4 w-4"/>Xuất kỳ này</Button><Button onClick={startCreate}><Plus className="mr-2 h-4 w-4"/>{futurePeriod ? "Thêm kế hoạch" : "Thêm công việc"}</Button></>} />
-    <Card><CardContent className="space-y-4 p-4">
-      <div className="flex flex-wrap items-end justify-between gap-3"><ReportPeriodPicker value={{ type: periodType, year, index: periodIndex }} onChange={selected => { setPeriodType(selected.type); setYear(selected.year); setPeriodIndex(selected.index) }}/></div>
-      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(260px,1fr)_220px_220px_auto]">
-        <label className="text-sm font-medium">Tìm công việc<Input className="mt-1" aria-label="Tìm công việc" placeholder="Nhập tên hoặc nội dung…" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        <label className="text-sm font-medium">Nhóm công việc<Select className="mt-1" aria-label="Lọc nhóm công việc" value={groupFilter} onChange={event => setGroupFilter(event.target.value)}><option value="ALL">Tất cả nhóm</option>{data.workGroups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</Select></label>
-        {!futurePeriod && <label className="text-sm font-medium">Trạng thái<Select className="mt-1" aria-label="Lọc trạng thái" value={futurePeriod ? "ALL" : statusFilter} disabled={futurePeriod} onChange={event => setStatusFilter(event.target.value)}><option value="ALL">{futurePeriod ? "Không áp dụng cho kế hoạch" : "Tất cả trạng thái"}</option>{REPORT_STATUSES.map(status => <option key={status}>{status}</option>)}</Select></label>}
-        <Button className="w-full lg:w-auto" variant="outline" onClick={() => void data.refresh()}><RefreshCw className="mr-2 h-4 w-4"/>Tải lại</Button>
-      </div>
-    </CardContent></Card>
-    <p className="text-xs text-slate-500">{futurePeriod ? "Kỳ chưa bắt đầu; chỉ hiển thị kế hoạch, chưa tính trạng thái hoặc tiến độ." : "Trạng thái và hạn được đối chiếu đến " + formatDate(snapshotDate) + "."}</p>
-    <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">{(futurePeriod ? [["Công việc dự kiến", stats.total], ["Hoàn thành", "—"], ["Trễ hạn", "—"], ["Gia hạn trong kỳ", "—"]] : [["Công việc trong kỳ", stats.total], ["Hoàn thành trong kỳ", stats.completed], ["Trễ hạn tại mốc chốt", stats.late], ["Lần gia hạn trong kỳ", stats.extensions]]).map(([label, value]) => <Card key={String(label)}><CardContent className="p-4"><div className="text-2xl font-bold text-red-800">{value}</div><p className="mt-1 text-xs text-slate-500">{label}</p></CardContent></Card>)}</section>
-    {data.loading ? <TableSkeleton rows={6} columns={futurePeriod ? 7 : 9}/> : <Card className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-[980px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr>{(futurePeriod ? ['Công việc / nhóm', 'Người phụ trách', 'Bắt đầu', 'Hạn ban đầu', 'Hạn dự kiến', 'Tình trạng kế hoạch', 'Thao tác'] : ['Công việc / nhóm', 'Người phụ trách', 'Bắt đầu', 'Hạn ban đầu', 'Hạn tại mốc chốt', 'Tiến độ tại mốc chốt', 'Trạng thái tại mốc chốt', 'Kết quả thời hạn', 'Thao tác']).map(label => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{rows.map(({ work, snapshot }) => <tr key={work.id} className="align-top hover:bg-red-50/30"><td className="px-4 py-3"><b>{work.title}</b><p className="mt-1 text-xs text-slate-500">{futurePeriod ? work.group : work.group + " · " + work.impact}</p></td><td className="px-4 py-3">{data.staff.find(person => person.id === work.ownerId)?.name ?? 'Không rõ'}</td><td className="px-4 py-3">{formatDate(work.startDate)}</td><td className="px-4 py-3">{formatDate(work.originalDueDate)}</td><td className="px-4 py-3">{formatDate(futurePeriod ? effectiveWorkDueDate(work, todayDate) : snapshot?.effectiveDueDate)}{(work.extensions ?? []).filter(item => item.createdAt.slice(0, 10) <= (futurePeriod ? todayDate : snapshotDate)).length > 0 && <span className="mt-1 block text-xs text-amber-700">Đã gia hạn {(work.extensions ?? []).filter(item => item.createdAt.slice(0, 10) <= (futurePeriod ? todayDate : snapshotDate)).length} lần</span>}</td>{futurePeriod ? <td className="px-4 py-3"><Badge variant="outline">Kế hoạch</Badge></td> : <><td className="min-w-36 px-4 py-3">{snapshot && <><Progress value={snapshot.progress}/><span className="mt-1 block text-xs text-slate-500">{snapshot.progress}%</span></>}</td><td className="px-4 py-3">{snapshot && statusBadge(snapshot.status)}</td><td className="px-4 py-3 text-xs"><span>{snapshot?.deadlineResult}</span>{snapshot?.completedDate && <span className="mt-1 block text-slate-500">Hoàn thành {formatDate(snapshot.completedDate)}</span>}</td></>}<td className="whitespace-nowrap px-4 py-3 text-right">{!futurePeriod && <Button size="sm" variant="ghost" title="Lịch sử" onClick={() => setDetails(work)}><History className="h-4 w-4"/></Button>}<Button size="sm" variant="outline" onClick={() => startEdit(work)}>{futurePeriod ? "Sửa kế hoạch" : "Cập nhật"}</Button><Button size="sm" variant="outline" className="ml-1" onClick={() => { setExtending(work); setNewDueDate(work.currentDueDate); setExtensionReason(''); setError('') }}>{futurePeriod ? "Điều chỉnh hạn" : "Gia hạn"}</Button><Button size="sm" variant="ghost" className="ml-1 text-red-700" onClick={() => void remove(work)}>Xóa</Button></td></tr>)}{rows.length === 0 && <tr><td colSpan={futurePeriod ? 7 : 9} className="p-10 text-center text-slate-500">Không có công việc trong {range.label} phù hợp bộ lọc.</td></tr>}</tbody></table></div></Card>}
+  const metrics = futurePeriod ? [] : [
+    { label: 'Công việc', value: stats.total },
+    { label: 'Hoàn thành', value: stats.completed },
+    { label: 'Trễ hạn tại ngày chốt', value: stats.late },
+    { label: 'Lần gia hạn', value: stats.extensions },
+  ]
+  const hasFilters = !!query || groupFilter !== 'ALL' || (!futurePeriod && statusFilter !== 'ALL')
+  const clearFilters = () => { setQuery(''); setGroupFilter('ALL'); setStatusFilter('ALL') }
+
+  return <div className="space-y-4">
+    <PageHeader title="Công việc" description="Theo dõi tiến độ, hạn hoàn thành và gia hạn." actions={<><Button size="sm" variant="outline" onClick={() => void downloadExcel()}><Download className="h-4 w-4"/>Xuất Excel</Button><Button size="sm" onClick={startCreate}><Plus className="h-4 w-4"/>{futurePeriod ? 'Thêm kế hoạch' : 'Thêm công việc'}</Button></>} />
+    <Card>
+      <CardContent className="space-y-3 p-3 sm:p-4">
+        <div className="flex flex-wrap items-end gap-3 border-b border-slate-100 pb-3">
+          <ReportPeriodPicker value={{ type: periodType, year, index: periodIndex }} onChange={selected => { setPeriodType(selected.type); setYear(selected.year); setPeriodIndex(selected.index) }}/>
+          <div className="ml-auto flex items-center gap-2 pb-0.5">
+            <span className={`rounded-full px-3 py-2 text-xs font-medium ${futurePeriod ? 'bg-blue-50 text-blue-800' : 'bg-slate-100 text-slate-600'}`}>
+              {futurePeriod ? `Kế hoạch · ${range.label}` : `Chốt đến ${formatDate(snapshotDate)}`}
+            </span>
+            <Button size="icon" className="h-9 w-9" variant="outline" title="Tải lại dữ liệu" aria-label="Tải lại dữ liệu công việc" onClick={() => void data.refresh()}><RefreshCw className="h-4 w-4"/></Button>
+          </div>
+        </div>
+        <div className={`grid items-end gap-2 sm:grid-cols-2 ${futurePeriod ? 'lg:grid-cols-[minmax(260px,1fr)_220px_auto]' : 'lg:grid-cols-[minmax(260px,1fr)_220px_220px_auto]'}`}>
+          <label className="text-xs font-medium text-slate-600">Tìm công việc<Input className="mt-1" aria-label="Tìm công việc" placeholder="Tên hoặc nội dung công việc…" value={query} onChange={event => setQuery(event.target.value)}/></label>
+          <label className="text-xs font-medium text-slate-600">Nhóm công việc<Select className="mt-1" aria-label="Lọc nhóm công việc" value={groupFilter} onChange={event => setGroupFilter(event.target.value)}><option value="ALL">Tất cả nhóm</option>{data.workGroups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</Select></label>
+          {!futurePeriod && <label className="text-xs font-medium text-slate-600">Trạng thái<Select className="mt-1" aria-label="Lọc trạng thái" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="ALL">Tất cả trạng thái</option>{REPORT_STATUSES.map(status => <option key={status}>{status}</option>)}</Select></label>}
+          {hasFilters && <Button size="sm" className="w-full lg:w-auto" variant="ghost" onClick={clearFilters}><X className="h-4 w-4"/>Xóa lọc</Button>}
+        </div>
+      </CardContent>
+    </Card>
+
+    {!futurePeriod && <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-4">
+      {metrics.map((metric, index) => <div key={metric.label} className={`px-3 py-2.5 sm:px-4 ${index % 2 === 1 ? 'border-l border-slate-100' : ''} ${index > 1 ? 'border-t border-slate-100 sm:border-t-0' : ''} ${index > 0 ? 'sm:border-l sm:border-slate-100' : 'sm:border-l-0'}`}>
+        <p className="text-xs text-slate-500">{metric.label}</p><p className={`mt-0.5 text-lg font-semibold ${metric.label === 'Trễ hạn tại ngày chốt' && Number(metric.value) > 0 ? 'text-red-700' : 'text-slate-900'}`}>{metric.value}</p>
+      </div>)}
+    </div>}
+    {futurePeriod && <p className="rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-900">Kỳ chưa bắt đầu; chỉ xem và chỉnh kế hoạch, chưa tính tiến độ hoặc trễ hạn.</p>}
+
+    {data.loading ? <TableSkeleton rows={6} columns={futurePeriod ? 5 : 6}/> : <Card className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3"><div><h2 className="text-sm font-semibold text-slate-900">Danh sách công việc</h2><p className="mt-0.5 text-xs text-slate-500">{futurePeriod ? 'Kế hoạch dự kiến' : `Trạng thái và hạn được tính đến ${formatDate(snapshotDate)}`}</p></div><Badge variant="outline">{rows.length} việc</Badge></div>
+      {rows.length ? <div className="overflow-x-auto"><table className={`w-full text-left text-sm ${futurePeriod ? 'min-w-[760px]' : 'min-w-[900px]'}`}>
+        <thead className="bg-slate-50 text-xs text-slate-600"><tr>{(futurePeriod ? ['Công việc', 'Phụ trách', 'Thời gian dự kiến', 'Tình trạng', 'Thao tác'] : ['Công việc', 'Phụ trách', 'Thời gian', 'Tiến độ & trạng thái', 'Kết quả thời hạn', 'Thao tác']).map(label => <th key={label} className="px-3 py-2.5 font-medium sm:px-4">{label}</th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100">{rows.map(({ work, snapshot }) => {
+          const dueDate = futurePeriod ? effectiveWorkDueDate(work, todayDate) : snapshot?.effectiveDueDate
+          const hasRevisedDueDate = !!dueDate && dueDate !== work.originalDueDate
+          return <tr key={work.id} className="align-middle hover:bg-red-50/30">
+            <td className="max-w-[280px] px-3 py-3 sm:px-4"><p className="truncate font-semibold text-slate-900" title={work.title}>{work.title}</p><p className="mt-1 truncate text-xs text-slate-500" title={`${work.group}${work.impact ? ` · ${work.impact}` : ''}`}>{work.group}{!futurePeriod && work.impact ? ` · ${work.impact}` : ''}</p></td>
+            <td className="max-w-[160px] px-3 py-3 sm:px-4"><span className="block truncate" title={data.staff.find(person => person.id === work.ownerId)?.name ?? 'Không rõ'}>{data.staff.find(person => person.id === work.ownerId)?.name ?? 'Không rõ'}</span></td>
+            <td className="whitespace-nowrap px-3 py-3 text-xs sm:px-4"><span>{formatDate(work.startDate)} → {formatDate(dueDate)}</span>{hasRevisedDueDate && <span className="mt-1 block text-slate-500">Hạn ban đầu {formatDate(work.originalDueDate)}</span>}{!futurePeriod && (work.extensions ?? []).filter(item => item.createdAt.slice(0, 10) <= snapshotDate).length > 0 && <span className="mt-1 block text-amber-700">Gia hạn {(work.extensions ?? []).filter(item => item.createdAt.slice(0, 10) <= snapshotDate).length} lần</span>}</td>
+            {futurePeriod ? <td className="px-3 py-3 sm:px-4"><Badge variant="outline">Kế hoạch</Badge></td> : <><td className="min-w-[175px] px-3 py-3 sm:px-4"><Progress value={snapshot?.progress ?? 0}/><div className="mt-1.5 flex items-center justify-between gap-2"><span className="text-xs text-slate-500">{snapshot?.progress ?? 0}%</span>{snapshot && statusBadge(snapshot.status)}</div></td><td className="px-3 py-3 text-xs sm:px-4"><span className="font-medium text-slate-700">{snapshot?.deadlineResult}</span>{snapshot?.completedDate && <span className="mt-1 block text-slate-500">Hoàn thành {formatDate(snapshot.completedDate)}</span>}</td></>}
+            <td className="whitespace-nowrap px-3 py-3 text-right sm:px-4"><div className="flex justify-end gap-1">
+              {!futurePeriod && <Button size="icon" className="h-8 w-8" variant="ghost" title="Xem lịch sử" aria-label={`Xem lịch sử: ${work.title}`} onClick={() => setDetails(work)}><History className="h-4 w-4"/></Button>}
+              <Button size="icon" className="h-8 w-8" variant="outline" title={futurePeriod ? 'Sửa kế hoạch' : 'Cập nhật công việc'} aria-label={futurePeriod ? `Sửa kế hoạch: ${work.title}` : `Cập nhật công việc: ${work.title}`} onClick={() => startEdit(work)}><Pencil className="h-4 w-4"/></Button>
+              <Button size="icon" className="h-8 w-8" variant="outline" title={futurePeriod ? 'Điều chỉnh thời hạn' : 'Gia hạn công việc'} aria-label={futurePeriod ? `Điều chỉnh thời hạn: ${work.title}` : `Gia hạn công việc: ${work.title}`} onClick={() => { setExtending(work); setNewDueDate(work.currentDueDate); setExtensionReason(''); setError('') }}><CalendarClock className="h-4 w-4"/></Button>
+              <Button size="icon" className="h-8 w-8 text-red-700" variant="ghost" title="Xóa công việc" aria-label={`Xóa công việc: ${work.title}`} onClick={() => void remove(work)}><Trash2 className="h-4 w-4"/></Button>
+            </div></td>
+          </tr>
+        })}</tbody>
+      </table></div> : <div className="p-10 text-center"><p className="font-medium text-slate-900">Không có công việc phù hợp</p><p className="mt-1 text-sm text-slate-500">Thử đổi kỳ hoặc xóa bộ lọc để xem thêm kết quả.</p>{hasFilters && <Button className="mt-3" size="sm" variant="outline" onClick={clearFilters}>Xóa bộ lọc</Button>}</div>}
+    </Card>}
 
     <Dialog open={open} title={futurePeriod ? (editing ? 'Sửa kế hoạch' : 'Thêm kế hoạch') : (editing ? 'Cập nhật công việc' : 'Thêm công việc')} description={futurePeriod ? "Chỉnh nội dung và thời hạn dự kiến của công việc." : "Các thay đổi tiến độ sẽ được lưu vào lịch sử để đối chiếu từng kỳ."} onOpenChange={value => { if (!saving) setOpen(value) }}><form className="space-y-4" onSubmit={event => void save(event)}><div className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm font-medium sm:col-span-2">Tên công việc *<Input className="mt-1" required maxLength={500} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })}/></label>
