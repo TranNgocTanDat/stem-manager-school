@@ -102,7 +102,22 @@ export default function ReportWorkPage() {
       currentDueDate: editing?.currentDueDate ?? form.originalDueDate, completedDate: form.status === 'Hoàn thành' ? form.completedDate : null,
     }
     setSaving(true)
-    try { await data.save('work', body); setOpen(false); toast(editing ? 'Đã cập nhật công việc và lưu lịch sử tiến độ.' : 'Đã tạo công việc.'); }
+    try {
+      await data.save('work', body)
+      setOpen(false)
+      const completedOutsideSelectedPeriod = form.status === 'Hoàn thành' && (form.completedDate < range.startDate || form.completedDate > range.endDate)
+      if (completedOutsideSelectedPeriod) {
+        const [completedYear, completedMonth, completedDay] = form.completedDate.split('-').map(Number)
+        if (periodType === 'week') {
+          const completedWeek = currentWorkPeriod(new Date(completedYear, completedMonth - 1, completedDay, 12))
+          setYear(completedWeek.year); setPeriodIndex(completedWeek.week)
+        } else {
+          setYear(completedYear)
+          setPeriodIndex(periodType === 'month' ? completedMonth : periodType === 'quarter' ? Math.ceil(completedMonth / 3) : 1)
+        }
+        toast('Đã lưu và chuyển đến kỳ chứa ngày hoàn thành thực tế.')
+      } else toast(editing ? 'Đã cập nhật công việc và lưu lịch sử tiến độ.' : 'Đã tạo công việc.')
+    }
     catch (e) { setError(apiErrorMessage(e)); toast('Không lưu được công việc.', 'error') }
     finally { setSaving(false) }
   }
