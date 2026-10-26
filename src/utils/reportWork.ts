@@ -56,16 +56,25 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
   const nextActions = openIssues.filter(issue => issue.kind === 'ACTION' && issue.dueDate && issue.dueDate >= following.startDate && issue.dueDate <= following.endDate)
   const lines = (items: string[]) => items.length ? items.join('\n') : '- Chưa có dữ liệu'
   const staffName = (id: string) => state.staff.find(person => person.id === id)?.name ?? 'Chưa gán'
-  const onTimeOriginal = completedInPeriod.filter(({ row, snapshot }) => snapshot.completedDate && row.originalDueDate && snapshot.completedDate <= row.originalDueDate).length
-  const onTimeRevised = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn ban đầu' || snapshot.deadlineResult === 'Đúng hạn sau gia hạn').length
-  const extensions = work.reduce((total, { row }) => total + (row.extensions ?? []).filter(item => item.createdAt.slice(0, 10) >= period.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length, 0)
+  const onTimeOriginal = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn ban đầu').length
+  const onTimeExtended = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn sau gia hạn').length
+  const onTimeAdjusted = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn sau điều chỉnh').length
+  const lateCompleted = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Hoàn thành trễ').length
+  const deadlineChanges = work.flatMap(({ row }) => row.extensions ?? [])
+  const extensions = deadlineChanges.filter(item => item.changeType !== 'ADMIN_CORRECTION' && item.createdAt.slice(0, 10) >= period.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length
+  const adjustments = deadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length
+  const adjustmentLines = work.flatMap(({ row }) => (row.extensions ?? [])
+    .filter(item => item.changeType === 'ADMIN_CORRECTION')
+    .map(item => `- ${row.title}: ${item.previousDueDate} → ${item.newDueDate}; lý do: ${item.reason}; ghi nhận ngày ${item.createdAt.slice(0, 10)} bởi ${item.extendedBy}.`))
   return [
     `BÁO CÁO QUẢN TRỊ · ${period.label}`,
     `Thời gian: ${period.startDate} – ${period.endDate} | Chốt dữ liệu đến: ${cutoffDate}`,
     `
 1. Tóm tắt điều hành`,
     `- Đầu việc trong kỳ: ${work.length}; hoàn thành trong kỳ đến ngày chốt: ${completedInPeriod.length}; trễ tại ngày chốt: ${lateAtEnd.length}.`,
-    `- Đúng hạn theo hạn ban đầu: ${completedInPeriod.length ? `${onTimeOriginal}/${completedInPeriod.length} (${Math.round(onTimeOriginal / completedInPeriod.length * 100)}%)` : 'chưa có dữ liệu'}; theo hạn sau gia hạn: ${completedInPeriod.length ? `${onTimeRevised}/${completedInPeriod.length} (${Math.round(onTimeRevised / completedInPeriod.length * 100)}%)` : 'chưa có dữ liệu'}. Số lần gia hạn: ${extensions}.`,
+    `- Kết quả hạn trong ${completedInPeriod.length} việc hoàn thành: ban đầu đúng hạn ${onTimeOriginal}; đúng hạn sau gia hạn ${onTimeExtended}; đúng hạn sau điều chỉnh bởi ADMIN ${onTimeAdjusted}; hoàn thành trễ ${lateCompleted}. Có ${extensions} lần gia hạn trong kỳ và ${adjustments} lần điều chỉnh hạn ADMIN đã ghi nhận (có thể là điều chỉnh hậu kỳ).`,
+    `- Chi tiết điều chỉnh hạn ADMIN`,
+    lines(adjustmentLines),
     `- Vướng mắc/rủi ro/hành động đang mở cần theo dõi: ${inPeriodIssues.length}.`,
     `
 2. Kết quả nổi bật`,

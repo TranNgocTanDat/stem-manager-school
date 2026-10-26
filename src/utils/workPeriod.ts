@@ -62,8 +62,9 @@ export function reportCutoffDate(endDate: string, today = localDateISO()) {
   return endDate < today ? endDate : today
 }
 
-export function isWorkInRange(work: { startDate?: string; completedDate?: string | null; createdAt?: string; period?: string; updates?: { updatedAt: string }[] }, startDate: string, endDate: string) {
-  if (work.startDate) return work.startDate <= endDate && (!work.createdAt || work.createdAt.slice(0, 10) <= endDate) && (!work.completedDate || work.completedDate >= startDate)
+export function isWorkInRange(work: { startDate?: string; completedDate?: string | null; createdAt?: string; period?: string; updates?: { updatedAt: string }[]; extensions?: { changeType?: string }[] }, startDate: string, endDate: string) {
+  const hasAdminCorrection = work.extensions?.some(item => item.changeType === 'ADMIN_CORRECTION') ?? false
+  if (work.startDate) return work.startDate <= endDate && (hasAdminCorrection || !work.createdAt || work.createdAt.slice(0, 10) <= endDate) && (!work.completedDate || work.completedDate >= startDate)
   if (!work.period) return false
   let periodRange: { startDate: string; endDate: string }
   if (/^\d{4}$/.test(work.period)) periodRange = workPeriodRange('year', Number(work.period), 1)
@@ -74,19 +75,21 @@ export function isWorkInRange(work: { startDate?: string; completedDate?: string
   return periodRange.startDate <= endDate && periodRange.endDate >= startDate
 }
 
-export function isWorkInRangeAsOf(work: { startDate?: string; completedDate?: string | null; createdAt?: string; period?: string; updates?: { updatedAt: string }[] }, startDate: string, endDate: string, asOfDate: string) {
+export function isWorkInRangeAsOf(work: { startDate?: string; completedDate?: string | null; createdAt?: string; period?: string; updates?: { updatedAt: string }[]; extensions?: { changeType?: string }[] }, startDate: string, endDate: string, asOfDate: string) {
+  const hasAdminCorrection = work.extensions?.some(item => item.changeType === 'ADMIN_CORRECTION') ?? false
   return isWorkInRange(work, startDate, endDate)
-    && (!work.createdAt || work.createdAt.slice(0, 10) <= asOfDate)
+    && (hasAdminCorrection || !work.createdAt || work.createdAt.slice(0, 10) <= asOfDate)
 }
 
-export function effectiveWorkDueDate(work: { originalDueDate?: string; extensions?: { createdAt: string; newDueDate: string }[] }, asOfDate: string) {
-  const extensions = [...(work.extensions ?? [])]
-    .filter(extension => extension.createdAt.slice(0, 10) <= asOfDate)
+export function effectiveWorkDueDate(work: { originalDueDate?: string; extensions?: { createdAt: string; newDueDate: string; changeType?: string }[] }, asOfDate: string) {
+  // ADMIN corrections restate historical deadlines; ordinary extensions remain cutoff-bound.
+  const eligibleChanges = [...(work.extensions ?? [])]
+    .filter(change => change.changeType === 'ADMIN_CORRECTION' || change.createdAt.slice(0, 10) <= asOfDate)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  return extensions[extensions.length - 1]?.newDueDate ?? work.originalDueDate
+  return eligibleChanges[eligibleChanges.length - 1]?.newDueDate ?? work.originalDueDate
 }
 
-export function workSnapshot(work: { status: string; progress: number; originalDueDate?: string; currentDueDate?: string; completedDate?: string | null; updates?: { updatedAt: string; status: string; progress: number }[]; extensions?: { createdAt: string; newDueDate: string }[] }, asOfDate: string) {
+export function workSnapshot(work: { status: string; progress: number; originalDueDate?: string; currentDueDate?: string; completedDate?: string | null; updates?: { updatedAt: string; status: string; progress: number }[]; extensions?: { createdAt: string; newDueDate: string; changeType?: string }[] }, asOfDate: string) {
   const history = [...(work.updates ?? [])].filter(update => update.updatedAt.slice(0, 10) <= asOfDate).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
   const last = history[history.length - 1]
   let completionEventDate: string | undefined
@@ -109,11 +112,18 @@ export function workSnapshot(work: { status: string; progress: number; originalD
   const progress = last?.progress
     ?? (completedByCutoff ? 100 : completedAfterCutoff ? Math.min(work.progress, 99) : work.progress)
   const dueDate = effectiveWorkDueDate(work, asOfDate)
+  const eligibleDeadlineChanges = [...(work.extensions ?? [])]
+    .filter(item => item.changeType === 'ADMIN_CORRECTION' || item.createdAt.slice(0, 10) <= asOfDate)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const latestDeadlineChange = eligibleDeadlineChanges[eligibleDeadlineChanges.length - 1]
   const deadlineResult = completedByCutoff
     ? work.originalDueDate && completedDate && completedDate <= work.originalDueDate ? 'Đúng hạn ban đầu' : completedDate && dueDate && completedDate <= dueDate ? 'Đúng hạn sau gia hạn' : 'Hoàn thành trễ'
     : dueDate && dueDate < asOfDate ? 'Quá hạn' : 'Trong hạn'
+  const completedDeadlineResult = completedByCutoff && completedDate && dueDate && completedDate <= dueDate
+    ? latestDeadlineChange?.changeType === 'ADMIN_CORRECTION' ? 'Đúng hạn sau điều chỉnh' : 'Đúng hạn sau gia hạn'
+    : deadlineResult
   const late = !completedByCutoff && dueDate !== undefined && dueDate < asOfDate
-  return { status: late ? 'Trễ hạn' : status, progress, deadlineResult, effectiveDueDate: dueDate, completedDate: completedDate ?? null }
+  return { status: late ? 'Trễ hạn' : status, progress, deadlineResult: completedDeadlineResult, effectiveDueDate: dueDate, completedDate: completedDate ?? null }
 }
 
 export function formatDate(value?: string | null) {

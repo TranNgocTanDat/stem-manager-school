@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, ClipboardList, Filter, Gauge, Target, X } from 'lucide-react'
+import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, ClipboardList, Filter, Gauge, ShieldCheck, Target, X } from 'lucide-react'
 import { REPORT_KPIS } from '../../api/reportWork'
 import { useReportWork } from '../../components/reports/ReportWorkContext'
 import { ReportPeriodPicker } from '../../components/reports/ReportPeriodPicker'
@@ -66,8 +66,9 @@ export default function ReportOverviewPage() {
   const previousOverdue = previousWork.filter(row => row.status === 'Trễ hạn')
   const startedInPeriod = work.filter(row => row.startDate >= range.startDate && row.startDate <= cutoffDate)
   const openAtCutoff = work.filter(row => row.status !== 'Hoàn thành')
-  const extensions = work.reduce((sum, row) => sum + (row.extensions ?? []).filter(item => item.createdAt.slice(0, 10) >= range.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length, 0)
-  const onTimeRevised = completedInPeriod.filter(row => row.deadlineResult === 'Đúng hạn ban đầu' || row.deadlineResult === 'Đúng hạn sau gia hạn').length
+  const deadlineChanges = work.flatMap(row => row.extensions ?? [])
+  const deadlineAdjustments = deadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length
+  const onTimeRevised = completedInPeriod.filter(row => ['Đúng hạn ban đầu', 'Đúng hạn sau gia hạn', 'Đúng hạn sau điều chỉnh'].includes(row.deadlineResult ?? '')).length
   const goalProgress = goals.length ? average(goals.map(row => row.progress)) : 0
   const kpisMet = kpis.filter(row => row.target > 0 && row.actual >= row.target).length
   const hasMajorRisk = periodIssues.some(row => row.level === 'Cần hỗ trợ nguồn lực')
@@ -96,10 +97,11 @@ export default function ReportOverviewPage() {
     { label: 'Mục tiêu hoàn thành', value: goals.length ? `${goals.filter(row => row.status === 'Hoàn thành').length}/${goals.length}` : '—', hint: `Tiến độ trung bình ${goalProgress}%`, icon: Target },
     { label: 'KPI đạt / vượt', value: kpis.length ? `${kpisMet}/${kpis.length}` : '—', hint: kpis.length ? 'Số chỉ tiêu đạt hoặc vượt mục tiêu' : 'Chưa có dữ liệu KPI trong kỳ', icon: Gauge },
     { label: 'Đầu việc phát sinh', value: startedInPeriod.length, hint: 'Bắt đầu trong kỳ báo cáo', icon: ClipboardList },
-    { label: 'Hoàn thành trong kỳ', value: completedInPeriod.length, hint: `${onTimeRevised} đúng hạn, gồm gia hạn`, icon: CheckCircle2 },
+    { label: 'Hoàn thành trong kỳ', value: completedInPeriod.length, hint: `${onTimeRevised} đúng hạn theo hạn áp dụng`, icon: CheckCircle2 },
     { label: 'Chưa hoàn thành', value: openAtCutoff.length, hint: 'Trong kỳ, theo phạm vi lọc', icon: CalendarClock },
     { label: 'Trễ hạn trong kỳ', value: periodOverdue.length, hint: `Toàn hệ thống · đến ${formatDate(cutoffDate)}`, icon: AlertTriangle },
-    { label: 'Rủi ro đang mở', value: periodIssues.length, hint: `${extensions} lần gia hạn trong kỳ`, icon: AlertTriangle },
+    { label: 'Rủi ro đang mở', value: periodIssues.length, hint: 'Vướng mắc, rủi ro và hành động cần theo dõi', icon: AlertTriangle },
+    { label: 'Điều chỉnh hạn ADMIN', value: deadlineAdjustments, hint: 'Số lần ghi nhận; có lý do, người và thời điểm', icon: ShieldCheck },
   ]
   const groupWork = data.workGroups.map(group => ({ group, rows: work.filter(row => row.groupId === group.id || row.group === group.name) })).filter(item => item.rows.length)
   const owners = data.staff.filter(person => person.status === 'Đang làm').map(person => ({ person, rows: work.filter(row => row.ownerId === person.id) })).filter(item => item.rows.length).sort((a, b) => b.rows.length - a.rows.length).slice(0, 6)
