@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
-// const baseURL = import.meta.env.VITE_API_BASE_URL || 'https://api.ltgedu.id.vn/api'
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api'
+const baseURL = import.meta.env.VITE_API_BASE_URL || 'https://api.ltgedu.id.vn/api'
+// const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api'
 
 const ACCESS = 'stem-manager.access-token'
 const REFRESH = 'stem-manager.refresh-token'
