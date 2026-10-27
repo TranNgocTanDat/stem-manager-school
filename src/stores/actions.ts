@@ -20,12 +20,11 @@ const syncDigitalPlans = async (registrationId: string) => {
 }
 const syncStemPlans = async (registrationId: string) => {
   const response = await api.get('/stem-plans', { params: { registrationId } })
-  const updatedPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId }))
-  upd(db => {
-    const removedIds = db.stemPlans.filter(p => p.registrationId === registrationId && !updatedPlans.some(next => next.id === p.id)).map(p => p.id)
-    return { stemPlans: [...db.stemPlans.filter(p => p.registrationId !== registrationId), ...updatedPlans], progress: db.progress.filter(p => !removedIds.some(id => p.key.startsWith(`${id}:`))) }
-  })
+  const updatedPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId, effectiveFromWeek: Number(p.effectiveFromWeek ?? 1), changeNote: p.changeNote ?? undefined, isVersion: !!p.version }))
+  upd(db => ({ stemPlans: [...db.stemPlans.filter(p => p.registrationId !== registrationId), ...updatedPlans] }))
 }
+
+
 const removeSchoolFromStore = (id: string) => upd(db => {
   const regIds = db.registrations.filter(r => r.schoolId === id).map(r => r.id)
   const planIds = db.stemPlans.filter(p => regIds.includes(p.registrationId)).map(p => p.id)
@@ -146,8 +145,18 @@ export const registrationActions = {
 }
 
 export const stemPlanActions = {
-  setCourse(registrationId: string, grade: number, term: 1 | 2 | 3 | 4, courseId: string | null) {
-    void syncMutation(() => api.put('/stem-plans', { registrationId, grade, term, courseId }), 'Đã cập nhật khóa học.', () => syncStemPlans(registrationId))
+  async setCourse(registrationId: string, grade: number, term: 1 | 2 | 3 | 4, courseId: string | null, effectiveFromWeek: number, changeNote?: string): Promise<boolean> {
+    try {
+      await api.put('/stem-plans/assignments', { registrationId, grade, term, courseId, effectiveFromWeek, changeNote })
+      await syncStemPlans(registrationId)
+      toast('Đã cập nhật khóa học từ tuần chưa báo tiếp theo.')
+      return true
+    } catch (e) {
+      if (typeof e === 'object' && e !== null && 'response' in e && (e as any).response?.status === 404) {
+        toast('Backend chưa hỗ trợ đổi khóa an toàn. Hãy cập nhật backend rồi thử lại.', 'error')
+      } else reportApiError(e)
+      return false
+    }
   },
   setStatus(planItemId: string, lessonId: string, status: LessonStatus) {
     const plan = useAppStore.getState().stemPlans.find(p => p.id === planItemId)

@@ -5,6 +5,7 @@ import { schoolActions } from '../stores/actions'
 import { digitalLessonsOf, lessonsOfCourse, stemProgramLabels, levelLabel } from '../data/catalog'
 import SchoolForm from '../components/SchoolForm'
 import type { LessonProgress, School, StemPlanItem, TermNo } from '../types'
+import { assignedLessonsForTerm } from '../stores/stats'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Progress } from '../components/ui/progress'
 import { Button } from '../components/ui/button'
@@ -20,14 +21,15 @@ const PAGE_SIZE = 12
 
 function countStemTerm(plans: StemPlanItem[], term: TermNo, progress: LessonProgress[]): LessonCount {
   let done = 0, total = 0
-  for (const plan of plans.filter(item => item.term === term)) {
-    for (const lesson of lessonsOfCourse(plan.courseId)) {
+  for (const assignment of assignedLessonsForTerm(plans, term)) {
+    for (const lesson of assignment.lessons) {
       total++
-      if (progress.some(item => item.key === `${plan.id}:${lesson.id}` && item.status === 'DONE')) done++
+      if (progress.some(item => item.key === assignment.plan.id + ':' + lesson.id && item.status === 'DONE')) done++
     }
   }
   return { done, total }
 }
+
 
 function countDigital(registrationId: string, program: 'KDC' | 'ETECH', grade: number, plans: ReturnType<typeof useAppStore.getState>['digitalPlans'], progress: LessonProgress[]): LessonCount {
   const plan = plans.find(item => item.registrationId === registrationId && item.grade === grade)

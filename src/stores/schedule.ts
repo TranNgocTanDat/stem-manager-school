@@ -2,7 +2,7 @@ import { stemCourses, lessonsOfCourse, digitalLessonsOf, PROGRAM_LABEL } from '.
 import { addDays, weekStartOf, fmtDM, fmtDMY, WEEKS_PER_TERM } from '../utils/dates'
 import type { Registration, ServiceKey, StemPlanItem, DigitalPlanItem, TermNo, Announcement, SchoolClosure, Holiday } from '../types'
 
-export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; periodLabel?: string; term?: TermNo; originalWeekStart?: string; note?: string; driveImageUrl?: string; planItemId?: string; lessonId?: string }
+export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; termWeekNo?: number; periodLabel?: string; term?: TermNo; originalWeekStart?: string; note?: string; driveImageUrl?: string; planItemId?: string; lessonId?: string }
 export interface WeekRow { weekStart: string; weekEnd: string; label: string; items: WeekItem[]; movedReason?: string }
 
 function periodLabelFor(lessons: ReturnType<typeof lessonsOfCourse>, index: number): string {
@@ -57,10 +57,17 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
         while (closedWeeks.has(scheduledWeek)) { movedReason = closedReasons.get(scheduledWeek) ?? 'Trường nghỉ'; scheduledWeek = addDays(scheduledWeek, 7) }
         const originalWeekStart = addDays(start, 7 * i)
         const r = row(scheduledWeek, `Học phần ${t} · Tuần ${i + 1}`, movedReason)
-        for (const p of stemPlans.filter(p => p.registrationId === reg.id && p.term === t && stem.grades.includes(p.grade))) {
+        for (const grade of stem.grades) {
+          const assignments = stemPlans
+            .filter(p => p.registrationId === reg.id && p.term === t && p.grade === grade && (p.effectiveFromWeek ?? 1) <= i + 1)
+            .sort((a, b) => (a.effectiveFromWeek ?? 1) - (b.effectiveFromWeek ?? 1) || Number(!!a.isVersion) - Number(!!b.isVersion))
+          const p = assignments[assignments.length - 1]
+          if (!p) continue
           const course = stemCourses.find(c => c.id === p.courseId)
-          const lesson = lessonsOfCourse(p.courseId)[i]
-          if (course && lesson) r.items.push({ grade: p.grade, code: course.code, title: lesson.title, lessonNo: i + 1, periodLabel: periodLabelFor(lessonsOfCourse(p.courseId), i), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl, planItemId: p.id, lessonId: lesson.id })
+          const lessonIndex = i + 1 - (p.effectiveFromWeek ?? 1)
+          const lessons = lessonsOfCourse(p.courseId)
+          const lesson = lessons[lessonIndex]
+          if (course && lesson) r.items.push({ grade, code: course.code, title: lesson.title, lessonNo: lesson.order, termWeekNo: i + 1, periodLabel: periodLabelFor(lessons, lessonIndex), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl, planItemId: p.id, lessonId: lesson.id })
         }
         scheduledWeek = addDays(scheduledWeek, 7)
       }
@@ -95,7 +102,7 @@ export function reportableWeeks(reg: Registration, service: ServiceKey, stemPlan
   const unlocked = new Set<TermNo>([1])
   for (const term of [1, 2, 3] as const) {
     if (!unlocked.has(term)) break
-    const lessonSeven = weeks.find(w => w.items.some(item => item.term === term && item.lessonNo === 7))
+    const lessonSeven = weeks.find(w => w.items.some(item => item.term === term && item.termWeekNo === 7))
     if (!lessonSeven || !announcements.some(a => a.key === annKey(reg.id, 'stem', lessonSeven.weekStart))) break
     unlocked.add((term + 1) as TermNo)
   }
@@ -108,6 +115,40 @@ export function reportableWeeks(reg: Registration, service: ServiceKey, stemPlan
     }).join(' + ')
     return { ...week, label, items }
   }).filter(week => week.items.length > 0)
+}
+
+
+export interface StemChangeBoundary { weekNo: number; weekStart?: string; remainingWeeks: number }
+
+export function stemChangeBoundary(
+  reg: Registration,
+  grade: number,
+  term: TermNo,
+  stemPlans: StemPlanItem[],
+  digitalPlans: DigitalPlanItem[],
+  progress: import('../types').LessonProgress[],
+  announcements: Announcement[],
+  closures: SchoolClosure[] = [],
+  holidays: Holiday[] = [],
+): StemChangeBoundary | null {
+  const weeks = buildWeeks(reg, 'stem', stemPlans, digitalPlans, closures, holidays)
+  const termWeek = (weekNo: number) => weeks.find(week =>
+    week.label.split(' + ').includes('Học phần ' + term + ' · Tuần ' + weekNo))
+  if (!termWeek(1)) return { weekNo: 1, remainingWeeks: WEEKS_PER_TERM }
+
+  let lastProtectedWeek = 0
+  for (let weekNo = 1; weekNo <= WEEKS_PER_TERM; weekNo++) {
+    const row = termWeek(weekNo)
+    if (!row) continue
+    const announced = announcements.some(item => item.key === annKey(reg.id, 'stem', row.weekStart))
+    const hasProgress = row.items
+      .filter(item => item.grade === grade && item.term === term && item.termWeekNo === weekNo && item.planItemId && item.lessonId)
+      .some(item => progress.some(saved => saved.key === item.planItemId + ':' + item.lessonId && saved.status !== 'TODO'))
+    if (announced || hasProgress) lastProtectedWeek = weekNo
+  }
+  if (lastProtectedWeek >= WEEKS_PER_TERM) return null
+  const weekNo = lastProtectedWeek + 1
+  return { weekNo, weekStart: termWeek(weekNo)?.weekStart, remainingWeeks: WEEKS_PER_TERM - weekNo + 1 }
 }
 
 export function buildMessage(schoolName: string, reg: Registration, service: ServiceKey, row: WeekRow): string {

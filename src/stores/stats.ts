@@ -1,8 +1,20 @@
 import { lessonsOfCourse, digitalLessonsOf } from '../data/catalog'
-import type { Registration, StemPlanItem, DigitalPlanItem, LessonProgress } from '../types'
+import type { Registration, StemPlanItem, DigitalPlanItem, LessonProgress, TermNo } from '../types'
+import { WEEKS_PER_TERM } from '../utils/dates'
 
 export interface Count { done: number; doing: number; total: number }
 const empty = (): Count => ({ done: 0, doing: 0, total: 0 })
+
+export function assignedLessonsForTerm(plans: StemPlanItem[], term: TermNo) {
+  const assignments = plans.filter(plan => plan.term === term)
+    .sort((a, b) => (a.effectiveFromWeek ?? 1) - (b.effectiveFromWeek ?? 1) || Number(!!a.isVersion) - Number(!!b.isVersion))
+  return assignments.map((plan, index) => {
+    const startWeek = plan.effectiveFromWeek ?? 1
+    const nextStart = assignments[index + 1]?.effectiveFromWeek ?? WEEKS_PER_TERM + 1
+    const assignedCount = Math.max(0, Math.min(WEEKS_PER_TERM, nextStart - 1) - startWeek + 1)
+    return { plan, lessons: lessonsOfCourse(plan.courseId).slice(0, assignedCount), startWeek, endWeek: Math.min(WEEKS_PER_TERM, nextStart - 1) }
+  })
+}
 
 export function registrationStats(reg: Registration, stemPlans: StemPlanItem[], digitalPlans: DigitalPlanItem[], progress: LessonProgress[]) {
   const st = new Map(progress.map(p => [p.key, p.status]))
@@ -10,13 +22,19 @@ export function registrationStats(reg: Registration, stemPlans: StemPlanItem[], 
   const add = (c: Count, planId: string, lessonIds: string[]) => {
     for (const lid of lessonIds) {
       c.total++
-      const s = st.get(`${planId}:${lid}`)
-      if (s === 'DONE') c.done++
-      else if (s === 'DOING') c.doing++
+      const status = st.get(planId + ':' + lid)
+      if (status === 'DONE') c.done++
+      else if (status === 'DOING') c.doing++
     }
   }
-  if (reg.stem) for (const p of stemPlans.filter(p => p.registrationId === reg.id)) add(stem, p.id, lessonsOfCourse(p.courseId).map(l => l.id))
-  if (reg.digital) for (const p of digitalPlans.filter(p => p.registrationId === reg.id)) add(digital, p.id, digitalLessonsOf(reg.digital.program, p.grade).map(l => l.id))
+  if (reg.stem) {
+    const registrationPlans = stemPlans.filter(p => p.registrationId === reg.id)
+    for (const term of [1, 2, 3, 4] as TermNo[])
+      for (const assignment of assignedLessonsForTerm(registrationPlans, term))
+        add(stem, assignment.plan.id, assignment.lessons.map(lesson => lesson.id))
+  }
+  if (reg.digital) for (const p of digitalPlans.filter(p => p.registrationId === reg.id))
+    add(digital, p.id, digitalLessonsOf(reg.digital.program, p.grade).map(l => l.id))
   return { stem, digital }
 }
 export const sum = (a: Count, b: Count): Count => ({ done: a.done + b.done, doing: a.doing + b.doing, total: a.total + b.total })

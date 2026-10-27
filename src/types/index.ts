@@ -21,7 +21,7 @@ export interface Lesson { id: string; courseId: string; order: number; title: st
 export interface DigitalLesson { id: string; program: DigitalProgram; grade: number; order: number; title: string; note?: string; driveImageUrl?: string }
 
 // Kế hoạch & tiến độ của từng trường
-export interface StemPlanItem { id: string; registrationId: string; grade: number; term: 1 | 2 | 3 | 4; courseId: string }
+export interface StemPlanItem { id: string; registrationId: string; grade: number; term: 1 | 2 | 3 | 4; courseId: string; effectiveFromWeek: number; changeNote?: string; isVersion?: boolean }
 export interface DigitalPlanItem { id: string; registrationId: string; grade: number }
 export interface LessonProgress { key: string; status: LessonStatus; date?: string } // key = planItemId:lessonId
 
