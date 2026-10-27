@@ -31,7 +31,9 @@ export default function Announcements() {
   const [view, setView] = useState<ViewMode>(searchParams.get('view') === 'URGENT' ? 'URGENT' : 'NEXT_WEEK')
   const [displayMode, setDisplayMode] = useState<DisplayMode>('SCHOOL')
   const [selected, setSelected] = useState<TaskRow | null>(null)
+  const [selectedGroup, setSelectedGroup] = useState<TaskRow[] | null>(null)
   const [confirmGroup, setConfirmGroup] = useState<TaskRow[] | null>(null)
+  const [groupMessageOverride, setGroupMessageOverride] = useState<string | null>(null)
   const [groupMarking, setGroupMarking] = useState(false)
   const [closureSchoolId, setClosureSchoolId] = useState<string | null>(null)
   const [closureDate, setClosureDate] = useState('')
@@ -102,6 +104,7 @@ export default function Announcements() {
   [groupCandidates, stemPlans, digitalPlans, view, thisWeek, nextWeek, today])
 
   const openTask = (row: TaskRow) => {
+    setSelectedGroup(null)
     setSelected(row)
     setMessage(buildMessage(row.school.name, row.reg, row.service, row.week))
     setCopied(false)
@@ -118,17 +121,15 @@ export default function Announcements() {
       if (await announcementActions.mark(selected.reg.id, selected.service, selected.week.weekStart, message)) setSelected(null)
     } finally { setMarking(false) }
   }
-  const copyGroup = async (group: TaskRow[]) => {
+  const openGroupEditor = (group: TaskRow[]) => {
     const first = group[0]
     if (!first) return
     let text = buildMessage(first.school.name, first.reg, first.service, first.week)
     if (first.service === 'digital') text = text.replace(`Trường: ${first.school.name}`, 'Trường: [Tên trường]')
-    try {
-      await copyAnnouncement(text)
-      toast(first.service === 'digital' ? 'Đã sao chép mẫu chung. Thay [Tên trường] trước khi gửi.' : `Đã sao chép thông báo dùng chung cho ${group.length} trường.`)
-    } catch {
-      toast('Không thể sao chép nội dung nhóm.', 'error')
-    }
+    setSelected(null)
+    setSelectedGroup(group)
+    setMessage(text)
+    setCopied(false)
   }
   const markGroup = async () => {
     if (!confirmGroup?.length) return
@@ -138,9 +139,11 @@ export default function Announcements() {
         registrationId: row.reg.id,
         service: row.service,
         weekStart: row.week.weekStart,
-        message: buildMessage(row.school.name, row.reg, row.service, row.week),
+        message: groupMessageOverride
+          ? groupMessageOverride.replace(/\[Tên trường\]/g, row.school.name)
+          : buildMessage(row.school.name, row.reg, row.service, row.week),
       })))
-      if (ok) setConfirmGroup(null)
+      if (ok) { setConfirmGroup(null); setSelectedGroup(null); setGroupMessageOverride(null) }
     } finally { setGroupMarking(false) }
   }
   const closeSchool = schools.find(s => s.id === closureSchoolId)
@@ -227,9 +230,9 @@ export default function Announcements() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">{pendingRows.length} chưa báo</span>
                   <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">{announcedCount} đã báo</span>
-                  <Button size="sm" variant="outline" onClick={() => void copyGroup(matchedRows)}>Sao chép mẫu</Button>
+                  <Button size="sm" variant="outline" onClick={() => openGroupEditor(matchedRows)}>Nội dung &amp; hình ảnh</Button>
                   <Button size="sm" variant="outline" onClick={() => exportAnnouncementsToExcel(matchedRows)}>Xuất Excel</Button>
-                  <Button size="sm" disabled={!pendingRows.length} onClick={() => setConfirmGroup(pendingRows)}>Đánh dấu đã báo · {pendingRows.length}</Button>
+                  <Button size="sm" disabled={!pendingRows.length} onClick={() => { setGroupMessageOverride(null); setConfirmGroup(pendingRows) }}>Đánh dấu đã báo · {pendingRows.length}</Button>
                 </div>
               </div>
               <details className="mt-4 border-t border-slate-100 pt-3">
@@ -327,6 +330,37 @@ export default function Announcements() {
             </li>)}
             {schoolClosures.every(c => c.schoolId !== closeSchool.id) && <li className="py-3 text-sm text-slate-500">Chưa khai báo tuần nghỉ nào.</li>}
           </ul>
+        </CardContent></Card>
+      </div>}
+
+      {selectedGroup && <div className="modal-scrollbar-hidden fixed inset-0 z-30 flex items-center justify-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Nội dung báo bài của nhóm trường">
+        <Card className="modal-scrollbar-hidden my-auto flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden shadow-xl"><CardContent className="flex min-h-0 flex-1 flex-col overflow-hidden p-5">
+          <div className="mb-3 flex shrink-0 items-start justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-semibold">Soạn thông báo cho nhóm trường</h3>
+              <p className="text-sm text-slate-600">{selectedGroup.length} trường · {selectedGroup[0].service === 'stem' ? 'STEM' : 'Công dân số'} · {selectedGroup[0].week.label} · {fmtDM(selectedGroup[0].week.weekStart)} – {fmtDMY(selectedGroup[0].week.weekEnd)}</p>
+            </div>
+            <Button size="sm" variant="ghost" onClick={() => setSelectedGroup(null)}>Đóng</Button>
+          </div>
+          <div className="modal-scrollbar-hidden grid min-h-0 flex-1 grid-cols-1 items-start gap-4 overflow-y-auto lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,0.8fr)]">
+            <section className="min-w-0">
+              <h4 className="mb-2 text-sm font-semibold text-slate-800">Nội dung thông báo</h4>
+              <AnnouncementEditor ref={textRef} value={message} readOnly={false} onChange={setMessage} ariaLabel="Nội dung thông báo cho nhóm trường" />
+              {selectedGroup[0].service === 'digital' && <p className="mt-1 text-xs text-slate-500">Mẫu dùng chung có [Tên trường]. Khi đánh dấu đã báo, hệ thống thay bằng tên riêng của từng trường.</p>}
+              <p className="mt-1 text-xs text-slate-500">Bạn có thể sửa nội dung rồi sao chép. Ảnh minh họa được copy riêng từ khung bên phải.</p>
+            </section>
+            <div className="modal-scrollbar-hidden min-h-0 max-h-[min(55vh,460px)] overflow-y-auto rounded-xl"><DriveImagesPanel items={selectedGroup[0].week.items} /></div>
+          </div>
+          <div className="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white pt-3">
+            {copied && <span role="status" className="mr-auto text-sm text-brand">Đã sao chép nội dung</span>}
+            <Button variant="outline" onClick={copy}>Sao chép nội dung</Button>
+            <Button variant="outline" onClick={() => setSelectedGroup(null)}>Đóng</Button>
+            {selectedGroup.some(row => !row.announcement) && <Button onClick={() => {
+              const pendingRows = selectedGroup.filter(row => !row.announcement)
+              setGroupMessageOverride(message)
+              setConfirmGroup(pendingRows)
+            }}>Đánh dấu đã báo · {selectedGroup.filter(row => !row.announcement).length}</Button>}
+          </div>
         </CardContent></Card>
       </div>}
 
