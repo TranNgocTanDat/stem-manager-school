@@ -1,5 +1,5 @@
-import { stemCourses, lessonsOfCourse, digitalLessonsOf, PROGRAM_LABEL } from '../data/catalog'
-import { addDays, weekStartOf, fmtDM, fmtDMY, WEEKS_PER_TERM } from '../utils/dates'
+import { stemCourses, lessonsOfCourse, digitalLessonsOf, isStemEventLesson, PROGRAM_LABEL } from '../data/catalog'
+import { addDays, weekStartOf, fmtDM, fmtDMY, weeksForTerm } from '../utils/dates'
 import type { Registration, ServiceKey, StemPlanItem, DigitalPlanItem, TermNo, Announcement, SchoolClosure, Holiday } from '../types'
 
 export interface WeekItem { grade: number; code?: string; title: string; lessonNo: number; termWeekNo?: number; periodLabel?: string; term?: TermNo; originalWeekStart?: string; note?: string; driveImageUrl?: string; planItemId?: string; lessonId?: string }
@@ -19,6 +19,31 @@ function periodLabelFor(lessons: ReturnType<typeof lessonsOfCourse>, index: numb
 }
 
 export const annKey = (regId: string, service: ServiceKey, weekStart: string) => `${regId}:${service}:${weekStart}`
+
+export function orderedStemLessons(plan: StemPlanItem) {
+  const canonical = lessonsOfCourse(plan.courseId)
+  if (!plan.lessonOrder?.length) return canonical
+  const byId = new Map(canonical.map(lesson => [lesson.id, lesson]))
+  const ordered: typeof canonical = []
+  const seen = new Set<string>()
+  for (const lessonId of plan.lessonOrder) {
+    const lesson = byId.get(lessonId)
+    if (lesson && !seen.has(lessonId)) {
+      ordered.push(lesson)
+      seen.add(lessonId)
+    }
+  }
+  canonical.forEach(lesson => {
+    if (!seen.has(lesson.id)) ordered.push(lesson)
+  })
+  return ordered
+}
+
+export function scheduledStemLessonsForTerm(plan: StemPlanItem, termWeeks: number) {
+  const ordered = orderedStemLessons(plan)
+  const withoutEvent = termWeeks === 8 ? ordered.filter(lesson => !isStemEventLesson(lesson)) : ordered
+  return withoutEvent.slice(0, termWeeks)
+}
 
 // Dựng danh sách các tuần (thứ 2 - thứ 6) và bài học của từng khối trong tuần đó
 export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: StemPlanItem[], digitalPlans: DigitalPlanItem[], closures: SchoolClosure[] = [], holidays: Holiday[] = []): WeekRow[] {
@@ -52,7 +77,8 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
       if (!s) continue
       const start = weekStartOf(s)
       let scheduledWeek = nextTermWeek && nextTermWeek > start ? nextTermWeek : start
-      for (let i = 0; i < WEEKS_PER_TERM; i++) {
+      const termLength = weeksForTerm(t, stem.termWeeks)
+      for (let i = 0; i < termLength; i++) {
         let movedReason: string | undefined
         while (closedWeeks.has(scheduledWeek)) { movedReason = closedReasons.get(scheduledWeek) ?? 'Trường nghỉ'; scheduledWeek = addDays(scheduledWeek, 7) }
         const originalWeekStart = addDays(start, 7 * i)
@@ -65,7 +91,7 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
           if (!p) continue
           const course = stemCourses.find(c => c.id === p.courseId)
           const lessonIndex = i + 1 - (p.effectiveFromWeek ?? 1)
-          const lessons = lessonsOfCourse(p.courseId)
+          const lessons = scheduledStemLessonsForTerm(p, termLength)
           const lesson = lessons[lessonIndex]
           if (course && lesson) r.items.push({ grade, code: course.code, title: lesson.title, lessonNo: lesson.order, termWeekNo: i + 1, periodLabel: periodLabelFor(lessons, lessonIndex), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl, planItemId: p.id, lessonId: lesson.id })
         }
@@ -134,10 +160,11 @@ export function stemChangeBoundary(
   const weeks = buildWeeks(reg, 'stem', stemPlans, digitalPlans, closures, holidays)
   const termWeek = (weekNo: number) => weeks.find(week =>
     week.label.split(' + ').includes('Học phần ' + term + ' · Tuần ' + weekNo))
-  if (!termWeek(1)) return { weekNo: 1, remainingWeeks: WEEKS_PER_TERM }
+  const termLength = weeksForTerm(term, reg.stem?.termWeeks)
+  if (!termWeek(1)) return { weekNo: 1, remainingWeeks: termLength }
 
   let lastProtectedWeek = 0
-  for (let weekNo = 1; weekNo <= WEEKS_PER_TERM; weekNo++) {
+  for (let weekNo = 1; weekNo <= termLength; weekNo++) {
     const row = termWeek(weekNo)
     if (!row) continue
     const announced = announcements.some(item => item.key === annKey(reg.id, 'stem', row.weekStart))
@@ -146,9 +173,9 @@ export function stemChangeBoundary(
       .some(item => progress.some(saved => saved.key === item.planItemId + ':' + item.lessonId && saved.status !== 'TODO'))
     if (announced || hasProgress) lastProtectedWeek = weekNo
   }
-  if (lastProtectedWeek >= WEEKS_PER_TERM) return null
+  if (lastProtectedWeek >= termLength) return null
   const weekNo = lastProtectedWeek + 1
-  return { weekNo, weekStart: termWeek(weekNo)?.weekStart, remainingWeeks: WEEKS_PER_TERM - weekNo + 1 }
+  return { weekNo, weekStart: termWeek(weekNo)?.weekStart, remainingWeeks: termLength - weekNo + 1 }
 }
 
 export function buildMessage(schoolName: string, reg: Registration, service: ServiceKey, row: WeekRow): string {

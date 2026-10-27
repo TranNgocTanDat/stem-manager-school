@@ -10,8 +10,9 @@ import { Card, CardContent } from '../components/ui/card'
 import { Select } from '../components/ui/select'
 import { Dialog } from '../components/ui/dialog'
 import { PageHeader } from '../components/ui/page-header'
-import { stemChangeBoundary } from '../stores/schedule'
+import { annKey, buildWeeks, orderedStemLessons, scheduledStemLessonsForTerm, stemChangeBoundary } from '../stores/schedule'
 import { assignedLessonsForTerm } from '../stores/stats'
+import { weeksForTerm } from '../utils/dates'
 
 const STATUS: { key: LessonStatus; label: string; cls: string }[] = [
   { key: 'TODO', label: 'Chưa dạy', cls: 'text-slate-600' },
@@ -29,6 +30,9 @@ export default function StemPlan() {
   const [pending, setPending] = useState<PendingChange | null>(null)
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
+  const [orderDrafts, setOrderDrafts] = useState<Record<string, string[]>>({})
+  const [dragging, setDragging] = useState<{ planId: string; position: number } | null>(null)
+  const [savingOrderId, setSavingOrderId] = useState<string | null>(null)
   const school = schools.find(s => s.id === id)
   const reg = registrations.find(r => r.id === registrationId && r.schoolId === id)
   if (!school || !reg || !reg.stem) return <p>Không tìm thấy đăng ký STEM. <Link className="text-brand underline" to="/schools">Về danh sách trường</Link></p>
@@ -38,14 +42,34 @@ export default function StemPlan() {
   const plans = stemPlans.filter(p => p.registrationId === reg.id)
   const statusOf = (planId: string, lessonId: string) => progress.find(p => p.key === planId + ':' + lessonId)?.status ?? 'TODO'
   const gradePlans = plans.filter(p => p.grade === grade)
-  const totals = ([1, 2, 3, 4] as TermNo[]).flatMap(term => assignedLessonsForTerm(gradePlans.filter(p => p.term === term), term))
+  const totals = ([1, 2, 3, 4] as TermNo[]).flatMap(term => assignedLessonsForTerm(gradePlans.filter(p => p.term === term), term, weeksForTerm(term, reg.stem?.termWeeks)))
   const total = totals.reduce((n, assignment) => n + assignment.lessons.length, 0)
   const done = totals.reduce((n, assignment) => n + assignment.lessons.filter(lesson => statusOf(assignment.plan.id, lesson.id) === 'DONE').length, 0)
   const termPlans = (term: TermNo) => plans.filter(p => p.grade === grade && p.term === term).sort(orderAssignments)
   const boundary = (term: TermNo) => stemChangeBoundary(reg, grade, term, stemPlans, digitalPlans, progress, announcements, schoolClosures, holidays)
+  const scheduledStemWeeks = buildWeeks(reg, 'stem', stemPlans, digitalPlans, schoolClosures, holidays)
   const courseOptions = (subject: StemSubject, term: number) => {
     const used = plans.filter(p => p.grade === grade && p.term !== term).map(p => p.courseId)
     return coursesOf(reg.stem!.program, subject, grade).filter(course => !used.includes(course.id))
+  }
+  const moveLesson = (planId: string, lessonIds: string[], from: number, to: number, min: number, max: number) => {
+    if (from < min || to < min || from >= max || to >= max || from === to) return
+    const next = [...lessonIds]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    setOrderDrafts(current => ({ ...current, [planId]: next }))
+  }
+  const saveLessonOrder = async (assignment: (typeof plans)[number], lessonIds: string[]) => {
+    setSavingOrderId(assignment.id)
+    try {
+      if (await stemPlanActions.setLessonOrder(reg.id, grade, assignment.term, assignment.id, lessonIds)) {
+        setOrderDrafts(current => {
+          const next = { ...current }
+          delete next[assignment.id]
+          return next
+        })
+      }
+    } finally { setSavingOrderId(null) }
   }
   const requestChange = (term: TermNo, courseId: string) => {
     if (!courseId) return
@@ -79,6 +103,7 @@ export default function StemPlan() {
       <div className="grid gap-4 lg:grid-cols-2">
         {([semester * 2 - 1, semester * 2] as TermNo[]).map(term => {
           const timeline = termPlans(term)
+          const termLength = weeksForTerm(term, reg.stem?.termWeeks)
           const safe = boundary(term)
           const eligible = safe ? timeline.filter(p => (p.effectiveFromWeek ?? 1) <= safe.weekNo) : timeline
           const editPlan = eligible[eligible.length - 1] ?? timeline[0]
@@ -87,27 +112,72 @@ export default function StemPlan() {
           const visible = timeline.map((assignment, index) => {
             const start = assignment.effectiveFromWeek ?? 1
             const next = timeline[index + 1]?.effectiveFromWeek ?? 10
-            const end = Math.min(9, next - 1)
+            const end = Math.min(termLength, next - 1)
             const scheduledCount = Math.max(0, end - start + 1)
-            const lessons = lessonsOfCourse(assignment.courseId)
-            const scheduled = lessons.slice(0, scheduledCount)
-            const saved = lessons.filter(l => !scheduled.some(x => x.id === l.id) && statusOf(assignment.id, l.id) !== 'TODO')
-            const shown = [...scheduled, ...saved]
-            if (!shown.length) return null
+            const canonical = lessonsOfCourse(assignment.courseId)
+            const originalOrder = scheduledStemLessonsForTerm(assignment, termLength).map(lesson => lesson.id)
+            const lessonIds = orderDrafts[assignment.id] ?? originalOrder
+            const byId = new Map(canonical.map(lesson => [lesson.id, lesson]))
+            const ordered = lessonIds.map(lessonId => byId.get(lessonId)).filter((lesson): lesson is (typeof canonical)[number] => !!lesson)
+            const rows = [
+              ...ordered.slice(0, scheduledCount).map((lesson, position) => ({ lesson, position })),
+              ...ordered.map((lesson, position) => ({ lesson, position })).filter(({ lesson, position }) => position >= scheduledCount && statusOf(assignment.id, lesson.id) !== 'TODO'),
+            ]
+            if (!rows.length) return null
             const course = stemCourses.find(c => c.id === assignment.courseId)
+            const protectedSlot = (position: number) => {
+              const lesson = ordered[position]
+              if (!lesson || statusOf(assignment.id, lesson.id) !== 'TODO') return true
+              const weekNo = start + position
+              const row = scheduledStemWeeks.find(week => week.items.some(item => item.planItemId === assignment.id && item.termWeekNo === weekNo))
+              return !!row && announcements.some(item => item.key === annKey(reg.id, 'stem', row.weekStart))
+            }
+            const moveBounds = (position: number): [number, number] | null => {
+              if (position < 0 || position >= scheduledCount || protectedSlot(position)) return null
+              let min = position
+              let max = position + 1
+              while (min > 0 && !protectedSlot(min - 1)) min--
+              while (max < scheduledCount && !protectedSlot(max)) max++
+              return [min, max]
+            }
+            const orderChanged = lessonIds.join('|') !== originalOrder.join('|')
             return <section key={assignment.id} className="rounded-xl border border-slate-200 bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><b className="text-slate-900">{course?.code ?? assignment.courseId}</b><p className="text-xs text-slate-500">{scheduledCount ? 'Áp dụng tuần ' + start + '–' + end : 'Khóa đã được thay trước tuần ' + start}{assignment.isVersion && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Đã đổi khóa</span>}</p></div>
-                {scheduledCount > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">{scheduledCount} bài trong học phần</span>}
+                <div className="flex items-center gap-2">
+                  {scheduledCount > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">{scheduledCount} bài trong học phần</span>}
+                  {orderChanged && <Button size="sm" loading={savingOrderId === assignment.id} loadingText="Đang lưu…" onClick={() => void saveLessonOrder(assignment, [...lessonIds, ...orderedStemLessons(assignment).map(lesson => lesson.id).filter(lessonId => !lessonIds.includes(lessonId))])}>Lưu thứ tự</Button>}
+                </div>
               </div>
               {assignment.changeNote && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">{assignment.changeNote}</p>}
-              <ol className="mt-2 space-y-2">{shown.map(lesson => {
+              {scheduledCount > 0 && <p className="mt-2 text-xs text-slate-500">Kéo thả hoặc dùng mũi tên để sắp xếp bài chưa báo và chưa có tiến độ. Bài ở tuần đã báo hoặc đã có tiến độ sẽ được khóa; danh mục khóa học dùng chung không thay đổi.{termLength === 8 ? ' Bài Event được bỏ khỏi lịch học phần này.' : ''}</p>}
+              <ol className="mt-2 space-y-2">{rows.map(({ lesson, position }) => {
                 const state = statusOf(assignment.id, lesson.id)
                 const style = STATUS.find(x => x.key === state)!
-                const lessonWeek = start + lesson.order - 1
+                const lessonWeek = start + position
                 const locked = !safe || lessonWeek < safe.weekNo || lessonWeek > end
-                return <li key={lesson.id} className="grid grid-cols-[minmax(0,1fr)_minmax(8rem,10rem)] items-center gap-3 border-t border-slate-100 pt-2 text-sm">
-                  <span className="min-w-0 break-words leading-5 text-slate-700">Bài {lesson.order}. {lesson.title}</span>
+                const bounds = moveBounds(position)
+                const movable = !!bounds
+                return <li key={lesson.id}
+                  draggable={movable}
+                  onDragStart={() => movable && setDragging({ planId: assignment.id, position })}
+                  onDragOver={event => { if (dragging?.planId === assignment.id && movable) event.preventDefault() }}
+                  onDrop={event => {
+                    event.preventDefault()
+                    if (dragging?.planId === assignment.id && bounds && dragging.position >= bounds[0] && dragging.position < bounds[1])
+                      moveLesson(assignment.id, lessonIds, dragging.position, position, bounds[0], bounds[1])
+                    setDragging(null)
+                  }}
+                  onDragEnd={() => setDragging(null)}
+                  className={'grid grid-cols-[minmax(0,1fr)_minmax(8rem,10rem)] items-center gap-3 border-t border-slate-100 pt-2 text-sm ' + (movable ? 'cursor-grab active:cursor-grabbing' : '')}>
+                  <span className="flex min-w-0 items-center gap-2 break-words leading-5 text-slate-700">
+                    {movable && <span className="shrink-0 select-none text-slate-400" aria-hidden="true">⠿</span>}
+                    <span className="min-w-0">Bài {lesson.order}. {lesson.title}<span className="ml-2 text-xs text-slate-400">Tuần {lessonWeek}</span></span>
+                    {movable && <span className="ml-auto flex shrink-0 gap-1">
+                      <button type="button" aria-label={'Đưa bài ' + lesson.order + ' lên'} disabled={!bounds || position <= bounds[0]} onClick={() => bounds && moveLesson(assignment.id, lessonIds, position, position - 1, bounds[0], bounds[1])} className="rounded border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40">↑</button>
+                      <button type="button" aria-label={'Đưa bài ' + lesson.order + ' xuống'} disabled={!bounds || position >= bounds[1] - 1} onClick={() => bounds && moveLesson(assignment.id, lessonIds, position, position + 1, bounds[0], bounds[1])} className="rounded border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40">↓</button>
+                    </span>}
+                  </span>
                   <Select aria-label={'Trạng thái bài ' + lesson.order} className={'h-9 w-full py-1 ' + style.cls} value={state} disabled={locked} onChange={e => stemPlanActions.setStatus(assignment.id, lesson.id, e.target.value as LessonStatus)}>
                     {STATUS.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
                   </Select>
@@ -139,7 +209,7 @@ export default function StemPlan() {
             </div>
             {safe
               ? <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">Khóa mới bắt đầu từ bài 1 ở tuần {safe.weekNo}; còn {safe.remainingWeeks} tuần. Tuần đã báo hoặc có tiến độ sẽ được giữ nguyên.</p>
-              : <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Cả 9 tuần đã được báo hoặc có tiến độ. Không còn tuần an toàn để đổi khóa.</p>}
+              : <p className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">Cả {termLength} tuần đã được báo hoặc có tiến độ. Không còn tuần an toàn để đổi khóa.</p>}
             {visible.length ? <div className="mt-4 space-y-3">{visible}</div> : <p className="mt-4 text-sm text-slate-500">Chưa có khóa học được xếp lịch cho học phần này.</p>}
           </CardContent></Card>
         })}

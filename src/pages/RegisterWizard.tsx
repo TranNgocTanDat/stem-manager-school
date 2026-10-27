@@ -5,7 +5,7 @@ import { registrationActions } from '../stores/actions'
 import { STEM_PROGRAMS, DIGITAL_PROGRAMS, PROGRAM_LABEL, gradesOfLevel, levelLabel } from '../data/catalog'
 import GradePicker from '../components/GradePicker'
 import ScheduleForm from '../components/ScheduleForm'
-import { normTerms, weekStartOf, fmtDMY } from '../utils/dates'
+import { normTerms, normalizeTermWeeks, weekStartOf, fmtDMY } from '../utils/dates'
 import type { StemProgram, DigitalProgram, Schedule } from '../types'
 import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
@@ -35,7 +35,7 @@ export default function RegisterWizard() {
   const [digital, setDigital] = useState<DigitalProgram>(existingRegistration?.digital?.program ?? 'KDC')
   const [stemGrades, setStemGrades] = useState<number[]>(existingRegistration?.stem?.grades ?? [])
   const [digitalGrades, setDigitalGrades] = useState<number[]>(existingRegistration?.digital?.grades ?? [])
-  const [sched, setSched] = useState<Schedule>({ termStarts: existingRegistration?.stem?.termStarts ?? {}, startDate: existingRegistration?.digital?.startDate ?? '', stemStudyDay: existingRegistration?.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration?.digital?.studyDay ?? 'MONDAY' })
+  const [sched, setSched] = useState<Schedule>({ termStarts: existingRegistration?.stem?.termStarts ?? {}, termWeeks: normalizeTermWeeks(existingRegistration?.stem?.termWeeks), startDate: existingRegistration?.digital?.startDate ?? '', stemStudyDay: existingRegistration?.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration?.digital?.studyDay ?? 'MONDAY' })
   const [err, setErr] = useState('')
   useEffect(() => {
     if (!existingRegistration) return
@@ -46,7 +46,7 @@ export default function RegisterWizard() {
     setDigital(existingRegistration.digital?.program ?? 'KDC')
     setStemGrades(existingRegistration.stem?.grades ?? [])
     setDigitalGrades(existingRegistration.digital?.grades ?? [])
-    setSched({ termStarts: existingRegistration.stem?.termStarts ?? {}, startDate: existingRegistration.digital?.startDate ?? '', stemStudyDay: existingRegistration.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration.digital?.studyDay ?? 'MONDAY' })
+    setSched({ termStarts: existingRegistration.stem?.termStarts ?? {}, termWeeks: normalizeTermWeeks(existingRegistration.stem?.termWeeks), startDate: existingRegistration.digital?.startDate ?? '', stemStudyDay: existingRegistration.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration.digital?.studyDay ?? 'MONDAY' })
   }, [existingRegistration])
   if (!school) return <p>Không tìm thấy trường.</p>
   if (editingId && !existingRegistration) return <p>Không tìm thấy đăng ký của năm học này. <button className="text-brand underline" onClick={() => nav('/schools/' + id)}>Quay lại trường</button></p>
@@ -72,7 +72,7 @@ export default function RegisterWizard() {
     const registrationData: Omit<Registration, 'id'> = {
       schoolId: school.id,
       academicYear: year.trim(),
-      ...(useStem && { stem: { program: stem, grades: stemGrades, termStarts: normTerms(sched.termStarts), studyDay: sched.stemStudyDay ?? 'MONDAY' } }),
+      ...(useStem && { stem: { program: stem, grades: stemGrades, termStarts: normTerms(sched.termStarts), termWeeks: normalizeTermWeeks(sched.termWeeks), studyDay: sched.stemStudyDay ?? 'MONDAY' } }),
       ...(useDigital && { digital: { program: digital, grades: digitalGrades, startDate: sched.startDate ? weekStartOf(sched.startDate) : undefined, studyDay: sched.digitalStudyDay ?? 'MONDAY' } }),
     }
     if (editingId && existingRegistration) {

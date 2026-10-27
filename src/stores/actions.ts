@@ -1,6 +1,6 @@
 import { useAppStore } from './useAppStore'
 import type { School, Registration, LessonStatus, Schedule, ServiceKey, SchoolClosure } from '../types'
-import { weekStartOf, normTerms, todayISO } from '../utils/dates'
+import { weekStartOf, normTerms, normalizeTermWeeks, todayISO } from '../utils/dates'
 import { buildWeeks, reportableWeeks } from './schedule'
 import { api, resultOf } from '../api/client'
 import { toast } from '../components/ui/toast'
@@ -20,7 +20,7 @@ const syncDigitalPlans = async (registrationId: string) => {
 }
 const syncStemPlans = async (registrationId: string) => {
   const response = await api.get('/stem-plans', { params: { registrationId } })
-  const updatedPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId, effectiveFromWeek: Number(p.effectiveFromWeek ?? 1), changeNote: p.changeNote ?? undefined, isVersion: !!p.version }))
+  const updatedPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId, effectiveFromWeek: Number(p.effectiveFromWeek ?? 1), changeNote: p.changeNote ?? undefined, isVersion: !!p.version, lessonOrder: Array.isArray(p.lessonOrder) ? p.lessonOrder.map(String) : [] }))
   upd(db => ({ stemPlans: [...db.stemPlans.filter(p => p.registrationId !== registrationId), ...updatedPlans] }))
 }
 
@@ -64,7 +64,7 @@ const syncLessonProgress = async (planType: 'STEM' | 'DIGITAL', planItemId: stri
 }
 const registrationPayload = (r: Registration) => ({
   schoolId: r.schoolId, academicYear: r.academicYear,
-  stem: r.stem ? { program: r.stem.program, grades: r.stem.grades, term1Start: r.stem.termStarts?.[1], term2Start: r.stem.termStarts?.[2], term3Start: r.stem.termStarts?.[3], term4Start: r.stem.termStarts?.[4], studyDay: r.stem.studyDay } : null,
+  stem: r.stem ? { program: r.stem.program, grades: r.stem.grades, term1Start: r.stem.termStarts?.[1], term2Start: r.stem.termStarts?.[2], term3Start: r.stem.termStarts?.[3], term4Start: r.stem.termStarts?.[4], termWeeks: normalizeTermWeeks(r.stem.termWeeks), studyDay: r.stem.studyDay } : null,
   digital: r.digital ? { program: r.digital.program, grades: r.digital.grades, startDate: r.digital.startDate, studyDay: r.digital.studyDay } : null,
 })
 
@@ -92,7 +92,7 @@ export const registrationActions = {
   setSchedule(regId: string, s: Schedule) {
     const current = useAppStore.getState().registrations.find(r => r.id === regId)
     if (!current) return
-    const next = { ...current, stem: current.stem && { ...current.stem, termStarts: normTerms(s.termStarts), studyDay: s.stemStudyDay ?? current.stem.studyDay }, digital: current.digital && { ...current.digital, startDate: s.startDate ? weekStartOf(s.startDate) : undefined, studyDay: s.digitalStudyDay ?? current.digital.studyDay } }
+    const next = { ...current, stem: current.stem && { ...current.stem, termStarts: normTerms(s.termStarts), termWeeks: normalizeTermWeeks(s.termWeeks ?? current.stem.termWeeks), studyDay: s.stemStudyDay ?? current.stem.studyDay }, digital: current.digital && { ...current.digital, startDate: s.startDate ? weekStartOf(s.startDate) : undefined, studyDay: s.digitalStudyDay ?? current.digital.studyDay } }
     void syncMutation(() => api.put(`/registrations/${regId}`, registrationPayload(next)), 'Đã cập nhật lịch học.', () => upd(db => ({ registrations: db.registrations.map(r => r.id === regId ? next : r) })))
   },
   setGrades(regId: string, service: 'stem' | 'digital', grades: number[]) {
@@ -155,6 +155,17 @@ export const stemPlanActions = {
       if (typeof e === 'object' && e !== null && 'response' in e && (e as any).response?.status === 404) {
         toast('Backend chưa hỗ trợ đổi khóa an toàn. Hãy cập nhật backend rồi thử lại.', 'error')
       } else reportApiError(e)
+      return false
+    }
+  },
+  async setLessonOrder(registrationId: string, grade: number, term: 1 | 2 | 3 | 4, planItemId: string, lessonIds: string[]): Promise<boolean> {
+    try {
+      await api.put('/stem-plans/lesson-order', { registrationId, grade, term, planItemId, lessonIds })
+      await syncStemPlans(registrationId)
+      toast('Đã cập nhật thứ tự bài trong kế hoạch trường.')
+      return true
+    } catch (e) {
+      reportApiError(e)
       return false
     }
   },

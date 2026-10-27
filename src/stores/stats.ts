@@ -1,18 +1,19 @@
-import { lessonsOfCourse, digitalLessonsOf } from '../data/catalog'
+import { digitalLessonsOf } from '../data/catalog'
+import { scheduledStemLessonsForTerm } from './schedule'
 import type { Registration, StemPlanItem, DigitalPlanItem, LessonProgress, TermNo } from '../types'
-import { WEEKS_PER_TERM } from '../utils/dates'
+import { weeksForTerm } from '../utils/dates'
 
 export interface Count { done: number; doing: number; total: number }
 const empty = (): Count => ({ done: 0, doing: 0, total: 0 })
 
-export function assignedLessonsForTerm(plans: StemPlanItem[], term: TermNo) {
+export function assignedLessonsForTerm(plans: StemPlanItem[], term: TermNo, termLength = 9) {
   const assignments = plans.filter(plan => plan.term === term)
     .sort((a, b) => (a.effectiveFromWeek ?? 1) - (b.effectiveFromWeek ?? 1) || Number(!!a.isVersion) - Number(!!b.isVersion))
   return assignments.map((plan, index) => {
     const startWeek = plan.effectiveFromWeek ?? 1
-    const nextStart = assignments[index + 1]?.effectiveFromWeek ?? WEEKS_PER_TERM + 1
-    const assignedCount = Math.max(0, Math.min(WEEKS_PER_TERM, nextStart - 1) - startWeek + 1)
-    return { plan, lessons: lessonsOfCourse(plan.courseId).slice(0, assignedCount), startWeek, endWeek: Math.min(WEEKS_PER_TERM, nextStart - 1) }
+    const nextStart = assignments[index + 1]?.effectiveFromWeek ?? termLength + 1
+    const assignedCount = Math.max(0, Math.min(termLength, nextStart - 1) - startWeek + 1)
+    return { plan, lessons: scheduledStemLessonsForTerm(plan, termLength).slice(0, assignedCount), startWeek, endWeek: Math.min(termLength, nextStart - 1) }
   })
 }
 
@@ -30,7 +31,7 @@ export function registrationStats(reg: Registration, stemPlans: StemPlanItem[], 
   if (reg.stem) {
     const registrationPlans = stemPlans.filter(p => p.registrationId === reg.id)
     for (const term of [1, 2, 3, 4] as TermNo[])
-      for (const assignment of assignedLessonsForTerm(registrationPlans, term))
+      for (const assignment of assignedLessonsForTerm(registrationPlans, term, weeksForTerm(term, reg.stem?.termWeeks)))
         add(stem, assignment.plan.id, assignment.lessons.map(lesson => lesson.id))
   }
   if (reg.digital) for (const p of digitalPlans.filter(p => p.registrationId === reg.id))

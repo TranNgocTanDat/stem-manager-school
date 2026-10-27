@@ -2,6 +2,7 @@ import { api, resultOf } from './client'
 import { useAppStore, type DB } from '../stores/useAppStore'
 import type { Announcement, DigitalPlanItem, Holiday, LessonProgress, Registration, Region, School, SchoolClosure, StemPlanItem } from '../types'
 import { digitalLessons, lessons as stemLessons, stemCourses } from '../data/catalog'
+import { normalizeTermWeeks } from '../utils/dates'
 
 type Row = Record<string, any>
 
@@ -21,10 +22,10 @@ export async function fetchAppData(): Promise<DB> {
   const regions: Region[] = (resultOf<Row[]>(regionRes.data) ?? []).map(x => ({ id: String(x.id), name: x.name }))
   const registrations: Registration[] = (resultOf<Row[]>(registrationRes.data) ?? []).map(x => ({
     id: String(x.id), schoolId: String(x.schoolId), academicYear: x.academicYear,
-    stem: x.stem ? { program: x.stem.program, grades: x.stem.grades ?? [], studyDay: x.stem.studyDay, termStarts: x.stem.termStarts ?? {} } : undefined,
+    stem: x.stem ? { program: x.stem.program, grades: x.stem.grades ?? [], studyDay: x.stem.studyDay, termStarts: x.stem.termStarts ?? {}, termWeeks: normalizeTermWeeks(x.stem.termWeeks) } : undefined,
     digital: x.digital ? { program: x.digital.program, grades: x.digital.grades ?? [], studyDay: x.digital.studyDay, startDate: x.digital.startDate } : undefined,
   }))
-  const stemPlans: StemPlanItem[] = (resultOf<Row[]>(stemPlansRes.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId, effectiveFromWeek: Number(p.effectiveFromWeek ?? 1), changeNote: p.changeNote ?? undefined, isVersion: !!p.version }))
+  const stemPlans: StemPlanItem[] = (resultOf<Row[]>(stemPlansRes.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId, effectiveFromWeek: Number(p.effectiveFromWeek ?? 1), changeNote: p.changeNote ?? undefined, isVersion: !!p.version, lessonOrder: Array.isArray(p.lessonOrder) ? p.lessonOrder.map(String) : [] }))
   const digitalPlans: DigitalPlanItem[] = (resultOf<Row[]>(digitalPlansRes.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade }))
   const progress: LessonProgress[] = (resultOf<Row[]>(progressRes.data) ?? []).map(p => ({ key: p.key, status: p.status, date: p.date }))
   const announcements: Announcement[] = (resultOf<Row[]>(announcementRes.data) ?? []).map(x => ({

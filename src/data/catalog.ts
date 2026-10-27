@@ -35,4 +35,6 @@ export const digitalLessons: DigitalLesson[] = []
 export const coursesOf = (p: StemProgram, subject?: StemSubject, grade?: number) =>
   stemCourses.filter(c => c.program === p && (!subject || c.subject === subject) && (grade === undefined || c.grade === undefined || c.grade === grade))
 export const lessonsOfCourse = (courseId: string) => lessons.filter(l => l.courseId === courseId)
+export const isStemEventLesson = (lesson: Pick<Lesson, 'title'>) =>
+  lesson.title.trim().toLocaleLowerCase('vi') === 'event tổng kết học phần'
 export const digitalLessonsOf = (p: DigitalProgram, grade: number) => digitalLessons.filter(l => l.program === p && l.grade === grade)

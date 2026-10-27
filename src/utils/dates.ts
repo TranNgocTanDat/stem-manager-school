@@ -1,6 +1,11 @@
-import type { TermNo } from '../types'
+import type { TermNo, TermWeeks } from '../types'
 
 export const WEEKS_PER_TERM = 9
+export const weeksForTerm = (term: TermNo, values?: Partial<Record<TermNo, number>>): TermWeeks =>
+  values?.[term] === 8 ? 8 : 9
+export const normalizeTermWeeks = (values?: Partial<Record<TermNo, number>>): Record<TermNo, TermWeeks> => ({
+  1: weeksForTerm(1, values), 2: weeksForTerm(2, values), 3: weeksForTerm(3, values), 4: weeksForTerm(4, values),
+})
 const pad = (n: number) => String(n).padStart(2, '0')
 export const toISO = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 export const parseISO = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
