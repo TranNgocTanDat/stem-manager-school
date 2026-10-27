@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
 import { announcementActions, schoolClosureActions } from '../stores/actions'
 import { annKey, buildMessage, reportableWeeks, type WeekRow } from '../stores/schedule'
+import { groupExactAnnouncementRows } from '../stores/announcementGroups'
 import { fmtDM, fmtDMY, mondayOf, todayISO, addDays, weekStartOf } from '../utils/dates'
 import { PROGRAM_LABEL, stemProgramLabels } from '../data/catalog'
 import type { Announcement, Registration, ServiceKey } from '../types'
@@ -15,8 +16,10 @@ import { DriveImagesPanel } from '../components/DriveImagesPanel'
 import { exportAnnouncementsToExcel } from '../utils/exportAnnouncementExcel'
 import { toast } from '../components/ui/toast'
 import { PageHeader } from '../components/ui/page-header'
+import { Dialog } from '../components/ui/dialog'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
+type DisplayMode = 'SCHOOL' | 'MATCHED'
 export type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
 
 export default function Announcements() {
@@ -26,7 +29,10 @@ export default function Announcements() {
   const [serviceFilter, setServiceFilter] = useState<'ALL' | ServiceKey>('ALL')
   const [regionFilter, setRegionFilter] = useState('ALL')
   const [view, setView] = useState<ViewMode>(searchParams.get('view') === 'URGENT' ? 'URGENT' : 'NEXT_WEEK')
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('SCHOOL')
   const [selected, setSelected] = useState<TaskRow | null>(null)
+  const [confirmGroup, setConfirmGroup] = useState<TaskRow[] | null>(null)
+  const [groupMarking, setGroupMarking] = useState(false)
   const [closureSchoolId, setClosureSchoolId] = useState<string | null>(null)
   const [closureDate, setClosureDate] = useState('')
   const [closureReason, setClosureReason] = useState('')
@@ -67,9 +73,33 @@ export default function Announcements() {
     return true
   }), [allRows, schoolQuery, serviceFilter, regionFilter, view, thisWeek, nextWeek, today])
 
+  const groupCandidates = useMemo(() => {
+    const query = schoolQuery.trim().toLocaleLowerCase('vi')
+    return allRows.filter(row => matchesGeneralFilters(row, query))
+  }, [allRows, schoolQuery, serviceFilter, regionFilter])
+
   const groups = schools.map(school => ({ school, rows: rows.filter(r => r.school.id === school.id) }))
     .filter(group => group.rows.length > 0)
     .sort((a, b) => a.school.name.localeCompare(b.school.name, 'vi'))
+  const exactGroups = useMemo(() => groupExactAnnouncementRows(groupCandidates, stemPlans, digitalPlans)
+    .map(group => {
+      const groupRows = group.rows.filter(row => {
+        if (view === 'THIS_WEEK') return row.week.weekStart === thisWeek
+        if (view === 'NEXT_WEEK') return row.week.weekStart === nextWeek && today <= addDays(row.week.weekStart, -4)
+        if (view === 'URGENT') return today > addDays(row.week.weekStart, -4)
+        if (view === 'PENDING') return row.week.weekStart >= thisWeek
+        return true
+      })
+      const hasPending = groupRows.some(row => !row.announcement)
+      const hasAnnounced = groupRows.some(row => !!row.announcement)
+      const visible = view === 'ALL' ? groupRows.length > 0
+        : view === 'ANNOUNCED' ? hasAnnounced
+          : view === 'URGENT' ? hasPending && today > addDays(groupRows[0]?.week.weekStart ?? today, -4)
+            : hasPending
+      return { ...group, rows: groupRows, visible }
+    })
+    .filter(group => group.visible && group.rows.length > 1),
+  [groupCandidates, stemPlans, digitalPlans, view, thisWeek, nextWeek, today])
 
   const openTask = (row: TaskRow) => {
     setSelected(row)
@@ -88,15 +118,48 @@ export default function Announcements() {
       if (await announcementActions.mark(selected.reg.id, selected.service, selected.week.weekStart, message)) setSelected(null)
     } finally { setMarking(false) }
   }
+  const copyGroup = async (group: TaskRow[]) => {
+    const first = group[0]
+    if (!first) return
+    let text = buildMessage(first.school.name, first.reg, first.service, first.week)
+    if (first.service === 'digital') text = text.replace(`Trường: ${first.school.name}`, 'Trường: [Tên trường]')
+    try {
+      await copyAnnouncement(text)
+      toast(first.service === 'digital' ? 'Đã sao chép mẫu chung. Thay [Tên trường] trước khi gửi.' : `Đã sao chép thông báo dùng chung cho ${group.length} trường.`)
+    } catch {
+      toast('Không thể sao chép nội dung nhóm.', 'error')
+    }
+  }
+  const markGroup = async () => {
+    if (!confirmGroup?.length) return
+    setGroupMarking(true)
+    try {
+      const ok = await announcementActions.markMany(confirmGroup.map(row => ({
+        registrationId: row.reg.id,
+        service: row.service,
+        weekStart: row.week.weekStart,
+        message: buildMessage(row.school.name, row.reg, row.service, row.week),
+      })))
+      if (ok) setConfirmGroup(null)
+    } finally { setGroupMarking(false) }
+  }
   const closeSchool = schools.find(s => s.id === closureSchoolId)
   const selectedClosureWeek = closureDate ? weekStartOf(closureDate) : ''
 
   return (
     <div>
-      <PageHeader className="mb-4" title="Lịch & báo bài" description="Danh sách được gom theo trường. Chọn tuần cần xem rồi mở thông báo ngay tại đây." actions={<>
-        <span className="text-sm text-muted-foreground">{rows.length} mục · {groups.length} trường</span>
+      <PageHeader className="mb-4" title="Lịch & báo bài" description="Xem từng trường hoặc gom các trường trùng toàn bộ cấu hình và tuần học thực tế." actions={<>
+        <span className="text-sm text-muted-foreground">{displayMode === 'MATCHED' ? `${exactGroups.length} nhóm · ${exactGroups.reduce((sum, group) => sum + group.rows.length, 0)} trường trùng` : `${rows.length} mục · ${groups.length} trường`}</span>
           <Button variant="outline" disabled={schools.length === 0} onClick={() => { setClosureSchoolId(schools[0]?.id ?? null); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</Button>
       </>} />
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-600">Nhóm trùng yêu cầu khớp toàn bộ cấu hình, bài học và tuần học thực tế.</p>
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm" role="tablist" aria-label="Cách xem lịch báo bài">
+          <Button size="sm" variant={displayMode === 'SCHOOL' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'SCHOOL'} onClick={() => setDisplayMode('SCHOOL')}>Theo trường</Button>
+          <Button size="sm" variant={displayMode === 'MATCHED' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'MATCHED'} onClick={() => setDisplayMode('MATCHED')}>Nhóm trường trùng</Button>
+        </div>
+      </div>
 
       <Card className="mb-5"><CardContent className="p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -137,7 +200,51 @@ export default function Announcements() {
         </div>
       </CardContent></Card>
 
-      {groups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
+      {displayMode === 'MATCHED' ? exactGroups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
+        Không có từ hai trường trở lên trùng toàn bộ cấu hình và tuần học thực tế theo bộ lọc hiện tại. Các trường chỉ trùng một phần vẫn xem được trong chế độ “Theo trường”.
+      </CardContent></Card> : <div className="space-y-3">
+        {exactGroups.map(({ key, rows: matchedRows }) => {
+          const first = matchedRows[0]
+          const pendingRows = matchedRows.filter(row => !row.announcement)
+          const announcedCount = matchedRows.length - pendingRows.length
+          const program = first.service === 'stem' ? stemProgramLabels(first.reg.stem!) : PROGRAM_LABEL[first.reg.digital!.program]
+          const lessonSummary = first.week.items.map(item => `Khối ${item.grade}${item.code ? ` · ${item.code}` : ''}: ${item.title}${item.periodLabel ? ` (${item.periodLabel})` : ''}`).join(' · ')
+          const movedFrom = [...new Set(first.week.items.map(item => item.originalWeekStart).filter((date): date is string => !!date && date !== first.week.weekStart))]
+          return <Card key={key} className="overflow-hidden">
+            <CardContent className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${first.service === 'stem' ? 'bg-brand-soft text-brand' : 'bg-amber-100 text-amber-800'}`}>{first.service === 'stem' ? 'STEM' : 'Công dân số'} · {program}</span>
+                    <span className="text-xs text-slate-500">Năm học {first.reg.academicYear}</span>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{matchedRows.length} trường trùng</span>
+                  </div>
+                  <h3 className="font-semibold text-slate-900">{first.week.label} · {fmtDM(first.week.weekStart)} – {fmtDMY(first.week.weekEnd)}</h3>
+                  <p className="mt-1 text-sm leading-6 text-slate-700">{lessonSummary}</p>
+                  {movedFrom.length > 0 && <p className="mt-1 text-xs text-amber-800">Lịch nhóm được dời từ tuần {movedFrom.map(fmtDMY).join(', ')}.</p>}
+                  <p className="mt-2 text-xs text-slate-500">Cấu hình, danh sách khối, kế hoạch học và nội dung tuần này trùng hoàn toàn.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">{pendingRows.length} chưa báo</span>
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">{announcedCount} đã báo</span>
+                  <Button size="sm" variant="outline" onClick={() => void copyGroup(matchedRows)}>Sao chép mẫu</Button>
+                  <Button size="sm" variant="outline" onClick={() => exportAnnouncementsToExcel(matchedRows)}>Xuất Excel</Button>
+                  <Button size="sm" disabled={!pendingRows.length} onClick={() => setConfirmGroup(pendingRows)}>Đánh dấu đã báo · {pendingRows.length}</Button>
+                </div>
+              </div>
+              <details className="mt-4 border-t border-slate-100 pt-3">
+                <summary className="cursor-pointer text-sm font-medium text-brand">Xem danh sách {matchedRows.length} trường</summary>
+                <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {matchedRows.map(row => <li key={row.reg.id} className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                    <span className="min-w-0 truncate"><Link className="font-medium text-slate-800 hover:text-brand hover:underline" to={`/schools/${row.school.id}`}>{row.school.name}</Link><span className="ml-1 text-xs text-slate-500">{row.school.code}</span></span>
+                    <span className={`shrink-0 text-xs font-medium ${row.announcement ? 'text-emerald-700' : 'text-amber-800'}`}>{row.announcement ? 'Đã báo' : 'Chưa báo'}</span>
+                  </li>)}
+                </ul>
+              </details>
+            </CardContent>
+          </Card>
+        })}
+      </div> : groups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
         {view === 'URGENT' ? 'Chưa có mục quá hạn. Mục chưa báo sẽ chuyển vào đây từ thứ Sáu.' : view === 'NEXT_WEEK' ? 'Không có mục cần báo cho tuần tới theo bộ lọc hiện tại.' : 'Không tìm thấy lịch phù hợp. Kiểm tra bộ lọc, lịch bắt đầu và kế hoạch của các trường.'}
       </CardContent></Card> : <div className="space-y-3">
         {groups.map(({ school, rows: schoolRows }) => <Card key={school.id} className="overflow-hidden">
@@ -248,6 +355,19 @@ export default function Announcements() {
           </div>
         </CardContent></Card>
       </div>}
+
+      <Dialog open={!!confirmGroup} title={`Đánh dấu đã báo cho ${confirmGroup?.length ?? 0} trường?`}
+        description="Các trường trong nhóm có cùng cấu hình đầy đủ và cùng tuần học thực tế."
+        onOpenChange={open => { if (open || !groupMarking) setConfirmGroup(open ? confirmGroup : null) }}>
+        <p className="text-sm leading-6 text-slate-600">Thao tác này lưu nội dung thông báo riêng cho từng trường và chuyển các bài trong tuần sang hoàn thành. Hệ thống không tự gửi tin nhắn ra nhóm chat.</p>
+        {confirmGroup && <ul className="modal-scrollbar-hidden my-4 max-h-48 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-3 text-sm">
+          {confirmGroup.map(row => <li key={row.reg.id} className="flex justify-between gap-3"><span>{row.school.name}</span><span className="text-slate-500">{row.school.code}</span></li>)}
+        </ul>}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" disabled={groupMarking} onClick={() => setConfirmGroup(null)}>Hủy</Button>
+          <Button loading={groupMarking} loadingText="Đang cập nhật…" disabled={!confirmGroup?.length} onClick={() => void markGroup()}>Xác nhận đã báo</Button>
+        </div>
+      </Dialog>
     </div>
   )
 }

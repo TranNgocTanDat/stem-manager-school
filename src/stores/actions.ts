@@ -193,6 +193,50 @@ export const digitalPlanActions = {
 }
 
 export const announcementActions = {
+  async markMany(entries: Array<{ registrationId: string; service: ServiceKey; weekStart: string; message: string }>): Promise<boolean> {
+    if (!entries.length || entries.length > 100) { toast('Chọn từ 1 đến 100 trường để báo bài cùng lúc.', 'error'); return false }
+    const db = useAppStore.getState()
+    const seen = new Set<string>()
+    const payload: Array<{ schoolId: string; registrationId: string; service: ServiceKey; weekStart: string; message: string; progress: Array<{ planType: string; planItemId: string; lessonId: string }> }> = []
+    let lessonCount = 0
+    for (const entry of entries) {
+      const reg = db.registrations.find(item => item.id === entry.registrationId)
+      if (!reg) { toast('Không tìm thấy đăng ký của một trường trong nhóm.', 'error'); return false }
+      const key = `${entry.registrationId}:${entry.service}:${entry.weekStart}`
+      if (seen.has(key) || db.announcements.some(item => item.key === key)) {
+        toast('Một trường trong nhóm đã được báo hoặc bị lặp. Tải lại danh sách rồi thử lại.', 'error')
+        return false
+      }
+      seen.add(key)
+      const week = reportableWeeks(reg, entry.service, db.stemPlans, db.digitalPlans, db.announcements, db.schoolClosures, db.holidays)
+        .find(item => item.weekStart === entry.weekStart)
+      if (!week) { toast('Không tìm thấy tuần báo hợp lệ của một trường trong nhóm.', 'error'); return false }
+      const progress = week.items.filter(item => item.planItemId && item.lessonId)
+        .map(item => ({ planType: entry.service.toUpperCase(), planItemId: item.planItemId!, lessonId: item.lessonId! }))
+      lessonCount += progress.length
+      payload.push({ schoolId: reg.schoolId, registrationId: reg.id, service: entry.service, weekStart: entry.weekStart, message: entry.message, progress })
+    }
+    try {
+      const response = await api.post('/announcements/bulk', { items: payload })
+      const saved = resultOf<any[]>(response.data) ?? []
+      const announcementRows = payload.map((item, index) => {
+        const serverRow = saved[index]
+        const key = serverRow?.key ?? `${item.registrationId}:${item.service}:${item.weekStart}`
+        return { key, registrationId: item.registrationId, service: item.service, weekStart: item.weekStart, message: item.message, announcedAt: serverRow?.announcedAt ?? new Date().toISOString() }
+      })
+      upd(current => {
+        const progressByKey = new Map(current.progress.map(item => [item.key, item]))
+        payload.forEach(item => item.progress.forEach(target => {
+          const progressKey = `${target.planItemId}:${target.lessonId}`
+          progressByKey.set(progressKey, { key: progressKey, status: 'DONE', date: todayISO() })
+        }))
+        const keys = new Set(announcementRows.map(item => item.key))
+        return { announcements: [...current.announcements.filter(item => !keys.has(item.key)), ...announcementRows], progress: [...progressByKey.values()] }
+      })
+      toast(`Đã đánh dấu báo bài cho ${payload.length} trường, cập nhật ${lessonCount} bài hoàn thành.`)
+      return true
+    } catch (e) { reportApiError(e); return false }
+  },
   async mark(registrationId: string, service: ServiceKey, weekStart: string, message: string): Promise<boolean> {
     const db = useAppStore.getState()
     const reg = db.registrations.find(r => r.id === registrationId)
