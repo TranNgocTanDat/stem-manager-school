@@ -67,8 +67,12 @@ export default function ReportOverviewPage() {
   const startedInPeriod = work.filter(row => row.startDate >= range.startDate && row.startDate <= cutoffDate)
   const openAtCutoff = work.filter(row => row.status !== 'Hoàn thành')
   const deadlineChanges = work.flatMap(row => row.extensions ?? [])
-  const deadlineAdjustments = deadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length
-  const onTimeRevised = completedInPeriod.filter(row => ['Đúng hạn ban đầu', 'Đúng hạn sau gia hạn', 'Đúng hạn sau điều chỉnh'].includes(row.deadlineResult ?? '')).length
+  const changesInPeriod = deadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION' || (item.createdAt.slice(0, 10) >= range.startDate && item.createdAt.slice(0, 10) <= cutoffDate))
+  const deadlineAdjustments = changesInPeriod.filter(item => item.changeType === 'ADMIN_CORRECTION').length
+  const deadlineExtensions = changesInPeriod.filter(item => item.changeType === undefined || item.changeType === 'EXTENSION').length
+  const deadlineShortenings = changesInPeriod.filter(item => item.changeType === 'SHORTENING').length
+  const deadlineResets = changesInPeriod.filter(item => item.changeType === 'RESET').length
+  const onTimeRevised = completedInPeriod.filter(row => ['Đúng hạn ban đầu', 'Đúng hạn sau gia hạn', 'Đúng hạn theo hạn rút ngắn', 'Đúng hạn sau điều chỉnh'].includes(row.deadlineResult ?? '')).length
   const goalProgress = goals.length ? average(goals.map(row => row.progress)) : 0
   const kpisMet = kpis.filter(row => row.target > 0 && row.actual >= row.target).length
   const hasMajorRisk = periodIssues.some(row => row.level === 'Cần hỗ trợ nguồn lực')
@@ -101,6 +105,7 @@ export default function ReportOverviewPage() {
     { label: 'Chưa hoàn thành', value: openAtCutoff.length, hint: 'Trong kỳ, theo phạm vi lọc', icon: CalendarClock },
     { label: 'Trễ hạn trong kỳ', value: periodOverdue.length, hint: `Toàn hệ thống · đến ${formatDate(cutoffDate)}`, icon: AlertTriangle },
     { label: 'Rủi ro đang mở', value: periodIssues.length, hint: 'Vướng mắc, rủi ro và hành động cần theo dõi', icon: AlertTriangle },
+    { label: 'Thay đổi hạn', value: deadlineExtensions + deadlineShortenings + deadlineResets, hint: deadlineShortenings + ' rút ngắn · ' + deadlineExtensions + ' gia hạn · ' + deadlineResets + ' khôi phục', icon: CalendarClock },
     { label: 'Điều chỉnh hạn ADMIN', value: deadlineAdjustments, hint: 'Số lần ghi nhận; có lý do, người và thời điểm', icon: ShieldCheck },
   ]
   const groupWork = data.workGroups.map(group => ({ group, rows: work.filter(row => row.groupId === group.id || row.group === group.name) })).filter(item => item.rows.length)

@@ -113,6 +113,22 @@ export const registrationActions = {
       if (service === 'digital') await syncDigitalPlans(regId)
     })
   },
+  async update(r: Registration): Promise<boolean> {
+    try {
+      await api.put('/registrations/' + encodeURIComponent(r.id), registrationPayload(r))
+      upd(db => ({ registrations: db.registrations.map(item => item.id === r.id ? r : item) }))
+      const planSync = await Promise.allSettled([syncStemPlans(r.id), syncDigitalPlans(r.id)])
+      if (planSync.some(result => result.status === 'rejected')) {
+        toast('Đã cập nhật đăng ký; một phần kế hoạch chưa tải lại được. Hãy tải lại trang.', 'error')
+      } else {
+        toast('Đã cập nhật chương trình đăng ký.')
+      }
+      return true
+    } catch (e) {
+      reportApiError(e)
+      return false
+    }
+  },
   async add(r: Omit<Registration, 'id'>): Promise<string> {
     try {
       const response = await api.post('/registrations', registrationPayload({ ...r, id: '' }))

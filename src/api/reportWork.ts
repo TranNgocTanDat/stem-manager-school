@@ -4,7 +4,7 @@ export type ReportCollection = 'staff' | 'work' | 'kpis' | 'goals' | 'issues'
 export type ReportStatus = 'Hoàn thành' | 'Đang thực hiện' | 'Chưa bắt đầu' | 'Trễ hạn' | 'Cần hỗ trợ'
 export type Staff = { id: string; name: string; role: string; scope: string; output: string; status: 'Đang làm' | 'Tạm nghỉ' }
 export type WorkUpdate = { id: string; updatedAt: string; progress: number; status: ReportStatus; note: string; updatedBy: string }
-export type WorkExtension = { id: string; createdAt: string; previousDueDate: string; newDueDate: string; reason: string; extendedBy: string; changeType?: 'EXTENSION' | 'ADMIN_CORRECTION' | string }
+export type WorkExtension = { id: string; createdAt: string; previousDueDate: string; newDueDate: string; reason: string; extendedBy: string; changeType?: 'EXTENSION' | 'SHORTENING' | 'RESET' | 'ADMIN_CORRECTION' }
 export type Work = { id: string; period: string; group: string; groupId?: string; title: string; ownerId: string; progress: number; status: ReportStatus; impact: string; startDate: string; originalDueDate: string; currentDueDate: string; completedDate?: string | null; createdAt?: string; deadlineResult?: string; updates?: WorkUpdate[]; extensions?: WorkExtension[] }
 export type WorkGroup = { id: string; name: string; active: boolean }
 export type Goal = { id: string; period: string; title: string; output: string; owner: string; progress: number; status: ReportStatus }
@@ -63,8 +63,8 @@ export async function deleteWorkGroup(id: string): Promise<void> {
   await api.delete(`/report-work/groups/${encodeURIComponent(id)}`)
 }
 
-export async function extendWorkDeadline(id: string, newDueDate: string, reason: string): Promise<Work> {
-  const response = await api.post(`/report-work/work/${encodeURIComponent(id)}/extensions`, { newDueDate, reason })
+export async function changeWorkDeadline(id: string, newDueDate: string, reason: string): Promise<Work> {
+  const response = await api.post('/report-work/work/' + encodeURIComponent(id) + '/deadline-changes', { newDueDate, reason })
   return resultOf<Work>(response.data)
 }
 

@@ -118,14 +118,18 @@ export function workSnapshot(work: { status: string; progress: number; originalD
     .filter(item => item.changeType === 'ADMIN_CORRECTION' || item.createdAt.slice(0, 10) <= asOfDate)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const latestDeadlineChange = eligibleDeadlineChanges[eligibleDeadlineChanges.length - 1]
-  const deadlineResult = completedByCutoff
-    ? work.originalDueDate && completedDate && completedDate <= work.originalDueDate ? 'Đúng hạn ban đầu' : completedDate && dueDate && completedDate <= dueDate ? 'Đúng hạn sau gia hạn' : 'Hoàn thành trễ'
-    : dueDate && dueDate < asOfDate ? 'Quá hạn' : 'Trong hạn'
-  const completedDeadlineResult = deadlineResult === 'Đúng hạn sau gia hạn' && latestDeadlineChange?.changeType === 'ADMIN_CORRECTION'
-    ? 'Đúng hạn sau điều chỉnh'
-    : deadlineResult
+  let deadlineResult: string
+  if (completedByCutoff) {
+    if (completedDate && dueDate && completedDate > dueDate) deadlineResult = 'Hoàn thành trễ'
+    else if (latestDeadlineChange?.changeType === 'SHORTENING') deadlineResult = 'Đúng hạn theo hạn rút ngắn'
+    else if (latestDeadlineChange?.changeType === 'ADMIN_CORRECTION' && work.originalDueDate && completedDate && completedDate > work.originalDueDate) deadlineResult = 'Đúng hạn sau điều chỉnh'
+    else if ((latestDeadlineChange?.changeType === 'EXTENSION' || latestDeadlineChange?.changeType === undefined) && latestDeadlineChange && work.originalDueDate && completedDate && completedDate > work.originalDueDate) deadlineResult = 'Đúng hạn sau gia hạn'
+    else deadlineResult = 'Đúng hạn ban đầu'
+  } else {
+    deadlineResult = dueDate && dueDate < asOfDate ? 'Quá hạn' : 'Trong hạn'
+  }
   const late = !completedByCutoff && dueDate !== undefined && dueDate < asOfDate
-  return { status: late ? 'Trễ hạn' : status, progress, deadlineResult: completedDeadlineResult, effectiveDueDate: dueDate, completedDate: completedDate ?? null }
+  return { status: late ? 'Trễ hạn' : status, progress, deadlineResult, effectiveDueDate: dueDate, completedDate: completedDate ?? null }
 }
 
 export function formatDate(value?: string | null) {

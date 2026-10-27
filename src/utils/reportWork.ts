@@ -58,10 +58,13 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
   const staffName = (id: string) => state.staff.find(person => person.id === id)?.name ?? 'Chưa gán'
   const onTimeOriginal = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn ban đầu').length
   const onTimeExtended = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn sau gia hạn').length
+  const onTimeShortened = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn theo hạn rút ngắn').length
   const onTimeAdjusted = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn sau điều chỉnh').length
   const lateCompleted = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Hoàn thành trễ').length
   const deadlineChanges = work.flatMap(({ row }) => row.extensions ?? [])
-  const extensions = deadlineChanges.filter(item => item.changeType !== 'ADMIN_CORRECTION' && item.createdAt.slice(0, 10) >= period.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length
+  const extensions = deadlineChanges.filter(item => (item.changeType === undefined || item.changeType === 'EXTENSION') && item.createdAt.slice(0, 10) >= period.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length
+  const shortenings = deadlineChanges.filter(item => item.changeType === 'SHORTENING' && item.createdAt.slice(0, 10) >= period.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length
+  const resets = deadlineChanges.filter(item => item.changeType === 'RESET' && item.createdAt.slice(0, 10) >= period.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length
   const adjustments = deadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length
   const adjustmentLines = work.flatMap(({ row }) => (row.extensions ?? [])
     .filter(item => item.changeType === 'ADMIN_CORRECTION')
@@ -72,7 +75,7 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
     `
 1. Tóm tắt điều hành`,
     `- Đầu việc trong kỳ: ${work.length}; hoàn thành trong kỳ đến ngày chốt: ${completedInPeriod.length}; trễ tại ngày chốt: ${lateAtEnd.length}.`,
-    `- Kết quả hạn trong ${completedInPeriod.length} việc hoàn thành: ban đầu đúng hạn ${onTimeOriginal}; đúng hạn sau gia hạn ${onTimeExtended}; đúng hạn sau điều chỉnh bởi ADMIN ${onTimeAdjusted}; hoàn thành trễ ${lateCompleted}. Có ${extensions} lần gia hạn trong kỳ và ${adjustments} lần điều chỉnh hạn ADMIN đã ghi nhận (có thể là điều chỉnh hậu kỳ).`,
+    '- Kết quả hạn trong ' + completedInPeriod.length + ' việc hoàn thành: ban đầu đúng hạn ' + onTimeOriginal + '; đúng hạn sau gia hạn ' + onTimeExtended + '; đúng hạn theo hạn rút ngắn ' + onTimeShortened + '; đúng hạn sau điều chỉnh bởi ADMIN ' + onTimeAdjusted + '; hoàn thành trễ ' + lateCompleted + '. Có ' + extensions + ' lần gia hạn, ' + shortenings + ' lần rút ngắn hạn, ' + resets + ' lần khôi phục hạn ban đầu và ' + adjustments + ' lần điều chỉnh hạn ADMIN trong phạm vi báo cáo.',
     `- Chi tiết điều chỉnh hạn ADMIN`,
     lines(adjustmentLines),
     `- Vướng mắc/rủi ro/hành động đang mở cần theo dõi: ${inPeriodIssues.length}.`,

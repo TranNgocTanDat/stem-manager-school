@@ -101,6 +101,7 @@ export default function SchoolDetail() {
             <CardHeader className="flex-row items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 py-4">
               <div><CardTitle className="text-base">Năm học {r.academicYear}</CardTitle><p className="mt-1 text-xs text-slate-500">Quản lý đăng ký và kế hoạch theo chương trình</p></div>
               <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button size="sm" variant="outline" onClick={() => nav('/schools/' + school.id + '/register?registrationId=' + r.id)}>Chỉnh sửa đăng ký</Button>
                 <Link className={actionClass} to={`/schools/${school.id}/announce/${r.id}`}>Lịch &amp; báo bài</Link>
                 <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" onClick={() => void removeRegistration(r.id)}>Xóa đăng ký</Button>
               </div>
