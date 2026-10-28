@@ -24,6 +24,9 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 }
+.report-theme { --primary: 224 76% 48%; --primary-foreground: 0 0% 100%; --secondary: 221 35% 95%; --secondary-foreground: 224 55% 30%; --accent: 220 30% 96%; --accent-foreground: 224 68% 38%; --ring: 221 83% 53%; }
+.report-theme input[type="checkbox"], .report-theme input[type="radio"] { accent-color: #4f46e5; }
+.report-theme tbody tr:hover { background-color: #eef2ff; }
 @keyframes page-loading { 0% { transform: translateX(-110%); } 60% { transform: translateX(140%); } 100% { transform: translateX(260%); } }
 @keyframes bell-shake { 0%, 84%, 100% { transform: rotate(0); } 87% { transform: rotate(14deg); } 90% { transform: rotate(-14deg); } 93% { transform: rotate(10deg); } 96% { transform: rotate(-6deg); } }
 @layer base {

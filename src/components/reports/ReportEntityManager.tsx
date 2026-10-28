@@ -114,7 +114,7 @@ export function ReportEntityManager({ collection, title, noun, description, fiel
     {data.loading ? <TableSkeleton rows={5} columns={columns.length + 1} /> : <Card className="overflow-hidden">
       {rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[740px] text-left text-sm">
         <thead className="bg-slate-50 text-slate-600"><tr>{columns.map(column => <th key={column.label} className="px-4 py-3">{column.label}</th>)}<th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
-        <tbody className="divide-y divide-slate-100">{rows.map(item => <tr key={item.id} className="align-top hover:bg-red-50/30">
+        <tbody className="divide-y divide-slate-100">{rows.map(item => <tr key={item.id} className="align-top hover:bg-indigo-50/60">
           {columns.map(column => <td key={column.label} className="px-4 py-3">{column.render(item, data)}</td>)}
           <td className="whitespace-nowrap px-4 py-3 text-right"><Button size="sm" variant="outline" onClick={() => openForm(item)}>Sửa</Button><Button size="sm" variant="ghost" className="ml-1 text-red-700" onClick={() => void remove(item)}>Xóa</Button></td>
         </tr>)}</tbody>

@@ -24,7 +24,7 @@ export default function ReportStaffPage() {
         return <div className="min-w-36">
           <button
             type="button"
-            className="text-left font-semibold text-slate-900 decoration-red-600 underline-offset-4 hover:text-red-700 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+            className="text-left font-semibold text-slate-900 decoration-indigo-600 underline-offset-4 hover:text-indigo-700 hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             onClick={() => setSelectedStaff(staff)}
             aria-label={`Xem chi tiết nhân sự ${staff.name}`}
           >{staff.name}</button>
