@@ -16,7 +16,7 @@ import { TableSkeleton } from '../../components/ui/loading'
 import { Textarea } from '../../components/ui/textarea'
 import { confirmDialog } from '../../components/ui/confirm-dialog'
 import { toast } from '../../components/ui/toast'
-import { currentWorkPeriod, effectiveWorkDueDate, formatDate, isWorkInRangeAsOf, localDateISO, reportCutoffDate, reportPeriodPhase, workPeriodRange, workSnapshot, type WorkPeriodType } from '../../utils/workPeriod'
+import { currentWorkPeriod, effectiveWorkDueDate, formatDate, isWorkInRangeAsOf, localDateISO, reportCutoffDate, reportPeriodPhase, workPeriodRange, workSnapshot, workWeekLabel, isCarryoverWork, type WorkPeriodType } from '../../utils/workPeriod'
 
 type FormState = { title: string; groupId: string; ownerId: string; startDate: string; originalDueDate: string; completedDate: string; progress: string; status: string; impact: string }
 const today = () => localDateISO()
@@ -65,7 +65,7 @@ export default function ReportWorkPage() {
     .sort((a, b) => (a.snapshot?.effectiveDueDate ?? effectiveWorkDueDate(a.work, snapshotDate) ?? '').localeCompare(b.snapshot?.effectiveDueDate ?? effectiveWorkDueDate(b.work, snapshotDate) ?? '') || a.work.title.localeCompare(b.work.title, 'vi')),
   [data.work, data.workGroups, range.startDate, range.endDate, snapshotDate, futurePeriod, closedPeriod, todayDate, groupFilter, query, statusFilter])
   const stats = futurePeriod
-    ? { total: rows.length, completed: '—', late: '—', changes: '—', extensionCount: 0, shorteningCount: 0, resetCount: 0, adjustmentCount: 0 }
+    ? { total: rows.length, completed: '—', carryoverCompleted: 0, carryoverLateCompleted: 0, carryoverLateOpen: 0, late: '—', changes: '—', extensionCount: 0, shorteningCount: 0, resetCount: 0, adjustmentCount: 0 }
     : (() => {
       const deadlineChanges = rows.flatMap(row => row.work.extensions ?? [])
       const inPeriod = (item: NonNullable<Work['extensions']>[number]) => item.createdAt.slice(0, 10) >= range.startDate && item.createdAt.slice(0, 10) <= snapshotDate
@@ -73,7 +73,12 @@ export default function ReportWorkPage() {
       const shorteningCount = deadlineChanges.filter(item => inPeriod(item) && item.changeType === 'SHORTENING').length
       const resetCount = deadlineChanges.filter(item => inPeriod(item) && item.changeType === 'RESET').length
       const adjustmentCount = deadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length
-      return { total: rows.length, completed: rows.filter(row => !!row.snapshot?.completedDate && row.snapshot.completedDate >= range.startDate && row.snapshot.completedDate <= snapshotDate).length, late: rows.filter(row => row.snapshot?.status === 'Trễ hạn').length, changes: extensionCount + shorteningCount + resetCount + adjustmentCount, extensionCount, shorteningCount, resetCount, adjustmentCount }
+      const completedThisPeriod = rows.filter(row => !!row.snapshot?.completedDate && row.snapshot.completedDate >= range.startDate && row.snapshot.completedDate <= snapshotDate)
+      const completedNew = completedThisPeriod.filter(row => !isCarryoverWork(row.work, range.startDate)).length
+      const completedCarryover = completedThisPeriod.filter(row => isCarryoverWork(row.work, range.startDate))
+      const carryoverLateOpen = rows.filter(row => isCarryoverWork(row.work, range.startDate) && row.snapshot?.status === 'Trễ hạn').length
+      const lateNew = rows.filter(row => !isCarryoverWork(row.work, range.startDate) && row.snapshot?.status === 'Trễ hạn').length
+      return { total: rows.length, completed: completedNew, carryoverCompleted: completedCarryover.length, carryoverLateCompleted: completedCarryover.filter(row => row.snapshot?.deadlineResult === 'Hoàn thành trễ').length, carryoverLateOpen, late: lateNew, changes: extensionCount + shorteningCount + resetCount + adjustmentCount, extensionCount, shorteningCount, resetCount, adjustmentCount }
     })()
 
 
@@ -167,8 +172,8 @@ export default function ReportWorkPage() {
     { label: 'Công việc dự kiến', value: stats.total },
   ] : [
     { label: 'Công việc', value: stats.total },
-    { label: 'Hoàn thành', value: stats.completed },
-    { label: 'Trễ hạn tại ngày chốt', value: stats.late },
+    { label: 'Hoàn thành việc mới', value: stats.completed, hint: stats.carryoverCompleted + ' tồn kỳ trước đã xong · ' + stats.carryoverLateCompleted + ' hoàn thành trễ' },
+    { label: 'Việc mới trễ hạn tại ngày chốt', value: stats.late, hint: stats.carryoverLateOpen + ' tồn kỳ trước vẫn trễ' },
     { label: 'Thay đổi hạn', value: stats.changes, hint: stats.extensionCount + ' gia hạn · ' + stats.shorteningCount + ' rút ngắn · ' + stats.resetCount + ' khôi phục · ' + stats.adjustmentCount + ' điều chỉnh ADMIN' },
   ]
   const hasFilters = !!query || groupFilter !== 'ALL' || (!futurePeriod && statusFilter !== 'ALL')
@@ -216,10 +221,10 @@ export default function ReportWorkPage() {
             visibleDeadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length ? visibleDeadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length + ' điều chỉnh ADMIN' : '',
           ].filter(Boolean).join(' · ')
           return <tr key={work.id} className="align-middle hover:bg-red-50/30">
-            <td className="max-w-[280px] px-3 py-3 sm:px-4"><p className="truncate font-semibold text-slate-900" title={work.title}>{work.title}</p><p className="mt-1 truncate text-xs text-slate-500" title={`${work.group}${work.impact ? ` · ${work.impact}` : ''}`}>{work.group}{!futurePeriod && work.impact ? ` · ${work.impact}` : ''}</p></td>
+            <td className="max-w-[280px] px-3 py-3 sm:px-4"><p className="truncate font-semibold text-slate-900" title={work.title}>{work.title}</p>{!futurePeriod && isCarryoverWork(work, range.startDate) && <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">Tồn từ kỳ trước</span>}<p className="mt-1 truncate text-xs text-slate-500" title={`${work.group}${work.impact ? ` · ${work.impact}` : ''}`}>{work.group}{!futurePeriod && work.impact ? ` · ${work.impact}` : ''}</p></td>
             <td className="max-w-[160px] px-3 py-3 sm:px-4"><span className="block truncate" title={data.staff.find(person => person.id === work.ownerId)?.name ?? 'Không rõ'}>{data.staff.find(person => person.id === work.ownerId)?.name ?? 'Không rõ'}</span></td>
             <td className="whitespace-nowrap px-3 py-3 text-xs sm:px-4"><span>{formatDate(work.startDate)} → {formatDate(dueDate)}</span>{hasRevisedDueDate && <span className="mt-1 block text-slate-500">Hạn ban đầu {formatDate(work.originalDueDate)}</span>}{deadlineChangeSummary && <span className="mt-1 block text-amber-700">{deadlineChangeSummary}</span>}</td>
-            {futurePeriod ? <td className="px-3 py-3 sm:px-4"><Badge variant="outline">Kế hoạch</Badge></td> : <><td className="min-w-[175px] px-3 py-3 sm:px-4"><Progress value={snapshot?.progress ?? 0}/><div className="mt-1.5 flex items-center justify-between gap-2"><span className="text-xs text-slate-500">{snapshot?.progress ?? 0}%</span>{snapshot && statusBadge(snapshot.status)}</div></td><td className="px-3 py-3 text-xs sm:px-4"><span className="font-medium text-slate-700">{snapshot?.deadlineResult}</span>{snapshot?.completedDate && <span className="mt-1 block text-slate-500">Hoàn thành {formatDate(snapshot.completedDate)}</span>}</td></>}
+            {futurePeriod ? <td className="px-3 py-3 sm:px-4"><Badge variant="outline">Kế hoạch</Badge></td> : <><td className="min-w-[175px] px-3 py-3 sm:px-4"><Progress value={snapshot?.progress ?? 0}/><div className="mt-1.5 flex items-center justify-between gap-2"><span className="text-xs text-slate-500">{snapshot?.progress ?? 0}%</span>{snapshot && statusBadge(snapshot.status)}</div></td><td className="px-3 py-3 text-xs sm:px-4"><span className="font-medium text-slate-700">{snapshot?.deadlineResult}</span>{(snapshot?.deadlineResult === 'Hoàn thành trễ' || snapshot?.status === 'Trễ hạn') && snapshot.effectiveDueDate && <span className="mt-1 block text-amber-700">Hạn thuộc {workWeekLabel(snapshot.effectiveDueDate)}</span>}{snapshot?.completedDate && <span className="mt-1 block text-slate-500">Hoàn thành {formatDate(snapshot.completedDate)}</span>}</td></>}
             <td className="whitespace-nowrap px-3 py-3 text-right sm:px-4"><div className="flex justify-end gap-1">
               {!futurePeriod && <Button size="icon" className="h-8 w-8" variant="ghost" title="Xem lịch sử" aria-label={`Xem lịch sử: ${work.title}`} onClick={() => setDetails(work)}><History className="h-4 w-4"/></Button>}
               {isAdmin && !futurePeriod && snapshot?.status === 'Hoàn thành' && snapshot.deadlineResult === 'Hoàn thành trễ' && <Button size="icon" className="h-8 w-8 text-red-700" variant="outline" title="Điều chỉnh hạn bởi ADMIN" aria-label={`Điều chỉnh hạn đã hoàn thành: ${work.title}`} onClick={() => { setAdjustingDeadline({ ...work, completedDate: snapshot.completedDate ?? work.completedDate }); setAdjustmentDueDate(snapshot.completedDate ?? work.completedDate ?? ''); setAdjustmentReason(''); setError('') }}><ShieldCheck className="h-4 w-4"/></Button>}
@@ -241,7 +246,7 @@ export default function ReportWorkPage() {
       {!futurePeriod && <label className="text-sm font-medium">Tiến độ (%)<Input className="mt-1" type="number" min={0} max={100} value={form.progress} onChange={event => setForm({ ...form, progress: event.target.value })}/></label>}
       {!futurePeriod && <label className="text-sm font-medium">Trạng thái<Select className="mt-1" value={form.status} onChange={event => setForm({ ...form, status: event.target.value, completedDate: event.target.value === 'Hoàn thành' ? form.completedDate || today() : '' })}>{REPORT_STATUSES.filter(status => status !== 'Trễ hạn').map(status => <option key={status}>{status}</option>)}</Select></label>}
       {!futurePeriod && form.status === 'Hoàn thành' && <label className="text-sm font-medium">Ngày hoàn thành thực tế *<Input className="mt-1" type="date" required min={form.startDate} max={today()} value={form.completedDate} onChange={event => setForm({ ...form, completedDate: event.target.value })}/><small className="mt-1 block font-normal text-slate-500">Nhập ngày công việc thực sự hoàn tất, không phải ngày nhập vào hệ thống.</small></label>}
-      {!futurePeriod && form.status !== 'Hoàn thành' && form.originalDueDate < today() && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">Hạn này đã qua. Công việc còn mở sẽ được tính trễ tại ngày chốt {formatDate(today())}; nếu đã hoàn thành, chọn “Hoàn thành” và nhập ngày hoàn thành thực tế.</p>}
+      {!futurePeriod && form.status !== 'Hoàn thành' && (editing?.currentDueDate ?? form.originalDueDate) < today() && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">Ngày hạn hiện tại đã qua. Nếu bổ sung công việc cho kỳ cũ, báo cáo xác định kỳ theo ngày bắt đầu và hạn; công việc còn mở sẽ được tính trễ tại mốc chốt của kỳ. Ngày tạo/cập nhật vẫn lưu thời điểm nhập thực tế ({formatDate(today())}). Nếu đã hoàn thành, chọn “Hoàn thành” và nhập ngày hoàn thành thực tế.</p>}
       {!futurePeriod && <label className="text-sm font-medium sm:col-span-2">Kết quả / ghi chú cập nhật<Textarea className="mt-1" rows={3} maxLength={2000} value={form.impact} onChange={event => setForm({ ...form, impact: event.target.value })}/></label>}
     </div>{error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2 border-t pt-4"><Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Hủy</Button><Button type="submit" loading={saving} loadingText="Đang lưu…">{futurePeriod ? (editing ? 'Lưu kế hoạch' : 'Tạo kế hoạch') : (editing ? 'Lưu cập nhật' : 'Tạo công việc')}</Button></div></form></Dialog>
 

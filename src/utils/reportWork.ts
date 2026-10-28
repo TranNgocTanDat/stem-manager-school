@@ -1,6 +1,6 @@
 import { REPORT_KPIS, type Goal, type Issue, type Kpi, type ReportState, type Work } from '../api/reportWork'
 import { containsPeriod, formatReportPeriod, nextReportRange, type ReportPeriod } from './reportPeriods'
-import { effectiveWorkDueDate, isWorkInRangeAsOf, localDateISO, reportCutoffDate, reportPeriodPhase, workSnapshot } from './workPeriod'
+import { effectiveWorkDueDate, isWorkInRangeAsOf, localDateISO, reportCutoffDate, reportPeriodPhase, workSnapshot, workWeekLabel, isCarryoverWork } from './workPeriod'
 
 export const average = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : 0
 export const isInReportPeriod = (item: string, selected: string) => item === selected || (item.includes('-Q') && item.slice(0, 4) === selected.slice(0, 4) && selected.includes('-Q'))
@@ -47,8 +47,17 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
   }
   const work = scopedWork.map(row => ({ row, snapshot: workSnapshot(row, cutoffDate, { closedPeriod }) }))
   const completedInPeriod = work.filter(({ snapshot }) => snapshot.completedDate && snapshot.completedDate >= period.startDate && snapshot.completedDate <= cutoffDate)
+  const completedNewInPeriod = completedInPeriod.filter(({ row }) => !isCarryoverWork(row, period.startDate))
+  const completedCarryoverInPeriod = completedInPeriod.filter(({ row }) => isCarryoverWork(row, period.startDate))
+  const newWorkInPeriod = work.filter(({ row }) => !isCarryoverWork(row, period.startDate) && row.startDate >= period.startDate && row.startDate <= cutoffDate)
+  const lateCarryoverCompleted = completedCarryoverInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Hoàn thành trễ').length
+  const lateNewCompleted = completedNewInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Hoàn thành trễ').length
   const lateAtEnd = work.filter(({ snapshot }) => snapshot.status === 'Trễ hạn')
+  const lateNewAtEnd = lateAtEnd.filter(({ row }) => !isCarryoverWork(row, period.startDate))
+  const lateCarryoverAtEnd = lateAtEnd.filter(({ row }) => isCarryoverWork(row, period.startDate))
   const openAtCutoff = work.filter(({ snapshot }) => snapshot.status !== 'Hoàn thành')
+  const openCarryoverAtCutoff = openAtCutoff.filter(({ row }) => isCarryoverWork(row, period.startDate))
+  const openNewAtCutoff = openAtCutoff.filter(({ row }) => !isCarryoverWork(row, period.startDate))
   const kpis = filterByPeriod(state.kpis, '', period)
   const goals = filterByPeriod(state.goals, '', period)
   const openIssues = state.issues.filter(issue => !['RESOLVED', 'CLOSED'].includes(issue.status ?? 'OPEN'))
@@ -58,11 +67,11 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
   const nextActions = openIssues.filter(issue => issue.kind === 'ACTION' && issue.dueDate && issue.dueDate >= following.startDate && issue.dueDate <= following.endDate)
   const lines = (items: string[]) => items.length ? items.join('\n') : '- Chưa có dữ liệu'
   const staffName = (id: string) => state.staff.find(person => person.id === id)?.name ?? 'Chưa gán'
-  const onTimeOriginal = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn ban đầu').length
-  const onTimeExtended = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn sau gia hạn').length
-  const onTimeShortened = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn theo hạn rút ngắn').length
-  const onTimeAdjusted = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn sau điều chỉnh').length
-  const lateCompleted = completedInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Hoàn thành trễ').length
+  const onTimeOriginal = completedNewInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn ban đầu').length
+  const onTimeExtended = completedNewInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn sau gia hạn').length
+  const onTimeShortened = completedNewInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn theo hạn rút ngắn').length
+  const onTimeAdjusted = completedNewInPeriod.filter(({ snapshot }) => snapshot.deadlineResult === 'Đúng hạn sau điều chỉnh').length
+  const lateCompleted = lateNewCompleted
   const deadlineChanges = work.flatMap(({ row }) => row.extensions ?? [])
   const extensions = deadlineChanges.filter(item => (item.changeType === undefined || item.changeType === 'EXTENSION') && item.createdAt.slice(0, 10) >= period.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length
   const shortenings = deadlineChanges.filter(item => item.changeType === 'SHORTENING' && item.createdAt.slice(0, 10) >= period.startDate && item.createdAt.slice(0, 10) <= cutoffDate).length
@@ -76,28 +85,32 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
     `Thời gian: ${period.startDate} – ${period.endDate} | Chốt dữ liệu đến: ${cutoffDate}`,
     `
 1. Tóm tắt điều hành`,
-    `- Đầu việc trong kỳ: ${work.length}; hoàn thành trong kỳ đến ngày chốt: ${completedInPeriod.length}; còn mở tại ngày chốt: ${openAtCutoff.length}; trễ tại ngày chốt: ${lateAtEnd.length}.`,
-    '- Kết quả hạn trong ' + completedInPeriod.length + ' việc hoàn thành: ban đầu đúng hạn ' + onTimeOriginal + '; đúng hạn sau gia hạn ' + onTimeExtended + '; đúng hạn theo hạn rút ngắn ' + onTimeShortened + '; đúng hạn sau điều chỉnh bởi ADMIN ' + onTimeAdjusted + '; hoàn thành trễ ' + lateCompleted + '. Có ' + extensions + ' lần gia hạn, ' + shortenings + ' lần rút ngắn hạn, ' + resets + ' lần khôi phục hạn ban đầu và ' + adjustments + ' lần điều chỉnh hạn ADMIN trong phạm vi báo cáo.',
+    `- Đầu việc trong phạm vi kỳ: ${work.length}; phát sinh mới: ${newWorkInPeriod.length}; việc mới hoàn thành: ${completedNewInPeriod.length}; tồn từ kỳ trước hoàn tất: ${completedCarryoverInPeriod.length} (${lateCarryoverCompleted} hoàn thành trễ); còn mở tại ngày chốt: ${openAtCutoff.length} (${openNewAtCutoff.length} việc mới, ${openCarryoverAtCutoff.length} tồn trước); việc mới trễ tại ngày chốt: ${lateNewAtEnd.length}; tồn kỳ trước vẫn trễ: ${lateCarryoverAtEnd.length}.`,
+    '- Kết quả hạn của ' + completedNewInPeriod.length + ' việc phát sinh hoàn thành: ban đầu đúng hạn ' + onTimeOriginal + '; đúng hạn sau gia hạn ' + onTimeExtended + '; đúng hạn theo hạn rút ngắn ' + onTimeShortened + '; đúng hạn sau điều chỉnh bởi ADMIN ' + onTimeAdjusted + '; hoàn thành trễ ' + lateCompleted + '.',
+    '- Tồn từ kỳ trước đã hoàn thành: ' + completedCarryoverInPeriod.length + '; trong đó hoàn thành trễ ' + lateCarryoverCompleted + '. Có ' + extensions + ' lần gia hạn, ' + shortenings + ' lần rút ngắn hạn, ' + resets + ' lần khôi phục hạn ban đầu và ' + adjustments + ' lần điều chỉnh hạn ADMIN trong phạm vi báo cáo.',
     `- Chi tiết điều chỉnh hạn ADMIN`,
     lines(adjustmentLines),
     `- Vướng mắc/rủi ro/hành động đang mở cần theo dõi: ${inPeriodIssues.length}.`,
     `
-2. Kết quả nổi bật`,
-    lines(completedInPeriod.map(({ row }) => `- ${row.title} — ${staffName(row.ownerId)}; nhóm ${row.group}; kết quả: ${row.impact || 'chưa cập nhật'}.`)),
+2. Kết quả việc phát sinh trong kỳ`,
+    lines(completedNewInPeriod.map(({ row }) => '- ' + row.title + ' — ' + staffName(row.ownerId) + '; nhóm ' + row.group + '; kết quả: ' + (row.impact || 'chưa cập nhật') + '.')),
     `
-3. KPI trong kỳ`,
+3. Tồn từ kỳ trước đã xử lý`,
+    lines(completedCarryoverInPeriod.map(({ row, snapshot }) => '- ' + row.title + ' — hạn thuộc ' + (snapshot.effectiveDueDate ? workWeekLabel(snapshot.effectiveDueDate) : 'kỳ trước') + '; ' + snapshot.deadlineResult + '; hoàn thành ' + snapshot.completedDate + '.')),
+    `
+4. KPI trong kỳ`,
     lines(kpis.map(row => `- ${REPORT_KPIS[row.key]?.label ?? row.key}: ${row.actual}/${row.target} ${REPORT_KPIS[row.key]?.unit ?? ''} (${row.target ? Math.round(row.actual / row.target * 100) : 0}%).`)),
     `
-4. Mục tiêu trong kỳ`,
+5. Mục tiêu trong kỳ`,
     lines(goals.map(row => `- ${row.title}: ${row.progress}%, ${row.status}; đầu ra: ${row.output}; phụ trách: ${row.owner}.`)),
     `
-5. Công việc còn mở / trễ tại ngày chốt`,
-    lines(work.filter(({ snapshot }) => snapshot.status !== 'Hoàn thành').map(({ row, snapshot }) => `- ${row.title} — ${staffName(row.ownerId)}; ${snapshot.progress}%; ${snapshot.status}; hạn ban đầu ${row.originalDueDate}, hạn tại ngày chốt ${snapshot.effectiveDueDate ?? row.originalDueDate}.`)),
+6. Công việc còn mở / trễ tại ngày chốt`,
+    lines(work.filter(({ snapshot }) => snapshot.status !== 'Hoàn thành').map(({ row, snapshot }) => '- ' + row.title + ' — ' + staffName(row.ownerId) + '; ' + (isCarryoverWork(row, period.startDate) ? 'tồn từ kỳ trước; ' : 'phát sinh trong kỳ; ') + snapshot.progress + '%; ' + snapshot.status + '; hạn ban đầu ' + row.originalDueDate + ', hạn tại ngày chốt ' + (snapshot.effectiveDueDate ?? row.originalDueDate) + (snapshot.status === 'Trễ hạn' && snapshot.effectiveDueDate ? '; hạn thuộc ' + workWeekLabel(snapshot.effectiveDueDate) : '') + '.')),
     `
-6. Vướng mắc, rủi ro và hỗ trợ cần thiết`,
+7. Vướng mắc, rủi ro và hỗ trợ cần thiết`,
     lines(inPeriodIssues.map((issue: Issue) => `- [${issue.kind ?? 'ISSUE'} · ${issue.level} · ${issue.status ?? 'OPEN'}] ${issue.title}; phụ trách: ${issue.owner || 'chưa phân công'}; hạn: ${issue.dueDate || 'chưa đặt'}; ảnh hưởng: ${issue.impact || 'chưa cập nhật'}; hành động: ${issue.proposal}.`)),
     `
-7. Trọng tâm kỳ tiếp theo (${following.startDate} – ${following.endDate})`,
+8. Trọng tâm kỳ tiếp theo (${following.startDate} – ${following.endDate})`,
     lines([...nextWork.map(row => `- ${row.title} — ${staffName(row.ownerId)}; hạn ${row.currentDueDate ?? row.originalDueDate ?? 'chưa đặt'}.`), ...nextActions.map(issue => `- Hỗ trợ: ${issue.title} — ${issue.owner || 'chưa phân công'}; hạn ${issue.dueDate}.`)]),
   ].join('\n')
 }

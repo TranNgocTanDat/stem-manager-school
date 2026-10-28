@@ -13,6 +13,16 @@ export function currentWorkPeriod(now = new Date()) {
   return { year, week }
 }
 
+export function isCarryoverWork(work: { startDate?: string }, periodStart: string) {
+  return !!work.startDate && work.startDate < periodStart
+}
+
+export function workWeekLabel(dateValue: string) {
+  const [year, month, day] = dateValue.slice(0, 10).split('-').map(Number)
+  const period = currentWorkPeriod(new Date(year, month - 1, day, 12))
+  return 'Tuần ' + period.week + '/' + period.year
+}
+
 export function isoWeeksInYear(year: number) {
   const mondayOfWeekOne = (value: number) => { const jan4 = new Date(value, 0, 4); const day = jan4.getDay() || 7; return new Date(value, 0, 4 - (day - 1)) }
   return Math.round((mondayOfWeekOne(year + 1).getTime() - mondayOfWeekOne(year).getTime()) / 604800000)
@@ -63,9 +73,7 @@ export function reportCutoffDate(endDate: string, today = localDateISO()) {
 }
 
 export function isWorkInRange(work: { startDate?: string; completedDate?: string | null; createdAt?: string; period?: string; updates?: { updatedAt: string }[]; extensions?: { changeType?: string }[] }, startDate: string, endDate: string) {
-  const hasAdminCorrection = work.extensions?.some(item => item.changeType === 'ADMIN_CORRECTION') ?? false
-  const completedInRange = !!work.completedDate && work.completedDate >= startDate && work.completedDate <= endDate
-  if (work.startDate) return work.startDate <= endDate && (hasAdminCorrection || completedInRange || !work.createdAt || work.createdAt.slice(0, 10) <= endDate) && (!work.completedDate || work.completedDate >= startDate)
+  if (work.startDate) return work.startDate <= endDate && (!work.completedDate || work.completedDate >= startDate)
   if (!work.period) return false
   let periodRange: { startDate: string; endDate: string }
   if (/^\d{4}$/.test(work.period)) periodRange = workPeriodRange('year', Number(work.period), 1)
@@ -80,7 +88,7 @@ export function isWorkInRangeAsOf(work: { startDate?: string; completedDate?: st
   const hasAdminCorrection = work.extensions?.some(item => item.changeType === 'ADMIN_CORRECTION') ?? false
   const completedByCutoffInRange = !!work.completedDate && work.completedDate >= startDate && work.completedDate <= asOfDate
   return isWorkInRange(work, startDate, endDate)
-    && (hasAdminCorrection || completedByCutoffInRange || !work.createdAt || work.createdAt.slice(0, 10) <= asOfDate)
+    && (!!work.startDate || hasAdminCorrection || completedByCutoffInRange || !work.createdAt || work.createdAt.slice(0, 10) <= asOfDate)
 }
 
 export function effectiveWorkDueDate(work: { originalDueDate?: string; extensions?: { createdAt: string; newDueDate: string; changeType?: string }[] }, asOfDate: string) {
