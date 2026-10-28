@@ -126,6 +126,14 @@ export default function ReportWorkPage() {
     setSaving(true)
     try {
       await data.save('work', body)
+      if (editing) {
+        setSupportRequests(current => body.status === 'Cần hỗ trợ'
+          ? current.map(item => item.id === editing.id ? { ...item, ...body } : item)
+          : current.filter(item => item.id !== editing.id))
+        setSupportRequestsLoaded(true)
+      } else if (body.status === 'Cần hỗ trợ') {
+        void loadSupportRequests().then(requests => { setSupportRequests(requests); setSupportRequestsLoaded(true) }).catch(() => {})
+      }
       setOpen(false)
       const completedOutsideSelectedPeriod = form.status === 'Hoàn thành' && (form.completedDate < range.startDate || form.completedDate > range.endDate)
       if (completedOutsideSelectedPeriod) {
