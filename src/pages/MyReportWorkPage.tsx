@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { AlertCircle, CalendarDays, CheckCircle2, ClipboardList, Clock3, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, CalendarDays, CheckCircle2, ClipboardList, Clock3, Eye, RefreshCw, Search } from 'lucide-react'
 import { loadMyReportWork, reportPeriodLabel, updateMyReportWork, type MyWorkUpdate, type Work } from '../api/reportWork'
 import { apiErrorMessage } from '../api/client'
 import { Badge } from '../components/ui/badge'
@@ -28,6 +28,7 @@ export default function MyReportWorkPage() {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('ALL')
   const [selected, setSelected] = useState<Work | null>(null)
+  const [details, setDetails] = useState<Work | null>(null)
   const [draft, setDraft] = useState<Draft>(emptyDraft)
 
   const load = async (quiet = false) => {
@@ -48,12 +49,13 @@ export default function MyReportWorkPage() {
 
   const rows = useMemo(() => work.map(item => ({ item, snapshot: workSnapshot(item, localDateISO()) }))
     .filter(({ item, snapshot }) => {
-      const text = (item.title + ' ' + item.group + ' ' + item.impact).toLocaleLowerCase('vi')
+      const text = (item.title + ' ' + item.description + ' ' + item.expectedOutput + ' ' + item.group + ' ' + item.impact).toLocaleLowerCase('vi')
       const matchesQuery = text.includes(query.toLocaleLowerCase('vi'))
       const matchesFilter = filter === 'ALL'
         || (filter === 'OPEN' && snapshot.status !== 'Hoàn thành')
         || (filter === 'DONE' && snapshot.status === 'Hoàn thành')
         || (filter === 'LATE' && snapshot.status === 'Trễ hạn')
+        || (filter === 'HELP' && snapshot.status === 'Cần hỗ trợ')
       return matchesQuery && matchesFilter
     })
     .sort((a, b) => (a.snapshot.effectiveDueDate ?? '').localeCompare(b.snapshot.effectiveDueDate ?? '') || a.item.title.localeCompare(b.item.title, 'vi')),
@@ -92,8 +94,8 @@ export default function MyReportWorkPage() {
       toast('Công việc chưa bắt đầu cần để tiến độ 0%.', 'error')
       return
     }
-    if (draft.status === 'Hoàn thành' && !draft.impact.trim()) {
-      toast('Vui lòng ghi kết quả trước khi báo hoàn thành.', 'error')
+    if ((draft.status === 'Hoàn thành' || draft.status === 'Cần hỗ trợ') && !draft.impact.trim()) {
+      toast(draft.status === 'Hoàn thành' ? 'Vui lòng ghi kết quả trước khi báo hoàn thành.' : 'Vui lòng nêu rõ nội dung cần hỗ trợ.', 'error')
       return
     }
     setSaving(true)
@@ -138,7 +140,7 @@ export default function MyReportWorkPage() {
       </label>
       <label className="block text-xs font-medium text-slate-600">Trạng thái
         <Select className="mt-1" value={filter} onChange={event => setFilter(event.target.value)}>
-          <option value="ALL">Tất cả trạng thái</option><option value="OPEN">Chưa hoàn thành</option><option value="LATE">Trễ hạn</option><option value="DONE">Đã hoàn thành</option>
+          <option value="ALL">Tất cả trạng thái</option><option value="OPEN">Chưa hoàn thành</option><option value="HELP">Cần hỗ trợ</option><option value="LATE">Trễ hạn</option><option value="DONE">Đã hoàn thành</option>
         </Select>
       </label>
     </CardContent></Card>
@@ -164,7 +166,7 @@ export default function MyReportWorkPage() {
                 <h2 className="mt-2 text-base font-semibold text-slate-900">{item.title}</h2>
                 <p className="mt-1 text-xs text-slate-500">{reportPeriodLabel(item.period)}</p>
               </div>
-              {!completed && <Button size="sm" onClick={() => openUpdate(item)}>Cập nhật công việc</Button>}
+              <div className="flex shrink-0 gap-2"><Button size="sm" variant="outline" onClick={() => setDetails(item)}><Eye className="h-4 w-4"/>Chi tiết</Button>{!completed && <Button size="sm" onClick={() => openUpdate(item)}>Cập nhật công việc</Button>}</div>
             </div>
             <div className="grid gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3">
               <div className="flex items-center gap-2 text-slate-600"><CalendarDays className="h-4 w-4 text-slate-400" /><span>Hạn: <strong className={status === 'Trễ hạn' ? 'text-red-700' : 'text-slate-800'}>{formatDate(snapshot.effectiveDueDate)}</strong></span></div>
@@ -177,6 +179,27 @@ export default function MyReportWorkPage() {
       })}
     </div>}
 
+    <Dialog open={!!details} title="Chi tiết công việc" description={details?.title} onOpenChange={open => { if (!open) setDetails(null) }}>
+      <div className="max-h-[68vh] space-y-4 overflow-y-auto pr-1">
+        <div className="grid gap-2 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-2">
+          <p><span className="text-slate-500">Nhóm:</span> {details?.group || '—'}</p>
+          <p><span className="text-slate-500">Kỳ:</span> {details ? reportPeriodLabel(details.period) : '—'}</p>
+          <p><span className="text-slate-500">Ngày bắt đầu:</span> {formatDate(details?.startDate)}</p>
+          <p><span className="text-slate-500">Hạn ban đầu:</span> {formatDate(details?.originalDueDate)}</p>
+          <p><span className="text-slate-500">Hạn hiện tại:</span> {formatDate(details?.currentDueDate)}</p>
+          <p><span className="text-slate-500">Ngày hoàn thành:</span> {formatDate(details?.completedDate)}</p>
+        </div>
+        {details?.description ? <section><h3 className="font-semibold text-slate-900">Mô tả công việc</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">{details.description}</p></section> : <p className="text-sm text-slate-500">Công việc chưa có mô tả riêng.</p>}
+        {details?.expectedOutput ? <section><h3 className="font-semibold text-slate-900">Đầu ra mong đợi</h3><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">{details.expectedOutput}</p></section> : <p className="text-sm text-slate-500">Chưa thiết lập đầu ra mong đợi.</p>}
+        <section><h3 className="font-semibold text-slate-900">Lịch sử cập nhật</h3>
+          {details?.updates?.length ? <ol className="mt-2 space-y-3">{[...details.updates].reverse().map(update => <li key={update.id} className="relative border-l-2 border-red-100 pb-1 pl-4"><span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full bg-red-500"/><div className="flex flex-wrap items-start justify-between gap-2"><b className="text-sm">{update.progress}% · {update.status}</b><time className="text-xs text-slate-500">{formatDate(update.updatedAt)} {update.updatedAt.slice(11, 16)}</time></div>{update.note && <><p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{update.note}</p></>}<p className="mt-1 text-xs text-slate-500">Cập nhật bởi {update.updatedBy}</p></li>)}</ol> : <p className="mt-2 text-sm text-slate-500">Chưa có lịch sử cập nhật.</p>}
+        </section>
+        <section><h3 className="font-semibold text-slate-900">Lịch sử thay đổi hạn</h3>
+          {details?.extensions?.length ? <div className="mt-2 space-y-2">{[...details.extensions].reverse().map(change => <div key={change.id} className="rounded-lg border border-amber-100 bg-amber-50/60 p-3 text-sm"><b>{formatDate(change.previousDueDate)} → {formatDate(change.newDueDate)}</b><p className="mt-1 text-slate-600">{change.reason}</p><p className="mt-1 text-xs text-slate-500">{formatDate(change.createdAt)} · {change.extendedBy}</p></div>)}</div> : <p className="mt-2 text-sm text-slate-500">Chưa có thay đổi hạn.</p>}
+        </section>
+      </div>
+      <div className="mt-4 flex justify-end border-t border-slate-100 pt-3"><Button variant="outline" onClick={() => setDetails(null)}>Đóng</Button></div>
+    </Dialog>
     <Dialog open={!!selected} title="Cập nhật công việc" description={selected?.title} onOpenChange={open => { if (!open && !saving) setSelected(null) }}>
       <form onSubmit={event => void submit(event)} className="space-y-4">
         <label className="block text-sm font-medium">Trạng thái
@@ -189,8 +212,8 @@ export default function MyReportWorkPage() {
           <Input className="mt-1" type="number" min={draft.status === 'Chưa bắt đầu' ? 0 : 0} max={draft.status === 'Hoàn thành' ? 100 : 99} value={draft.status === 'Hoàn thành' ? 100 : draft.progress} disabled={draft.status === 'Hoàn thành' || draft.status === 'Chưa bắt đầu'} onChange={event => setDraft(current => ({ ...current, progress: event.target.value }))} />
         </label>
         <label className="block text-sm font-medium">Kết quả / ghi chú
-          <Textarea className="mt-1" maxLength={2000} required={draft.status === 'Hoàn thành'} placeholder="Mô tả tiến độ, kết quả đạt được hoặc nội dung cần hỗ trợ…" value={draft.impact} onChange={event => setDraft(current => ({ ...current, impact: event.target.value }))} />
-          <span className="mt-1 block text-xs font-normal text-slate-500">Bắt buộc ghi kết quả khi chuyển sang Hoàn thành. Ngày hoàn thành được hệ thống ghi nhận tự động.</span>
+          <Textarea className="mt-1" maxLength={2000} required={draft.status === 'Hoàn thành' || draft.status === 'Cần hỗ trợ'} placeholder={draft.status === 'Cần hỗ trợ' ? "Nêu khó khăn và hỗ trợ cần thiết…" : "Mô tả tiến độ hoặc kết quả đạt được…" } value={draft.impact} onChange={event => setDraft(current => ({ ...current, impact: event.target.value }))} />
+          <span className="mt-1 block text-xs font-normal text-slate-500">Bắt buộc ghi kết quả khi hoàn thành hoặc mô tả khó khăn khi cần hỗ trợ. Ngày hoàn thành được hệ thống ghi nhận tự động.</span>
         </label>
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
           <Button type="button" variant="outline" disabled={saving} onClick={() => setSelected(null)}>Hủy</Button>
