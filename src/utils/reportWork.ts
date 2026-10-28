@@ -23,6 +23,7 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
   const today = localDateISO()
   const phase = reportPeriodPhase(period.startDate, period.endDate, today)
   const cutoffDate = reportCutoffDate(period.endDate, today)
+  const closedPeriod = phase === 'past'
   const scopedWork = state.work.filter(row => isWorkInRangeAsOf(row, period.startDate, period.endDate, phase === 'future' ? today : cutoffDate))
   if (phase === 'future') {
     const plannedGoals = filterByPeriod(state.goals, '', period)
@@ -44,9 +45,10 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
       lines(plannedActions.map(issue => '- ' + issue.title + ' — phụ trách: ' + (issue.owner || 'chưa phân công') + '; hạn dự kiến ' + issue.dueDate + '.')),
     ].join(String.fromCharCode(10) + String.fromCharCode(10))
   }
-  const work = scopedWork.map(row => ({ row, snapshot: workSnapshot(row, cutoffDate) }))
+  const work = scopedWork.map(row => ({ row, snapshot: workSnapshot(row, cutoffDate, { closedPeriod }) }))
   const completedInPeriod = work.filter(({ snapshot }) => snapshot.completedDate && snapshot.completedDate >= period.startDate && snapshot.completedDate <= cutoffDate)
   const lateAtEnd = work.filter(({ snapshot }) => snapshot.status === 'Trễ hạn')
+  const openAtCutoff = work.filter(({ snapshot }) => snapshot.status !== 'Hoàn thành')
   const kpis = filterByPeriod(state.kpis, '', period)
   const goals = filterByPeriod(state.goals, '', period)
   const openIssues = state.issues.filter(issue => !['RESOLVED', 'CLOSED'].includes(issue.status ?? 'OPEN'))
@@ -74,7 +76,7 @@ export function buildReportText(state: ReportState, period: ReportPeriod) {
     `Thời gian: ${period.startDate} – ${period.endDate} | Chốt dữ liệu đến: ${cutoffDate}`,
     `
 1. Tóm tắt điều hành`,
-    `- Đầu việc trong kỳ: ${work.length}; hoàn thành trong kỳ đến ngày chốt: ${completedInPeriod.length}; trễ tại ngày chốt: ${lateAtEnd.length}.`,
+    `- Đầu việc trong kỳ: ${work.length}; hoàn thành trong kỳ đến ngày chốt: ${completedInPeriod.length}; còn mở tại ngày chốt: ${openAtCutoff.length}; trễ tại ngày chốt: ${lateAtEnd.length}.`,
     '- Kết quả hạn trong ' + completedInPeriod.length + ' việc hoàn thành: ban đầu đúng hạn ' + onTimeOriginal + '; đúng hạn sau gia hạn ' + onTimeExtended + '; đúng hạn theo hạn rút ngắn ' + onTimeShortened + '; đúng hạn sau điều chỉnh bởi ADMIN ' + onTimeAdjusted + '; hoàn thành trễ ' + lateCompleted + '. Có ' + extensions + ' lần gia hạn, ' + shortenings + ' lần rút ngắn hạn, ' + resets + ' lần khôi phục hạn ban đầu và ' + adjustments + ' lần điều chỉnh hạn ADMIN trong phạm vi báo cáo.',
     `- Chi tiết điều chỉnh hạn ADMIN`,
     lines(adjustmentLines),

@@ -91,7 +91,7 @@ export function effectiveWorkDueDate(work: { originalDueDate?: string; extension
   return eligibleChanges[eligibleChanges.length - 1]?.newDueDate ?? work.originalDueDate
 }
 
-export function workSnapshot(work: { status: string; progress: number; originalDueDate?: string; currentDueDate?: string; completedDate?: string | null; updates?: { updatedAt: string; status: string; progress: number }[]; extensions?: { createdAt: string; newDueDate: string; changeType?: string }[] }, asOfDate: string) {
+export function workSnapshot(work: { status: string; progress: number; originalDueDate?: string; currentDueDate?: string; completedDate?: string | null; updates?: { updatedAt: string; status: string; progress: number }[]; extensions?: { createdAt: string; newDueDate: string; changeType?: string }[] }, asOfDate: string, options: { closedPeriod?: boolean } = {}) {
   const history = [...(work.updates ?? [])].filter(update => update.updatedAt.slice(0, 10) <= asOfDate).sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
   const last = history[history.length - 1]
   let completionEventDate: string | undefined
@@ -126,9 +126,9 @@ export function workSnapshot(work: { status: string; progress: number; originalD
     else if ((latestDeadlineChange?.changeType === 'EXTENSION' || latestDeadlineChange?.changeType === undefined) && latestDeadlineChange && work.originalDueDate && completedDate && completedDate > work.originalDueDate) deadlineResult = 'Đúng hạn sau gia hạn'
     else deadlineResult = 'Đúng hạn ban đầu'
   } else {
-    deadlineResult = dueDate && dueDate < asOfDate ? 'Quá hạn' : 'Trong hạn'
+    deadlineResult = dueDate && (options.closedPeriod ? dueDate <= asOfDate : dueDate < asOfDate) ? 'Quá hạn' : 'Trong hạn'
   }
-  const late = !completedByCutoff && dueDate !== undefined && dueDate < asOfDate
+  const late = !completedByCutoff && dueDate !== undefined && (options.closedPeriod ? dueDate <= asOfDate : dueDate < asOfDate)
   return { status: late ? 'Trễ hạn' : status, progress, deadlineResult, effectiveDueDate: dueDate, completedDate: completedDate ?? null }
 }
 

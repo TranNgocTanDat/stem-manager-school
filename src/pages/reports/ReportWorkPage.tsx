@@ -55,14 +55,15 @@ export default function ReportWorkPage() {
   const todayDate = today()
   const phase = reportPeriodPhase(range.startDate, range.endDate, todayDate)
   const futurePeriod = phase === 'future'
+  const closedPeriod = phase === 'past'
   const snapshotDate = reportCutoffDate(range.endDate, todayDate)
   const rows = useMemo(() => data.work.filter(work => isWorkInRangeAsOf(work, range.startDate, range.endDate, futurePeriod ? todayDate : snapshotDate))
     .filter(work => groupFilter === 'ALL' || work.groupId === groupFilter || work.group === data.workGroups.find(group => group.id === groupFilter)?.name)
     .filter(work => (work.title + ' ' + work.group + ' ' + work.impact).toLocaleLowerCase('vi').includes(query.toLocaleLowerCase('vi')))
-    .map(work => ({ work, snapshot: futurePeriod ? null : workSnapshot(work, snapshotDate) }))
+    .map(work => ({ work, snapshot: futurePeriod ? null : workSnapshot(work, snapshotDate, { closedPeriod }) }))
     .filter(row => futurePeriod || statusFilter === 'ALL' || row.snapshot?.status === statusFilter)
     .sort((a, b) => (a.snapshot?.effectiveDueDate ?? effectiveWorkDueDate(a.work, snapshotDate) ?? '').localeCompare(b.snapshot?.effectiveDueDate ?? effectiveWorkDueDate(b.work, snapshotDate) ?? '') || a.work.title.localeCompare(b.work.title, 'vi')),
-  [data.work, data.workGroups, range.startDate, range.endDate, snapshotDate, futurePeriod, todayDate, groupFilter, query, statusFilter])
+  [data.work, data.workGroups, range.startDate, range.endDate, snapshotDate, futurePeriod, closedPeriod, todayDate, groupFilter, query, statusFilter])
   const stats = futurePeriod
     ? { total: rows.length, completed: '—', late: '—', changes: '—', extensionCount: 0, shorteningCount: 0, resetCount: 0, adjustmentCount: 0 }
     : (() => {
