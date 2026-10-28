@@ -15,6 +15,7 @@ import RegionManager from './components/RegionManager'
 import Users from './pages/Users'
 import Holidays from './pages/Holidays'
 import ReportWorkspace from './pages/ReportWorkspace'
+import MyReportWorkPage from './pages/MyReportWorkPage'
 import ReportOverviewPage from './pages/reports/ReportOverviewPage'
 import ReportStaffPage from './pages/reports/ReportStaffPage'
 import ReportWorkPage from './pages/reports/ReportWorkPage'
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
     { path: 'curriculum/stem', element: <CurriculumStem /> },
     { path: 'curriculum/digital', element: <CurriculumDigital /> },
     { path: 'settings', element: <Settings /> },
+    { path: 'my-work', element: <MyReportWorkPage /> },
     { path: 'reports', element: <ReportWorkspace />, children: [
       { index: true, element: <ReportOverviewPage /> },
       { path: 'staff', element: <ReportStaffPage /> },

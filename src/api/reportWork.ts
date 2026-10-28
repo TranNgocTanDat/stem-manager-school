@@ -6,6 +6,7 @@ export type Staff = { id: string; name: string; role: string; scope: string; out
 export type WorkUpdate = { id: string; updatedAt: string; progress: number; status: ReportStatus; note: string; updatedBy: string }
 export type WorkExtension = { id: string; createdAt: string; previousDueDate: string; newDueDate: string; reason: string; extendedBy: string; changeType?: 'EXTENSION' | 'SHORTENING' | 'RESET' | 'ADMIN_CORRECTION' }
 export type Work = { id: string; period: string; group: string; groupId?: string; title: string; ownerId: string; progress: number; status: ReportStatus; impact: string; startDate: string; originalDueDate: string; currentDueDate: string; completedDate?: string | null; createdAt?: string; deadlineResult?: string; updates?: WorkUpdate[]; extensions?: WorkExtension[] }
+export type MyWorkUpdate = { progress: number; status: 'Chưa bắt đầu' | 'Đang thực hiện' | 'Hoàn thành' | 'Cần hỗ trợ'; impact: string }
 export type WorkGroup = { id: string; name: string; active: boolean }
 export type Goal = { id: string; period: string; title: string; output: string; owner: string; progress: number; status: ReportStatus }
 export type KpiKey = 'schools' | 'teachers' | 'programs' | 'ppct' | 'lms' | 'issues'
@@ -33,6 +34,16 @@ export async function loadReportWork(): Promise<ReportState> {
   return {
     staff, work, kpis, goals, issues, workGroups,
   }
+}
+
+export async function loadMyReportWork(): Promise<Work[]> {
+  const response = await api.get('/report-work/my-work')
+  return resultOf<Work[]>(response.data) ?? []
+}
+
+export async function updateMyReportWork(id: string, update: MyWorkUpdate): Promise<Work> {
+  const response = await api.patch('/report-work/my-work/' + encodeURIComponent(id), update)
+  return resultOf<Work>(response.data)
 }
 
 export async function saveReportItem(collection: ReportCollection, item: ReportItem): Promise<ReportItem> {

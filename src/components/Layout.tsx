@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigation } from 'react-router-dom'
-import { AlertTriangle, BookOpen, CalendarDays, ChevronLeft, Cpu, FileBarChart2, Gauge, House, Layers, ListChecks, MapPin, Menu, MoreHorizontal, School, Target, Users, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BookOpen, CalendarDays, ChevronLeft, Cpu, FileBarChart2, Gauge, House, Layers, ListChecks, MapPin, Menu, MoreHorizontal, School, Target, Users, X, ClipboardList, type LucideIcon } from 'lucide-react'
 import { hasAccessToken, refreshAppData } from '../api/data'
 import { api, apiErrorMessage, clearTokens, resultOf, saveTokens } from '../api/client'
 import { useAppStore } from '../stores/useAppStore'
@@ -42,6 +42,7 @@ const navIcons: Record<string, LucideIcon> = {
   'Mục tiêu': Target,
   'Vướng mắc': AlertTriangle,
   'Báo cáo': FileBarChart2,
+  'Việc của tôi': ClipboardList,
 }
 function NavIcon({ label }: { label: string }) {
   const Icon = navIcons[label] ?? BookOpen
@@ -50,6 +51,9 @@ function NavIcon({ label }: { label: string }) {
 type CurrentUser = { username?: string; email?: string; firstName?: string; lastName?: string }
 const normalizedRoles = (user: { roles?: string[] } | null) => (user?.roles ?? []).map(role => role.replace(/^ROLE_/i, '').trim().toUpperCase())
 const hasRole = (user: { roles?: string[] } | null, role: string) => normalizedRoles(user).includes(role)
+const reportWorkOnly = (user: { roles?: string[] } | null) => hasRole(user, 'REPORT_WORK') && !hasRole(user, 'ADMIN') && !hasRole(user, 'ADMIN_SCHOOL')
+const reportMemberOnly = (user: { roles?: string[] } | null) => hasRole(user, 'REPORT_MEMBER') && !hasRole(user, 'ADMIN') && !hasRole(user, 'REPORT_WORK') && !hasRole(user, 'ADMIN_SCHOOL') && !hasRole(user, 'USER')
+const memberNavigation = [{ label: 'Công việc cá nhân', links: [{ to: '/my-work', label: 'Việc của tôi', end: true }] }]
 const reportNavigation = [{ label: 'Báo cáo công việc', links: [
   { to: '/reports', label: 'Tổng quan báo cáo', end: true }, { to: '/reports/staff', label: 'Nhân sự' },
   { to: '/reports/work', label: 'Công việc' }, { to: '/reports/groups', label: 'Nhóm công việc' }, { to: '/reports/kpi', label: 'KPI' },
@@ -89,9 +93,10 @@ export default function Layout() {
       setAuthState('checking')
       void loadCurrentUser().then(async user => {
         if (!user) throw new Error('Không tải được hồ sơ và quyền tài khoản.')
-        if (!hasRole(user, 'REPORT_WORK') || hasRole(user, 'ADMIN') || hasRole(user, 'ADMIN_SCHOOL')) await refreshAppData()
+        if (!reportWorkOnly(user) && !reportMemberOnly(user)) await refreshAppData()
         setSyncError(''); setAuthState('ready')
-        if (hasRole(user, 'REPORT_WORK') && !hasRole(user, 'ADMIN') && !hasRole(user, 'ADMIN_SCHOOL')) navigate('/reports', { replace: true })
+        if (reportMemberOnly(user)) navigate('/my-work', { replace: true })
+        else if (reportWorkOnly(user)) navigate('/reports', { replace: true })
       }).catch(e => { clearTokens(); useAppStore.getState().reset(); setCurrentUser(null); setAuthError(apiErrorMessage(e)); setAuthState('login') })
     }
     const logout = () => { clearTokens(); useAppStore.getState().reset(); setCurrentUser(null); setAuthState('login') }
@@ -129,23 +134,25 @@ export default function Layout() {
       const user = auth.userResponse ?? await loadCurrentUser()
       if (!user) throw new Error('Đăng nhập thành công nhưng không tải được hồ sơ và role tài khoản.')
       setCurrentUser(user)
-      if (!hasRole(user, 'REPORT_WORK') || hasRole(user, 'ADMIN') || hasRole(user, 'ADMIN_SCHOOL')) await refreshAppData()
+      if (!reportWorkOnly(user) && !reportMemberOnly(user)) await refreshAppData()
       setAuthState('ready'); setPassword('')
-      if (hasRole(user, 'REPORT_WORK') && !hasRole(user, 'ADMIN') && !hasRole(user, 'ADMIN_SCHOOL')) navigate('/reports', { replace: true })
+      if (reportMemberOnly(user)) navigate('/my-work', { replace: true })
+        else if (reportWorkOnly(user)) navigate('/reports', { replace: true })
     } catch (e) { clearTokens(); setAuthError(apiErrorMessage(e)); setAuthState('login') }
     finally { setBusy(false) }
   }
   const displayName = [currentUser?.firstName, currentUser?.lastName].filter(Boolean).join(' ') || currentUser?.username || 'Người dùng'
   const isAdmin = hasRole(currentUser, 'ADMIN')
-  const isReportOnly = hasRole(currentUser, 'REPORT_WORK') && !isAdmin
+  const isReportOnly = reportWorkOnly(currentUser)
+  const isReportMember = reportMemberOnly(currentUser)
   const isSchoolAdminOnly = hasRole(currentUser, 'ADMIN_SCHOOL') && !isAdmin
   const inReportArea = location.pathname.startsWith('/reports')
-  const visibleGroups = inReportArea || isReportOnly
+  const visibleGroups = isReportMember ? memberNavigation : inReportArea || isReportOnly
     ? reportNavigation
     : groups.map(group => ({ ...group, links: group.links.filter(link => link.to !== '/users' || isAdmin) })).filter(group => group.links.length > 0)
   if (authState === 'checking') return <AppLoadingScreen>{location.pathname === '/' ? <DashboardSkeleton /> : location.pathname === '/schools' ? <SchoolsListSkeleton /> : null}</AppLoadingScreen>
   if (authState === 'login') return <div className="grid min-h-screen place-items-center bg-slate-50 p-4"><Card className="w-full max-w-md border-red-100"><CardContent className="p-6"><div className="mb-5"><div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-red-700 font-bold text-white">S</div><h1 className="text-xl font-bold text-slate-900">Đăng nhập hệ thống</h1><p className="mt-1 text-sm text-slate-600">Dữ liệu được tải và lưu trên backend.</p></div><form onSubmit={e => void signIn(e)} className="space-y-4"><label className="block text-sm font-medium">Email<Input className="mt-1" type="email" required autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-medium">Mật khẩu<Input className="mt-1" type="password" required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{authError&&<p role="alert" className="text-sm text-red-700">{authError}</p>}<Button type="submit" className="w-full" loading={busy} loadingText="Đang đăng nhập…">Đăng nhập</Button></form></CardContent></Card></div>
-  if (authState === 'ready' && ((isReportOnly && !inReportArea) || ((isSchoolAdminOnly || (!isAdmin && !isReportOnly)) && inReportArea))) return <Navigate to={isReportOnly ? '/reports' : '/'} replace />
+  if (authState === 'ready' && ((isReportMember && location.pathname !== '/my-work') || (!isReportMember && location.pathname === '/my-work') || (isReportOnly && !inReportArea) || ((isSchoolAdminOnly || (!isAdmin && !isReportOnly && !isReportMember)) && inReportArea))) return <Navigate to={isReportMember ? '/my-work' : isReportOnly ? '/reports' : '/'} replace />
   return (
     <div className="min-h-screen bg-slate-50 md:flex">
       {(routeLoading || navigation.state !== 'idle') && <div role="progressbar" aria-label="Đang chuyển trang" className="fixed inset-x-0 top-0 z-50 h-1 overflow-hidden bg-red-100"><div className="h-full w-2/5 animate-[page-loading_900ms_ease-in-out_infinite] rounded-full bg-red-700" /></div>}
@@ -154,8 +161,8 @@ export default function Layout() {
         <div className={`flex min-h-[5.25rem] items-center gap-3 px-4 py-4 ${sidebarCollapsed ? 'md:justify-center md:px-2' : ''}`}>
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-lg font-bold">S</div>
           <div className={`min-w-0 flex-1 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
-            <h1 className="text-sm font-semibold tracking-tight">{inReportArea ? 'Báo cáo công việc' : 'STEM & Công dân số'}</h1>
-            <p className="mt-0.5 text-xs text-red-100">{inReportArea ? 'Chuyên môn – Vận hành' : 'Quản lý chương trình học'}</p>
+            <h1 className="text-sm font-semibold tracking-tight">{inReportArea || isReportOnly || isReportMember ? 'Báo cáo công việc' : 'STEM & Công dân số'}</h1>
+            <p className="mt-0.5 text-xs text-red-100">{inReportArea || isReportOnly || isReportMember ? (isReportMember ? 'Công việc được giao' : 'Chuyên môn – Vận hành') : 'Quản lý chương trình học'}</p>
           </div>
           <button type="button" title={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'} aria-label={sidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'} onClick={() => setSidebarCollapsed(value => !value)} className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white md:flex">
             <ChevronLeft aria-hidden="true" className={`h-4 w-4 transition-transform ${sidebarCollapsed ? 'rotate-180' : ''}`} />
@@ -200,7 +207,7 @@ export default function Layout() {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur md:hidden">
           <button type="button" aria-label="Mở menu điều hướng" onClick={() => setMobileOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"><Menu aria-hidden="true" className="h-5 w-5" /></button>
-          <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{inReportArea ? 'Báo cáo công việc' : 'STEM & Công dân số'}</p><p className="text-[11px] text-slate-500">{inReportArea ? 'Chuyên môn – Vận hành' : 'Quản lý chương trình học'}</p></div>
+          <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{inReportArea || isReportOnly || isReportMember ? 'Báo cáo công việc' : 'STEM & Công dân số'}</p><p className="text-[11px] text-slate-500">{inReportArea || isReportOnly || isReportMember ? (isReportMember ? 'Công việc được giao' : 'Chuyên môn – Vận hành') : 'Quản lý chương trình học'}</p></div>
         </header>
         <main className="min-w-0 p-4 sm:p-6 lg:p-8"><div className="mx-auto w-full max-w-7xl">{syncError && <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{syncError}</div>}<Outlet /></div></main>
       </div>
