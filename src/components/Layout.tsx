@@ -154,10 +154,10 @@ export default function Layout() {
   if (authState === 'login') return <div className="grid min-h-screen place-items-center bg-slate-50 p-4"><Card className="w-full max-w-md border-red-100"><CardContent className="p-6"><div className="mb-5"><div className="mb-2 flex h-10 w-10 items-center justify-center rounded-xl bg-red-700 font-bold text-white">S</div><h1 className="text-xl font-bold text-slate-900">Đăng nhập hệ thống</h1><p className="mt-1 text-sm text-slate-600">Dữ liệu được tải và lưu trên backend.</p></div><form onSubmit={e => void signIn(e)} className="space-y-4"><label className="block text-sm font-medium">Email<Input className="mt-1" type="email" required autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-sm font-medium">Mật khẩu<Input className="mt-1" type="password" required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>{authError&&<p role="alert" className="text-sm text-red-700">{authError}</p>}<Button type="submit" className="w-full" loading={busy} loadingText="Đang đăng nhập…">Đăng nhập</Button></form></CardContent></Card></div>
   if (authState === 'ready' && ((isReportMember && location.pathname !== '/my-work') || (!isReportMember && location.pathname === '/my-work') || (isReportOnly && !inReportArea) || ((isSchoolAdminOnly || (!isAdmin && !isReportOnly && !isReportMember)) && inReportArea))) return <Navigate to={isReportMember ? '/my-work' : isReportOnly ? '/reports' : '/'} replace />
   return (
-    <div className={inReportArea ? 'min-h-screen bg-slate-100 md:flex' : 'min-h-screen bg-slate-50 md:flex'}>
+    <div className={inReportArea ? 'report-shell min-h-screen md:flex' : 'min-h-screen bg-slate-50 md:flex'}>
       {(routeLoading || navigation.state !== 'idle') && <div role="progressbar" aria-label="Đang chuyển trang" className={`fixed inset-x-0 top-0 z-50 h-1 overflow-hidden ${inReportArea ? 'bg-indigo-100' : 'bg-red-100'}`}><div className={`h-full w-2/5 animate-[page-loading_900ms_ease-in-out_infinite] rounded-full ${inReportArea ? 'bg-indigo-700' : 'bg-red-700'}`} /></div>}
       {mobileOpen && <button aria-label="Đóng thanh điều hướng" className="fixed inset-0 z-40 bg-slate-950/40 md:hidden" onClick={() => setMobileOpen(false)} />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col overflow-hidden bg-gradient-to-b ${inReportArea ? 'from-slate-900 via-indigo-950 to-indigo-900' : 'from-red-800 to-red-700'} text-white shadow-xl transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0 md:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'md:w-[5.25rem]' : 'md:w-64'}`}>
+      <aside className={`${inReportArea ? 'report-sidebar' : 'bg-gradient-to-b from-red-800 to-red-700'} fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col overflow-hidden text-white shadow-xl transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0 md:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'md:w-[5.25rem]' : 'md:w-64'}`}>
         <div className={`flex min-h-[5.25rem] items-center gap-3 px-4 py-4 ${sidebarCollapsed ? 'md:justify-center md:px-2' : ''}`}>
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-lg font-bold">S</div>
           <div className={`min-w-0 flex-1 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
@@ -183,7 +183,7 @@ export default function Layout() {
           </div>)}
         </nav>
         <div className={`relative border-t border-white/15 px-3 py-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
-          {accountMenuOpen && <div className="absolute bottom-full left-4 right-4 mb-2 rounded-xl border border-slate-200 bg-white p-1.5 text-slate-700 shadow-xl md:left-0 md:right-0">
+          {accountMenuOpen && <div className={`absolute bottom-full left-4 right-4 mb-2 rounded-xl border border-slate-200 bg-white p-1.5 text-slate-700 shadow-xl md:left-0 md:right-0 ${inReportArea ? 'report-account-popover' : ''}`}>
             <NavLink to="/settings" onClick={() => setAccountMenuOpen(false)} className={({ isActive }) => `block rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-red-50 font-semibold text-red-800' : 'hover:bg-slate-100'}`}>
               Dữ liệu · Nguồn dữ liệu backend
             </NavLink>
@@ -205,7 +205,7 @@ export default function Layout() {
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur md:hidden">
+        <header className={`sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur md:hidden ${inReportArea ? 'report-mobile-header' : ''}`}>
           <button type="button" aria-label="Mở menu điều hướng" onClick={() => setMobileOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"><Menu aria-hidden="true" className="h-5 w-5" /></button>
           <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{inReportArea || isReportOnly || isReportMember ? 'Báo cáo công việc' : 'STEM & Công dân số'}</p><p className="text-[11px] text-slate-500">{inReportArea || isReportOnly || isReportMember ? (isReportMember ? 'Công việc được giao' : 'Chuyên môn – Vận hành') : 'Quản lý chương trình học'}</p></div>
         </header>
