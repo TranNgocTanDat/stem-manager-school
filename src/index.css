@@ -29,11 +29,11 @@
 .report-theme tbody tr:hover { background-color: #eef2ff; }
 .report-shell {
   isolation: isolate;
-  background-color: #f1f5f9;
+  background-color: #eaf0f8;
   background-image:
-    radial-gradient(ellipse at 84% 0%, rgb(129 140 248 / 16%), transparent 36rem),
-    radial-gradient(ellipse at 0% 42%, rgb(56 189 248 / 9%), transparent 32rem),
-    linear-gradient(145deg, #f8fafc 0%, #eef2ff 52%, #f8fafc 100%);
+    radial-gradient(ellipse at 82% 5%, rgb(129 140 248 / 24%), transparent 40rem),
+    radial-gradient(ellipse at 4% 48%, rgb(56 189 248 / 14%), transparent 34rem),
+    linear-gradient(145deg, #f5f8fc 0%, #e9eff9 48%, #f4f7fc 100%);
 }
 .report-sidebar {
   border-right: 1px solid rgb(255 255 255 / 14%);
@@ -63,25 +63,49 @@
 }
 .report-theme [data-slot="card"] {
   position: relative;
-  border-color: rgb(255 255 255 / 88%);
-  background: linear-gradient(145deg, rgb(255 255 255 / 88%), rgb(248 250 252 / 72%));
-  box-shadow: 0 10px 28px rgb(30 41 59 / 7%), 0 2px 5px rgb(30 41 59 / 4%), inset 0 1px rgb(255 255 255 / 96%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
+  --glass-accent: 99 102 241;
+  border-color: rgb(255 255 255 / 94%);
+  background:
+    radial-gradient(ellipse at 0% 0%, rgb(var(--glass-accent) / 11%), transparent 58%),
+    linear-gradient(135deg, rgb(255 255 255 / 82%), rgb(255 255 255 / 68%) 52%, rgb(238 242 255 / 64%));
+  box-shadow: 0 18px 42px rgb(30 41 59 / 10%), 0 4px 12px rgb(30 41 59 / 5%), inset 0 1px rgb(255 255 255 / 98%), inset 0 -1px rgb(255 255 255 / 32%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
   transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 .report-theme [data-slot="card"]::before {
   position: absolute;
   inset: 0 0 auto;
-  height: 1px;
+  height: 2px;
   border-radius: inherit;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 98%), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--glass-accent) / 48%), rgb(255 255 255 / 98%), rgb(var(--glass-accent) / 38%), transparent);
   content: "";
   pointer-events: none;
 }
 .report-theme [data-slot="card"]:hover {
-  border-color: rgb(199 210 254 / 85%);
-  box-shadow: 0 14px 34px rgb(30 41 59 / 9%), 0 3px 8px rgb(30 41 59 / 5%), inset 0 1px rgb(255 255 255 / 98%);
+  border-color: rgb(165 180 252 / 90%);
+  box-shadow: 0 22px 48px rgb(30 41 59 / 13%), 0 5px 14px rgb(30 41 59 / 7%), inset 0 1px rgb(255 255 255 / 98%);
+  transform: translateY(-1px);
+}
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-violet-50"]) { --glass-accent: 139 92 246; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-blue-50"]) { --glass-accent: 59 130 246; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-cyan-50"]) { --glass-accent: 6 182 212; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-emerald-50"]) { --glass-accent: 16 185 129; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-amber-50"]) { --glass-accent: 245 158 11; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-red-50"]) { --glass-accent: 239 68 68; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-orange-50"]) { --glass-accent: 249 115 22; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-indigo-50"]) { --glass-accent: 99 102 241; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-slate-100"]) { --glass-accent: 100 116 139; }
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-violet-50"]),
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-blue-50"]),
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-cyan-50"]),
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-emerald-50"]),
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-amber-50"]),
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-red-50"]),
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-orange-50"]),
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-indigo-50"]),
+.report-theme [data-slot="card"]:has(> [data-slot="card-content"] > span[class*="bg-slate-100"]) {
+  border-color: rgb(var(--glass-accent) / 30%);
 }
 .report-theme [data-slot="card"][class*="bg-amber"] {
   border-color: rgb(252 211 77 / 48%);
@@ -100,6 +124,18 @@
 }
 .report-theme [role="tab"][aria-selected="false"]:hover {
   background: rgb(238 242 255 / 78%);
+}
+.report-theme button[class*="bg-background"] {
+  border-color: rgb(255 255 255 / 94%);
+  background: linear-gradient(135deg, rgb(255 255 255 / 86%), rgb(241 245 249 / 66%));
+  box-shadow: 0 5px 14px rgb(30 41 59 / 8%), inset 0 1px rgb(255 255 255 / 96%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  backdrop-filter: blur(14px) saturate(145%);
+}
+.report-theme button[class*="bg-background"]:hover {
+  border-color: rgb(165 180 252 / 80%);
+  background: linear-gradient(135deg, rgb(255 255 255 / 96%), rgb(238 242 255 / 82%));
+  box-shadow: 0 8px 20px rgb(30 41 59 / 11%), inset 0 1px rgb(255 255 255 / 98%);
 }
 .report-theme [role="dialog"]:not([aria-modal="true"]) {
   border-color: rgb(255 255 255 / 88%);
@@ -160,10 +196,13 @@
     box-shadow: 0 20px 55px rgb(0 0 0 / 36%), inset 0 1px rgb(255 255 255 / 7%);
   }
   .report-theme [data-slot="card"] {
+    --glass-accent: 129 140 248;
     border-color: rgb(148 163 184 / 22%);
-    background: linear-gradient(145deg, rgb(30 41 59 / 88%), rgb(15 23 42 / 80%));
+    background:
+      radial-gradient(ellipse at 0% 0%, rgb(var(--glass-accent) / 13%), transparent 58%),
+      linear-gradient(145deg, rgb(30 41 59 / 88%), rgb(15 23 42 / 80%));
     color: #e2e8f0;
-    box-shadow: 0 12px 30px rgb(0 0 0 / 18%), inset 0 1px rgb(255 255 255 / 7%);
+    box-shadow: 0 18px 42px rgb(0 0 0 / 24%), inset 0 1px rgb(255 255 255 / 10%);
   }
   .report-theme [data-slot="card"]::before { background: linear-gradient(90deg, transparent, rgb(255 255 255 / 24%), transparent); }
   .report-theme [data-slot="card"][class*="bg-amber"] {
@@ -176,6 +215,12 @@
   }
   .report-theme [role="tab"][aria-selected="false"] { color: #cbd5e1; }
   .report-theme [role="tab"][aria-selected="false"]:hover { background: rgb(51 65 85 / 72%); color: #f8fafc; }
+  .report-theme button[class*="bg-background"] {
+    border-color: rgb(148 163 184 / 23%);
+    background: linear-gradient(135deg, rgb(51 65 85 / 82%), rgb(30 41 59 / 76%));
+    box-shadow: 0 6px 16px rgb(0 0 0 / 18%), inset 0 1px rgb(255 255 255 / 8%);
+  }
+  .report-theme button[class*="bg-background"]:hover { background: linear-gradient(135deg, rgb(71 85 105 / 90%), rgb(49 46 129 / 74%)); }
   .report-shell [role="dialog"][aria-modal="true"] {
     border-color: rgb(148 163 184 / 24%);
     background: linear-gradient(145deg, rgb(30 41 59 / 97%), rgb(15 23 42 / 96%));
