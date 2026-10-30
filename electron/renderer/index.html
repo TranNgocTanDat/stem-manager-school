@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>STEM Manager · Tool Zalo</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="brand"><div class="brand-mark">S</div><div><div class="brand-name">STEM Manager</div><div class="brand-caption">Trợ lý báo bài Zalo PC</div></div></header>
+    <section class="status-card" aria-live="polite"><span id="status-dot" class="status-dot" aria-hidden="true"></span><div class="status-copy"><strong id="status-title">Đang kiểm tra tool…</strong><span id="status-detail">Ứng dụng sẽ chạy tool trên máy này.</span></div></section>
+    <div id="error-message" class="error-message" role="alert" hidden></div>
+    <section class="actions" aria-label="Điều khiển tool"><button id="start-button" class="button button-primary" type="button">Chạy tool</button><button id="stop-button" class="button button-secondary" type="button" disabled>Dừng tool</button></section>
+    <section class="steps"><h1>Sử dụng</h1><ol>
+      <li>Mở Zalo PC và đăng nhập trước.</li>
+      <li>Bấm <strong>Chạy tool</strong>, sau đó mở website STEM Manager.</li>
+      <li>Bấm <strong>Mở nhóm &amp; dán vào Zalo PC</strong> ở màn hình báo bài.</li>
+      <li>Kiểm tra đúng nhóm, nội dung và ảnh trong Zalo rồi tự nhấn gửi.</li>
+    </ol></section>
+    <div class="notice">Tool chỉ điền nội dung và ảnh vào ô soạn tin. Tool không tự gửi, không lưu mật khẩu Zalo. Cần để ứng dụng này chạy trong lúc sử dụng website.</div>
+    <footer class="footer"><button id="open-website-button" class="button button-secondary" type="button">Mở website báo bài</button><button id="open-local-button" class="text-button" type="button">Mở trang ghép nhóm</button></footer>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>

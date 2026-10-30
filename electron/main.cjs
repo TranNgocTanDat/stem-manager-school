@@ -1,0 +1,116 @@
+const { app, BrowserWindow, ipcMain, shell } = require('electron')
+const http = require('node:http')
+const path = require('node:path')
+const fs = require('node:fs')
+const { spawn } = require('node:child_process')
+
+const PORT = Number(process.env.STEM_ZALO_TOOL_PORT || 17381)
+const BASE_URL = 'http://127.0.0.1:' + PORT
+const WEBSITE = 'https://stem-manager-school.vercel.app'
+const ROOT = path.resolve(__dirname, '..')
+let win = null
+let child = null
+let ownsChild = false
+let launchError = ''
+
+app.setAppUserModelId('vn.ltgedu.stemmanager.zalo')
+
+function healthy(timeout = 900) {
+  return new Promise(resolve => {
+    const req = http.get(BASE_URL + '/api/health', { timeout }, res => {
+      let data = ''
+      res.setEncoding('utf8')
+      res.on('data', part => { data += part })
+      res.on('end', () => {
+        try { resolve(res.statusCode === 200 && JSON.parse(data).ok === true) }
+        catch { resolve(false) }
+      })
+    })
+    req.on('timeout', () => { req.destroy(); resolve(false) })
+    req.on('error', () => resolve(false))
+  })
+}
+function commandForTool() {
+  if (app.isPackaged) {
+    const exe = path.join(process.resourcesPath, 'zalo-tool', 'zalo_draft_tool.exe')
+    if (!fs.existsSync(exe)) throw new Error('Không tìm thấy tool Zalo đi kèm ứng dụng. Hãy tải lại bộ cài.')
+    return { command: exe, args: [] }
+  }
+  const exe = path.join(ROOT, 'build', 'zalo-sidecar', 'zalo_draft_tool.exe')
+  if (fs.existsSync(exe)) return { command: exe, args: [] }
+  const script = path.join(ROOT, 'src', 'local-tool', 'zalo_draft_tool.py')
+  if (!fs.existsSync(script)) throw new Error('Không tìm thấy mã nguồn tool Zalo.')
+  return { command: process.env.STEM_ZALO_PYTHON || 'python', args: [script] }
+}
+async function startTool() {
+  launchError = ''
+  if (await healthy()) return { ok: true, running: true, owned: ownsChild, message: ownsChild ? 'Tool đang chạy.' : 'Tool đã chạy trên máy này.' }
+  if (child && child.exitCode === null) return { ok: false, running: false, owned: true, message: 'Tool đang khởi động. Chờ một lát rồi kiểm tra lại.' }
+  try {
+    const { command, args } = commandForTool()
+    const extra = (process.env.STEM_ZALO_TOOL_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean)
+    const origins = [...new Set(['http://localhost:5173', 'http://127.0.0.1:5173', WEBSITE, ...extra])].join(',')
+    child = spawn(command, args, {
+      cwd: ROOT, windowsHide: true, stdio: 'ignore',
+      env: { ...process.env, STEM_ZALO_TOOL_PORT: String(PORT), STEM_ZALO_TOOL_ALLOWED_ORIGINS: origins },
+    })
+    ownsChild = true
+    child.once('error', error => { launchError = 'Không khởi động được tool: ' + error.message; child = null; ownsChild = false })
+    child.once('exit', code => { if (code && code !== 0) launchError = 'Tool dừng với mã lỗi ' + code + '.'; child = null; ownsChild = false })
+    for (let i = 0; i < 32; i += 1) {
+      if (await healthy()) return { ok: true, running: true, owned: true, message: 'Tool Zalo đang chạy. Mở website để sử dụng.' }
+      if (!child) break
+      await new Promise(resolve => setTimeout(resolve, 250))
+    }
+    if (child) { child.kill(); child = null; ownsChild = false }
+    return { ok: false, running: false, owned: false, message: launchError || 'Tool không phản hồi trên cổng ' + PORT + '. Cổng này có thể đang được ứng dụng khác sử dụng.' }
+  } catch (error) {
+    return { ok: false, running: false, owned: false, message: error instanceof Error ? error.message : 'Không thể khởi động tool.' }
+  }
+}
+async function stopTool() {
+  if (!child || !ownsChild) {
+    const running = await healthy()
+    return { ok: !running, running, owned: false, message: running ? 'Tool được khởi chạy bên ngoài ứng dụng; hãy đóng cửa sổ tool đã mở trước đó.' : 'Tool đã dừng.' }
+  }
+  const current = child
+  current.kill()
+  await new Promise(resolve => { const timer = setTimeout(resolve, 2500); current.once('exit', () => { clearTimeout(timer); resolve() }) })
+  child = null
+  ownsChild = false
+  const running = await healthy()
+  return { ok: !running, running, owned: false, message: running ? 'Tool này đã dừng nhưng còn dịch vụ khác dùng cổng ' + PORT + '.' : 'Đã dừng tool Zalo.' }
+}
+async function getStatus() {
+  const running = await healthy()
+  return { running, owned: running && ownsChild, message: running ? (ownsChild ? 'Tool đang chạy từ ứng dụng này.' : 'Đã phát hiện tool đang chạy trên máy.') : 'Tool đang dừng.' }
+}
+function registerIpc() {
+  ipcMain.handle('tool:status', getStatus)
+  ipcMain.handle('tool:start', startTool)
+  ipcMain.handle('tool:stop', stopTool)
+  ipcMain.handle('app:open-website', async () => { await shell.openExternal(WEBSITE); return { ok: true } })
+  ipcMain.handle('app:open-local-tool', async () => {
+    if (!(await healthy())) return { ok: false, message: 'Hãy khởi chạy tool trước.' }
+    await shell.openExternal(BASE_URL)
+    return { ok: true }
+  })
+}
+function createWindow() {
+  win = new BrowserWindow({
+    width: 500, height: 610, minWidth: 430, minHeight: 540,
+    title: 'STEM Manager · Tool Zalo', backgroundColor: '#f7f8fb', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'))
+  win.on('closed', () => { win = null })
+}
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
+  app.whenReady().then(() => { registerIpc(); createWindow() })
+  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+  app.on('before-quit', () => { if (child && ownsChild) { child.kill(); child = null; ownsChild = false } })
+}

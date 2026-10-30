@@ -1,34 +1,21 @@
 # Tool soạn báo bài trên Zalo PC
 
-Tool chạy trên máy Windows bằng Python 3, chỉ dùng thư viện có sẵn. Khi bấm **Mở nhóm & dán vào Zalo PC** trên website, tool lấy nội dung báo bài, tìm tên nhóm đã ghép với trường, mở kết quả và điền nội dung vào ô soạn tin. Tool dừng ở đó; bạn kiểm tra nhóm/nội dung và tự gửi.
+## Dùng ứng dụng Windows
 
-## Khởi động
+Người dùng cài STEM Manager Tool Zalo, mở ứng dụng, bấm Chạy tool và để ứng dụng chạy trong lúc dùng website. Python được đóng gói bên trong bản cài; người dùng không cần cài Python. Zalo PC vẫn cần được cài và đăng nhập riêng.
 
-Mở PowerShell tại thư mục gốc của dự án frontend và chạy:
+Ứng dụng mở dịch vụ local tại http://127.0.0.1:17381. Website STEM Manager trên cùng máy gửi bản nháp đến dịch vụ này. Tool tìm nhóm đã ghép với trường, mở nhóm và dán thông báo cùng ảnh vào ô soạn tin. Người dùng tự kiểm tra và nhấn gửi.
 
-```powershell
-python .\src\local-tool\zalo_draft_tool.py
-```
+## Chạy trực tiếp khi phát triển
 
-Tool mở ở `http://127.0.0.1:17381`. Giữ cửa sổ PowerShell chạy trong lúc sử dụng. Nếu lệnh `python` không nhận diện, cài Python 3 rồi mở lại terminal.
+Ở thư mục gốc frontend, chạy:
 
-## Sử dụng
+    python .\src\local-tool\zalo_draft_tool.py
 
-1. Khởi động tool và đăng nhập sẵn vào Zalo PC.
-2. Mở báo bài của trường trên website và bấm **Mở nhóm & dán vào Zalo PC**.
-3. Lần đầu với mỗi trường, website đưa bạn tới trang tool để nhập và lưu đúng tên nhóm. Bấm **Mở nhóm & dán vào Zalo PC** trong trang tool để tiếp tục.
-4. Những lần sau, tool tự tìm nhóm theo tên đã lưu, mở kết quả đầu tiên và dán nội dung vào ô chat.
-5. Kiểm tra tên nhóm, nội dung và hình ảnh trong Zalo PC rồi tự nhấn gửi. Sau khi gửi thành công, quay lại website và bấm **Đã báo**.
+Nếu dùng website đã triển khai, script đã cho phép origin https://stem-manager-school.vercel.app. Origin Vite localhost:5173 cũng được cho phép mặc định. Có thể thêm origin khác bằng biến STEM_ZALO_TOOL_ALLOWED_ORIGINS.
 
-Tool không đọc/lưu mật khẩu Zalo, không tự nhấn nút gửi và không tự đánh dấu đã báo. Bản nháp nằm trong bộ nhớ của tool cho đến khi dừng tiến trình; tên nhóm được lưu riêng trong `%LOCALAPPDATA%\STEMManagerZaloTool\school-groups.json`. Thao tác điều khiển dựa trên vị trí giao diện Zalo PC nên nếu Zalo thay đổi bố cục, hãy kiểm tra nhóm và ô nhập trước khi gửi. Nếu có nhóm trùng tên, xác nhận nhóm được mở là đúng.
+## Đóng gói ứng dụng Windows
 
-## Website production
+Xem electron/README.md. Máy phát triển cần Node.js, npm, Python 3 và mạng để lấy thư viện build. Sau đóng gói, người cài ứng dụng không cần Python.
 
-Mặc định chỉ cho phép website Vite tại `localhost:5173` và `127.0.0.1:5173`. Để dùng từ website đã triển khai, trước khi khởi động tool hãy đặt biến môi trường `STEM_ZALO_TOOL_ALLOWED_ORIGINS` thành origin website, ví dụ:
-
-```powershell
-$env:STEM_ZALO_TOOL_ALLOWED_ORIGINS = "https://ten-mien-frontend-cua-ban"
-python .\src\local-tool\zalo_draft_tool.py
-```
-
-Có thể đổi địa chỉ cổng bằng `STEM_ZALO_TOOL_PORT`; khi đổi cổng, đặt `VITE_ZALO_TOOL_URL` cho frontend thành `http://127.0.0.1:<cổng>` rồi khởi động lại Vite.
+Tên nhóm và bản nháp lưu cục bộ trong %LOCALAPPDATA%\STEMManagerZaloTool. Tool không lưu mật khẩu Zalo, không tự gửi tin, cũng không tự đánh dấu đã báo.
