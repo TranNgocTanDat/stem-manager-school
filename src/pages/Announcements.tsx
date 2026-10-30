@@ -83,9 +83,9 @@ export default function Announcements() {
   }, [allRows, schoolQuery, serviceFilter, regionFilter])
 
   const overviewWeekOptions = useMemo(() => [...new Set(groupCandidates.map(row => row.week.weekStart))].sort(), [groupCandidates])
-  const defaultOverviewWeek = overviewWeekOptions.includes(nextWeek)
-    ? nextWeek
-    : overviewWeekOptions.find(date => date >= thisWeek) ?? overviewWeekOptions[0] ?? ''
+  // Start the overview at the first scheduled week so the table reflects the
+  // reporting timeline from week 1 instead of opening on next week's data.
+  const defaultOverviewWeek = overviewWeekOptions[0] ?? ''
   const selectedOverviewWeek = overviewWeekOptions.includes(overviewWeekStart) ? overviewWeekStart : defaultOverviewWeek
   const groups = schools.map(school => ({ school, rows: rows.filter(r => r.school.id === school.id) }))
     .filter(group => group.rows.length > 0)
