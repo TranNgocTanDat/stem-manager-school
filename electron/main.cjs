@@ -51,7 +51,7 @@ async function startTool() {
     const extra = (process.env.STEM_ZALO_TOOL_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean)
     const origins = [...new Set(['http://localhost:5173', 'http://127.0.0.1:5173', WEBSITE, ...extra])].join(',')
     child = spawn(command, args, {
-      cwd: ROOT, windowsHide: true, stdio: 'ignore',
+      cwd: app.isPackaged ? path.dirname(command) : ROOT, windowsHide: true, stdio: 'ignore',
       env: { ...process.env, STEM_ZALO_TOOL_PORT: String(PORT), STEM_ZALO_TOOL_ALLOWED_ORIGINS: origins },
     })
     ownsChild = true

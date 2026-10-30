@@ -17,4 +17,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not package the Python tool.' }
 npm run desktop:package:win
 if ($LASTEXITCODE -ne 0) { throw 'Could not create the Electron installer.' }
 Write-Host ''
-Write-Host ('Build complete. Installer folder: ' + (Join-Path $projectRoot 'release/desktop'))
+Write-Host ('Build complete. Installer folder: ' + (Join-Path $projectRoot 'release/zalo-desktop-0.1.1'))
