@@ -17,9 +17,10 @@ import { exportAnnouncementsToExcel } from '../utils/exportAnnouncementExcel'
 import { toast } from '../components/ui/toast'
 import { PageHeader } from '../components/ui/page-header'
 import { Dialog } from '../components/ui/dialog'
+import { AnnouncementsWeekOverview } from '../components/AnnouncementsWeekOverview'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
-type DisplayMode = 'SCHOOL' | 'MATCHED'
+type DisplayMode = 'SCHOOL' | 'MATCHED' | 'OVERVIEW'
 export type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
 
 export default function Announcements() {
@@ -30,6 +31,7 @@ export default function Announcements() {
   const [regionFilter, setRegionFilter] = useState('ALL')
   const [view, setView] = useState<ViewMode>(searchParams.get('view') === 'URGENT' ? 'URGENT' : 'NEXT_WEEK')
   const [displayMode, setDisplayMode] = useState<DisplayMode>('SCHOOL')
+  const [overviewWeekStart, setOverviewWeekStart] = useState('')
   const [selected, setSelected] = useState<TaskRow | null>(null)
   const [selectedGroup, setSelectedGroup] = useState<TaskRow[] | null>(null)
   const [confirmGroup, setConfirmGroup] = useState<TaskRow[] | null>(null)
@@ -80,6 +82,11 @@ export default function Announcements() {
     return allRows.filter(row => matchesGeneralFilters(row, query))
   }, [allRows, schoolQuery, serviceFilter, regionFilter])
 
+  const overviewWeekOptions = useMemo(() => [...new Set(groupCandidates.map(row => row.week.weekStart))].sort(), [groupCandidates])
+  const defaultOverviewWeek = overviewWeekOptions.includes(nextWeek)
+    ? nextWeek
+    : overviewWeekOptions.find(date => date >= thisWeek) ?? overviewWeekOptions[0] ?? ''
+  const selectedOverviewWeek = overviewWeekOptions.includes(overviewWeekStart) ? overviewWeekStart : defaultOverviewWeek
   const groups = schools.map(school => ({ school, rows: rows.filter(r => r.school.id === school.id) }))
     .filter(group => group.rows.length > 0)
     .sort((a, b) => a.school.name.localeCompare(b.school.name, 'vi'))
@@ -151,23 +158,24 @@ export default function Announcements() {
 
   return (
     <div>
-      <PageHeader className="mb-4" title="Lịch & báo bài" description="Xem từng trường hoặc gom các trường trùng toàn bộ cấu hình và tuần học thực tế." actions={<>
-        <span className="text-sm text-muted-foreground">{displayMode === 'MATCHED' ? `${exactGroups.length} nhóm · ${exactGroups.reduce((sum, group) => sum + group.rows.length, 0)} trường trùng` : `${rows.length} mục · ${groups.length} trường`}</span>
+      <PageHeader className="mb-4" title="Lịch & báo bài" description="Quản lý báo bài theo trường, nhóm trùng hoặc tổng quan tuần." actions={<>
+        <span className="text-sm text-muted-foreground">{displayMode === 'OVERVIEW' ? groupCandidates.length + ' lịch · ' + overviewWeekOptions.length + ' tuần' : displayMode === 'MATCHED' ? exactGroups.length + ' nhóm · ' + exactGroups.reduce((sum, group) => sum + group.rows.length, 0) + ' trường trùng' : rows.length + ' mục · ' + groups.length + ' trường'}</span>
           <Button variant="outline" disabled={schools.length === 0} onClick={() => { setClosureSchoolId(schools[0]?.id ?? null); setClosureDate(''); setClosureReason('') }}>Quản lý tuần nghỉ</Button>
       </>} />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">Nhóm trùng yêu cầu khớp toàn bộ cấu hình, bài học và tuần học thực tế.</p>
+        <p className="text-sm text-slate-600">{displayMode === 'OVERVIEW' ? 'Bảng tổng hợp khóa học và bài theo các tuần thực tế của từng trường, từng khối.' : displayMode === 'MATCHED' ? 'Nhóm trùng yêu cầu khớp toàn bộ cấu hình, bài học và tuần học thực tế.' : 'Xem và xử lý lịch báo bài riêng của từng trường.'}</p>
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm" role="tablist" aria-label="Cách xem lịch báo bài">
           <Button size="sm" variant={displayMode === 'SCHOOL' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'SCHOOL'} onClick={() => setDisplayMode('SCHOOL')}>Theo trường</Button>
           <Button size="sm" variant={displayMode === 'MATCHED' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'MATCHED'} onClick={() => setDisplayMode('MATCHED')}>Nhóm trường trùng</Button>
+          <Button size="sm" variant={displayMode === 'OVERVIEW' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'OVERVIEW'} onClick={() => setDisplayMode('OVERVIEW')}>Tổng quan tuần</Button>
         </div>
       </div>
 
       <Card className="mb-5"><CardContent className="p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div><h3 className="text-sm font-semibold text-slate-900">Tìm kiếm &amp; bộ lọc</h3><p className="mt-0.5 text-xs text-slate-500">Lọc lịch theo trường, khu vực, tuần và chương trình.</p></div>
-          {(schoolQuery || regionFilter !== 'ALL' || serviceFilter !== 'ALL' || view !== 'NEXT_WEEK') && <Button variant="ghost" size="sm" className="text-red-700" onClick={() => { setSchoolQuery(''); setRegionFilter('ALL'); setServiceFilter('ALL'); setView('NEXT_WEEK') }}>Xóa bộ lọc</Button>}
+          {(schoolQuery || regionFilter !== 'ALL' || serviceFilter !== 'ALL' || view !== 'NEXT_WEEK' || (displayMode === 'OVERVIEW' && !!overviewWeekStart)) && <Button variant="ghost" size="sm" className="text-red-700" onClick={() => { setSchoolQuery(''); setRegionFilter('ALL'); setServiceFilter('ALL'); setView('NEXT_WEEK'); setOverviewWeekStart('') }}>Xóa bộ lọc</Button>}
         </div>
         <div className="grid grid-cols-1 items-end gap-3 lg:grid-cols-[minmax(220px,1.4fr)_minmax(170px,1fr)_minmax(210px,1.25fr)_minmax(170px,1fr)]">
           <label className="block min-w-0">
@@ -187,11 +195,13 @@ export default function Announcements() {
             </Select><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">▼</span></span>
           </label>
           <label className="block min-w-0">
-            <span className="mb-1.5 block text-xs font-medium text-slate-600">Tuần / trạng thái</span>
-            <span className="relative block"><Select aria-label="Chọn tuần và trạng thái" className="pr-9" value={view} onChange={e => setView(e.target.value as ViewMode)}>
-              <option value="NEXT_WEEK">Tuần sau · cần báo trước thứ Năm</option><option value="URGENT">Cảnh báo cần hoàn thành gấp</option>
-              <option value="THIS_WEEK">Tuần này · chưa báo</option><option value="PENDING">Tất cả tuần chưa báo</option>
-              <option value="ANNOUNCED">Đã báo</option><option value="ALL">Toàn bộ lịch</option>
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">{displayMode === 'OVERVIEW' ? 'Tuần bắt đầu' : 'Tuần / trạng thái'}</span>
+            <span className="relative block"><Select aria-label={displayMode === 'OVERVIEW' ? 'Tuần bắt đầu của bảng tổng quan' : 'Chọn tuần và trạng thái'} className="pr-9" value={displayMode === 'OVERVIEW' ? selectedOverviewWeek : view} disabled={displayMode === 'OVERVIEW' && overviewWeekOptions.length === 0} onChange={event => displayMode === 'OVERVIEW' ? setOverviewWeekStart(event.target.value) : setView(event.target.value as ViewMode)}>
+              {displayMode === 'OVERVIEW'
+                ? overviewWeekOptions.length ? overviewWeekOptions.map(date => <option key={date} value={date}>{fmtDM(date)} – {fmtDMY(addDays(date, 4))}</option>) : <option value="">Không có tuần phù hợp</option>
+                : <><option value="NEXT_WEEK">Tuần sau · cần báo trước thứ Năm</option><option value="URGENT">Cảnh báo cần hoàn thành gấp</option>
+                  <option value="THIS_WEEK">Tuần này · chưa báo</option><option value="PENDING">Tất cả tuần chưa báo</option>
+                  <option value="ANNOUNCED">Đã báo</option><option value="ALL">Toàn bộ lịch</option></>}
             </Select><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">▼</span></span>
           </label>
           <label className="block min-w-0">
@@ -203,7 +213,7 @@ export default function Announcements() {
         </div>
       </CardContent></Card>
 
-      {displayMode === 'MATCHED' ? exactGroups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
+      {displayMode === 'OVERVIEW' ? <AnnouncementsWeekOverview rows={groupCandidates} regions={regions} stemPlans={stemPlans} weekStart={selectedOverviewWeek} /> : displayMode === 'MATCHED' ? exactGroups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
         Không có từ hai trường trở lên trùng toàn bộ cấu hình và tuần học thực tế theo bộ lọc hiện tại. Các trường chỉ trùng một phần vẫn xem được trong chế độ “Theo trường”.
       </CardContent></Card> : <div className="space-y-3">
         {exactGroups.map(({ key, rows: matchedRows }) => {

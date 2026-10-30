@@ -27,6 +27,7 @@ export default function StemPlan() {
   const { id, registrationId } = useParams()
   const { schools, registrations, stemPlans, digitalPlans, progress, announcements, schoolClosures, holidays } = useAppStore()
   const [gradeSel, setGrade] = useState<number | null>(null)
+  const [expandedAssignmentId, setExpandedAssignmentId] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingChange | null>(null)
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
@@ -141,15 +142,20 @@ export default function StemPlan() {
               return [min, max]
             }
             const orderChanged = lessonIds.join('|') !== originalOrder.join('|')
+            const isExpanded = expandedAssignmentId === assignment.id
+            const completedCount = rows.filter(({ lesson }) => statusOf(assignment.id, lesson.id) === 'DONE').length
             return <section key={assignment.id} className="rounded-xl border border-slate-200 bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div><b className="text-slate-900">{course?.code ?? assignment.courseId}</b><p className="text-xs text-slate-500">{scheduledCount ? 'Áp dụng tuần ' + start + '–' + end : 'Khóa đã được thay trước tuần ' + start}{assignment.isVersion && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Đã đổi khóa</span>}</p></div>
-                <div className="flex items-center gap-2">
-                  {scheduledCount > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">{scheduledCount} bài trong học phần</span>}
+                <div className="min-w-0"><b className="text-slate-900">{course?.code ?? assignment.courseId}</b><p className="text-xs text-slate-500">{scheduledCount ? 'Áp dụng tuần ' + start + '–' + end : 'Khóa đã được thay trước tuần ' + start}{assignment.isVersion && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Đã đổi khóa</span>}</p></div>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {scheduledCount > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">{scheduledCount} bài theo lịch</span>}
+                  <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">{completedCount}/{rows.length} bài hoàn thành</span>
                   {orderChanged && <Button size="sm" loading={savingOrderId === assignment.id} loadingText="Đang lưu…" onClick={() => void saveLessonOrder(assignment, [...lessonIds, ...orderedStemLessons(assignment).map(lesson => lesson.id).filter(lessonId => !lessonIds.includes(lessonId))])}>Lưu thứ tự</Button>}
+                  <Button size="sm" variant="outline" aria-expanded={isExpanded} aria-controls={'stem-plan-lessons-' + assignment.id} onClick={() => setExpandedAssignmentId(current => current === assignment.id ? null : assignment.id)}>{isExpanded ? 'Ẩn danh sách' : 'Xem danh sách'}</Button>
                 </div>
               </div>
               {assignment.changeNote && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">{assignment.changeNote}</p>}
+              <div id={'stem-plan-lessons-' + assignment.id} className={isExpanded ? 'mt-3' : 'hidden'}>
               {scheduledCount > 0 && <p className="mt-2 text-xs text-slate-500">Kéo thả hoặc dùng mũi tên để sắp xếp bài chưa báo và chưa có tiến độ. Bài ở tuần đã báo hoặc đã có tiến độ sẽ được khóa; danh mục khóa học dùng chung không thay đổi.{termLength === 8 ? ' Bài Event được bỏ khỏi lịch học phần này.' : ''}</p>}
               <ol className="mt-2 space-y-2">{rows.map(({ lesson, position }) => {
                 const state = statusOf(assignment.id, lesson.id)
@@ -183,6 +189,7 @@ export default function StemPlan() {
                   </Select>
                 </li>
               })}</ol>
+              </div>
             </section>
           }).filter(Boolean)
           return <Card key={term}><CardContent className="p-4">

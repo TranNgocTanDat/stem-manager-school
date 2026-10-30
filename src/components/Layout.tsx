@@ -159,7 +159,7 @@ export default function Layout() {
       {mobileOpen && <button aria-label="Đóng thanh điều hướng" className="fixed inset-0 z-40 bg-slate-950/40 md:hidden" onClick={() => setMobileOpen(false)} />}
       <aside className={`${inReportArea ? 'report-sidebar' : 'bg-gradient-to-b from-red-800 to-red-700'} fixed inset-y-0 left-0 z-50 flex w-[min(19rem,88vw)] flex-col overflow-hidden text-white shadow-xl transition-[width,transform] duration-200 md:sticky md:top-0 md:z-auto md:h-screen md:translate-x-0 md:shadow-none ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} ${sidebarCollapsed ? 'md:w-[5.25rem]' : 'md:w-64'}`}>
         <div className={`flex min-h-[5.25rem] items-center gap-3 px-4 py-4 ${sidebarCollapsed ? 'md:justify-center md:px-2' : ''}`}>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-lg font-bold">S</div>
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg font-bold ${inReportArea ? 'report-brand-mark' : 'bg-white/15 text-white'}`}>S</div>
           <div className={`min-w-0 flex-1 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
             <h1 className="text-sm font-semibold tracking-tight">{inReportArea || isReportOnly || isReportMember ? 'Báo cáo công việc' : 'STEM & Công dân số'}</h1>
             <p className={`mt-0.5 text-xs ${inReportArea ? 'text-indigo-200' : 'text-red-100'}`}>{inReportArea || isReportOnly || isReportMember ? (isReportMember ? 'Công việc được giao' : 'Chuyên môn – Vận hành') : 'Quản lý chương trình học'}</p>
@@ -191,7 +191,7 @@ export default function Layout() {
               Đăng xuất
             </button>
           </div>}
-          <div title={sidebarCollapsed ? displayName : undefined} className={`flex min-w-0 items-center gap-2 rounded-full bg-slate-950/80 py-2 pl-2 pr-2 text-white shadow-sm ${sidebarCollapsed ? 'md:justify-center md:rounded-2xl md:px-1' : ''}`}>
+          <div title={sidebarCollapsed ? displayName : undefined} className={`flex min-w-0 items-center gap-2 rounded-full py-2 pl-2 pr-2 shadow-sm ${inReportArea ? 'report-account-row' : 'bg-slate-950/80 text-white'} ${sidebarCollapsed ? 'md:justify-center md:rounded-2xl md:px-1' : ''}`}>
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20 text-sm font-semibold" aria-hidden="true">{displayName.trim().charAt(0).toLocaleUpperCase()}</div>
             <div className={`min-w-0 flex-1 ${sidebarCollapsed ? 'md:hidden' : ''}`}>
               <p className="truncate text-xs font-semibold">{displayName}</p>
