@@ -39,7 +39,6 @@ type Props = {
   rows: ScheduleRow[]
   regions: Region[]
   stemPlans: StemPlanItem[]
-  weekStart: string
 }
 
 const PAGE_SIZE = 10
@@ -48,15 +47,24 @@ const getGrades = (reg: Registration, service: ServiceKey) => service === 'stem'
   ? reg.stem?.grades ?? []
   : reg.digital?.grades ?? []
 
-export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart }: Props) {
+export function AnnouncementsWeekOverview({ rows, regions, stemPlans }: Props) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
   const [page, setPage] = useState(1)
-  const weekColumns = useMemo(() => weekStart ? [0, 1, 2].map(offset => addDays(weekStart, offset * 7)) : [], [weekStart])
+  const weekColumns = useMemo(() => {
+    const scheduledDates = rows.flatMap(row => [
+      row.week.weekStart,
+      ...row.week.items.flatMap(item => item.originalWeekStart ? [item.originalWeekStart] : []),
+    ]).sort()
+    if (!scheduledDates.length) return []
+
+    const firstWeek = scheduledDates[0]
+    const lastWeek = scheduledDates[scheduledDates.length - 1]
+    const columns: string[] = []
+    for (let date = firstWeek; date <= lastWeek; date = addDays(date, 7)) columns.push(date)
+    return columns
+  }, [rows])
   const columnSet = useMemo(() => new Set(weekColumns), [weekColumns])
-  const activeRows = useMemo(() => rows.filter(row =>
-    columnSet.has(row.week.weekStart) ||
-    row.week.items.some(item => !!item.originalWeekStart && columnSet.has(item.originalWeekStart) && item.originalWeekStart !== row.week.weekStart)
-  ), [rows, columnSet])
+  const activeRows = rows
 
   const schoolGroups = useMemo(() => {
     const schools = new Map<string, { school: School; grades: Map<number, GradeRow> }>()
@@ -170,8 +178,10 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
   const pageCount = Math.max(1, Math.ceil(filteredGroups.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
   const visibleGroups = filteredGroups.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-  const startLabel = weekStart ? fmtDM(weekStart) : '—'
-  const endLabel = weekStart ? fmtDMY(addDays(weekStart, 4)) : '—'
+  const startWeek = weekColumns[0]
+  const endWeek = weekColumns[weekColumns.length - 1]
+  const startLabel = startWeek ? fmtDM(startWeek) : '—'
+  const endLabel = endWeek ? fmtDMY(addDays(endWeek, 4)) : '—'
 
   const termCoursesFor = (grade: GradeRow, term: number) => {
     const plans = stemPlans
@@ -185,7 +195,7 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div>
         <h3 className="font-semibold text-slate-900">Tổng quan theo trường và khối</h3>
-        <p className="mt-0.5 text-xs text-slate-500">Ba tuần liên tiếp từ {startLabel} · bài đã báo được đánh dấu xanh.</p>
+        <p className="mt-0.5 text-xs text-slate-500">Toàn bộ lịch từ tuần đầu đến tuần cuối ({startLabel} – {endLabel}) · bài đã báo được đánh dấu xanh.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{counts.schools} trường</span>
@@ -203,7 +213,7 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
     </div>
 
     {filteredGroups.length === 0 ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-      Không có lịch bài học phù hợp trong khoảng tuần đang xem.
+      Không có lịch bài học phù hợp trong toàn bộ kế hoạch hiện tại.
     </div> : <>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="min-w-[1900px] border-collapse text-left text-sm">
@@ -214,7 +224,7 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
               <th rowSpan={2} className="sticky left-[21rem] z-30 w-24 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">CẤP</th>
               <th rowSpan={2} className="sticky left-[27rem] z-30 w-16 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">KHỐI</th>
               <th colSpan={4} className="border-b border-r border-white/20 bg-red-700 px-3 py-2 text-center text-white">KHÓA STEM THEO HỌC PHẦN</th>
-              <th colSpan={3} className="border-b border-emerald-200 bg-emerald-700 px-3 py-2 text-center text-white">BÀI THEO TUẦN · {startLabel} – {endLabel}</th>
+              <th colSpan={weekColumns.length} className="border-b border-emerald-200 bg-emerald-700 px-3 py-2 text-center text-white">BÀI THEO TUẦN · {startLabel} – {endLabel}</th>
             </tr>
             <tr>
               {TERMS.map(term => <th key={'term-' + term} className="w-36 border-b border-r border-red-200 bg-red-50 px-3 py-2 text-center font-semibold text-red-900">Học phần {term}</th>)}
