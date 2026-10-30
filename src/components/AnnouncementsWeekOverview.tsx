@@ -185,7 +185,7 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div>
         <h3 className="font-semibold text-slate-900">Tổng quan theo trường và khối</h3>
-        <p className="mt-0.5 text-xs text-slate-500">Ba tuần liên tiếp từ {startLabel} · bài đã báo được đánh dấu xanh.</p>
+        <p className="mt-0.5 text-xs text-slate-500">Ba tuần theo lịch từ {startLabel} · mỗi trường hiển thị tuần học theo lịch riêng; bài đã báo được đánh dấu xanh.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{counts.schools} trường</span>
@@ -218,7 +218,7 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
             </tr>
             <tr>
               {TERMS.map(term => <th key={'term-' + term} className="w-36 border-b border-r border-red-200 bg-red-50 px-3 py-2 text-center font-semibold text-red-900">Học phần {term}</th>)}
-              {weekColumns.map((date, index) => <th key={date} className="w-72 border-b border-r border-emerald-200 bg-emerald-50 px-3 py-2 text-center font-semibold text-emerald-900">Tuần {index + 1}<span className="mt-0.5 block text-[10px] font-normal">{fmtDM(date)} – {fmtDMY(addDays(date, 4))}</span></th>)}
+              {weekColumns.map(date => <th key={date} className="w-72 border-b border-r border-emerald-200 bg-emerald-50 px-3 py-2 text-center font-semibold text-emerald-900">Tuần lịch<span className="mt-0.5 block text-[10px] font-normal">{fmtDM(date)} – {fmtDMY(addDays(date, 4))}</span></th>)}
             </tr>
           </thead>
           {visibleGroups.map(group => <tbody key={group.school.id} className="border-b-2 border-slate-200">
@@ -249,7 +249,8 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
                         <span className={'rounded-full px-1.5 py-0.5 text-[10px] font-semibold ' + (entry.announced ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600')}>{entry.announced ? 'Đã báo' : 'Chưa báo'}</span>
                       </div>
                       <p className="text-xs font-semibold leading-5 text-slate-800">{entry.title}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-500">{[entry.subject, entry.courseCode, entry.periodLabel, entry.scheduleLabel].filter(Boolean).join(' · ')}</p>
+                      <p className="mt-1 text-[10px] font-semibold text-slate-600">{entry.scheduleLabel}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-500">{[entry.subject, entry.courseCode, entry.periodLabel].filter(Boolean).join(' · ')}</p>
                       {entry.movedFrom && <p className="mt-1 text-[10px] text-amber-800">Dời từ tuần {fmtDM(entry.movedFrom)}</p>}
                     </div>)}
                     {moved.map((item, moveIndex) => <div key={'moved-' + item.service + '-' + item.title + '-' + moveIndex} className="rounded-lg border border-amber-200 bg-amber-50 p-2">
