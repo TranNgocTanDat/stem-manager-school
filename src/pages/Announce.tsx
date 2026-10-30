@@ -16,12 +16,17 @@ import { PageHeader } from '../components/ui/page-header'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
 import { exportAnnouncementsToExcel } from '../utils/exportAnnouncementExcel'
 import type { TaskRow } from './Announcements'
+import { makeZaloDraftPayload, sendDraftToLocalTool } from '../utils/zaloDraftTool'
 
-function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }:
-  { title: string; message: string; items: WeekRow['items']; ann?: Announcement; onMark: (text: string) => Promise<boolean>; onUnmark: () => Promise<void>; onClose: () => void }) {
+function AnnounceModal({ title, message, items, ann, school, service, program, academicYear, week, onMark, onUnmark, onClose }:
+  { title: string; message: string; items: WeekRow['items']; ann?: Announcement; school: { id: string; name: string; code: string }; service: ServiceKey; program: string; academicYear: string; week: WeekRow; onMark: (text: string) => Promise<boolean>; onUnmark: () => Promise<void>; onClose: () => void }) {
   const [text, setText] = useState(message)
   const [copied, setCopied] = useState(false)
   const [submitting, setSubmitting] = useState<'mark' | 'unmark' | null>(null)
+  const [sendingToTool, setSendingToTool] = useState(false)
+  const [toolError, setToolError] = useState('')
+  const [toolStatus, setToolStatus] = useState('')
+  const [toolDraftUrl, setToolDraftUrl] = useState('')
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -30,6 +35,17 @@ function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }
   const copy = async () => {
     await copyAnnouncement(text, ref.current)
     setCopied(true); setTimeout(() => setCopied(false), 2000)
+  }
+  const prepareZaloDraft = async () => {
+    setSendingToTool(true); setToolError(''); setToolStatus(''); setToolDraftUrl('')
+    try {
+      const handoff = await sendDraftToLocalTool(makeZaloDraftPayload(school, service, program, academicYear, { ...week, items }, text))
+      setToolDraftUrl(handoff.url)
+      if (handoff.prepared) setToolStatus(`${handoff.message} Kiểm tra đúng nhóm và nội dung rồi tự nhấn gửi.`)
+      else setToolError(handoff.message)
+    } catch (error) {
+      setToolError(error instanceof Error ? error.message : 'Không kết nối được tool Zalo trên máy này.')
+    } finally { setSendingToTool(false) }
   }
   const mark = async () => {
     setSubmitting('mark')
@@ -55,10 +71,14 @@ function AnnounceModal({ title, message, items, ann, onMark, onUnmark, onClose }
           </section>
           <div className="modal-scrollbar-hidden min-h-0 max-h-[min(55vh,460px)] overflow-y-auto rounded-xl"><DriveImagesPanel items={items} /></div>
         </div>
+        {toolError && <p role="alert" className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{toolError}{!toolDraftUrl && ' Hãy kiểm tra tool Zalo đang chạy và Zalo PC đã mở, đăng nhập.'}</p>}
+        {toolStatus && <p role="status" className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{toolStatus}</p>}
+        {toolDraftUrl && !toolStatus && <p className="mt-2 text-xs text-slate-600">Mở tool để ghép tên nhóm cho trường này: <a className="font-medium text-brand underline" href={toolDraftUrl} target="_blank" rel="noreferrer">cấu hình nhóm Zalo</a>.</p>}
         <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white pt-3">
           <div>{ann && <Button variant="ghost" className="text-red-700" loading={submitting === 'unmark'} loadingText="Đang bỏ báo…" disabled={submitting !== null} onClick={() => void unmark()}>Bỏ đánh dấu đã báo</Button>}</div>
           <div className="flex gap-2 items-center">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
+            {!ann && <Button variant="outline" loading={sendingToTool} loadingText="Đang mở nhóm & dán…" disabled={sendingToTool || submitting !== null} onClick={() => void prepareZaloDraft()}>Mở nhóm &amp; dán vào Zalo PC</Button>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>
             {!ann && <Button loading={submitting === 'mark'} loadingText="Đang báo…" disabled={submitting !== null} onClick={() => void mark()}>Đã báo</Button>}
             <Button variant="outline" onClick={onClose}>Đóng</Button>
@@ -137,7 +157,7 @@ export default function Announce() {
       )}
 
       {modal && (
-        <AnnounceModal key={service + modal.weekStart} title={`Báo bài ${svcName} · ${modal.label}`} message={buildMessage(school.name, reg, service, modal)} items={modal.items} ann={annOf(modal.weekStart)}
+        <AnnounceModal key={service + modal.weekStart} title={`Báo bài ${svcName} · ${modal.label}`} message={buildMessage(school.name, reg, service, modal)} items={modal.items} ann={annOf(modal.weekStart)} school={{ id: school.id, name: school.name, code: school.code }} service={service} program={service === 'stem' ? stemProgramLabels(reg.stem!) : PROGRAM_LABEL[reg.digital!.program]} academicYear={reg.academicYear} week={modal}
           onMark={text => announcementActions.mark(reg.id, service, modal.weekStart, text)}
           onUnmark={async () => { if (await announcementActions.unmark(annKey(reg.id, service, modal.weekStart))) setModal(null) }}
           onClose={() => setModal(null)} />

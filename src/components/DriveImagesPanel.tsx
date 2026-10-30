@@ -60,7 +60,7 @@ export function DriveImagesPanel({ items }: { items: DriveImageItem[] }) {
   return (
     <aside className="rounded-xl border border-slate-200 bg-slate-50 p-4">
       <h4 className="font-semibold text-slate-900">Hình ảnh bài học</h4>
-      <p className="mt-1 text-xs text-slate-500">Ảnh được xem trước tại đây; nội dung này không được đưa vào phần văn bản sao chép.</p>
+      <p className="mt-1 text-xs text-slate-500">Ảnh được xem trước tại đây. Khi dùng tool Zalo, ảnh từ link Drive công khai sẽ được dán riêng vào tin nhắn; ảnh không nằm trong phần văn bản sao chép.</p>
       {images.length === 0 ? (
         <p className="mt-4 rounded-lg border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-500">Tuần này chưa có link hình ảnh.</p>
       ) : (

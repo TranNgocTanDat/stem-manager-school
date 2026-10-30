@@ -1,0 +1,103 @@
+import type { ServiceKey } from '../types'
+import type { WeekRow } from '../stores/schedule'
+
+export interface ZaloDraftPayload {
+  school: { id: string; name: string; code: string }
+  service: ServiceKey
+  program: string
+  academicYear: string
+  week: { label: string; start: string; end: string }
+  message: string
+  lessons: Array<{
+    grade: number
+    title: string
+    lessonNo: number
+    code?: string
+    note?: string
+    driveImageUrl?: string
+  }>
+}
+
+const TOOL_ORIGIN = (import.meta.env.VITE_ZALO_TOOL_URL as string | undefined)?.replace(/\/$/, '')
+  ?? 'http://127.0.0.1:17381'
+
+export interface ZaloDraftHandoff { url: string; prepared: boolean; message: string }
+
+type LoopbackRequestInit = RequestInit & { targetAddressSpace?: 'loopback' }
+
+function fetchLocalTool(url: string, init: RequestInit): Promise<Response> {
+  // Chrome's Local Network Access requires an explicit loopback destination
+  // when the public HTTPS app calls the companion service on this computer.
+  return fetch(url, { ...init, mode: 'cors', targetAddressSpace: 'loopback' } as LoopbackRequestInit)
+}
+
+function localToolConnectionMessage(error?: unknown): string {
+  if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+    return 'Tool Zalo phản hồi quá lâu. Kiểm tra tool đang chạy và thử lại.'
+  }
+  return 'Không kết nối được tool Zalo trên máy này. Hãy chạy tool, rồi cho phép quyền Mạng cục bộ/Loopback cho website trong trình duyệt.'
+}
+
+export async function sendDraftToLocalTool(payload: ZaloDraftPayload): Promise<ZaloDraftHandoff> {
+  let response: Response
+  try {
+    response = await fetchLocalTool(`${TOOL_ORIGIN}/api/drafts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
+    })
+  } catch (error) {
+    throw new Error(localToolConnectionMessage(error))
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: string } | null
+    throw new Error(body?.error ?? `Tool Zalo trả về lỗi ${response.status}.`)
+  }
+  const result = await response.json() as { id?: string }
+  if (!result.id) throw new Error('Tool Zalo không trả về mã bản nháp.')
+  const url = `${TOOL_ORIGIN}/?draft=${encodeURIComponent(result.id)}`
+  try {
+    const handoff = await fetchLocalTool(`${TOOL_ORIGIN}/api/prepare-in-zalo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ draftId: result.id }),
+      // Downloading several public Drive images can take longer than pasting text only.
+      signal: AbortSignal.timeout(120000),
+    })
+    const detail = await handoff.json().catch(() => null) as { message?: string; error?: string } | null
+    return {
+      url,
+      prepared: handoff.ok,
+      message: detail?.message ?? detail?.error ?? (handoff.ok ? 'Đã đưa nội dung vào Zalo PC.' : `Tool trả về lỗi ${handoff.status}.`),
+    }
+  } catch (error) {
+    return { url, prepared: false, message: `Đã lưu bản nháp nhưng chưa thao tác được với Zalo. ${localToolConnectionMessage(error)}` }
+  }
+}
+
+export function makeZaloDraftPayload(
+  school: { id: string; name: string; code: string },
+  service: ServiceKey,
+  program: string,
+  academicYear: string,
+  week: WeekRow,
+  message: string,
+): ZaloDraftPayload {
+  return {
+    school,
+    service,
+    program,
+    academicYear,
+    week: { label: week.label, start: week.weekStart, end: week.weekEnd },
+    message,
+    lessons: week.items.map(item => ({
+      grade: item.grade,
+      title: item.title,
+      lessonNo: item.lessonNo,
+      code: item.code,
+      note: item.note,
+      driveImageUrl: item.driveImageUrl,
+    })),
+  }
+}
