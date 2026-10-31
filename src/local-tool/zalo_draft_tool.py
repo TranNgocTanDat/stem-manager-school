@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import base64
+import errno
 import json
 import os
 import secrets
+import socket
 import ctypes
 import subprocess
+import sys
 from ctypes import wintypes
 import threading
 import tempfile
@@ -17,6 +20,37 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from urllib import error as url_error
 from urllib import request as url_request
+
+
+def _configure_console_encoding() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="backslashreplace")
+            except (OSError, ValueError):
+                pass
+
+
+def _safe_print(message: object) -> None:
+    stream = sys.stdout
+    if stream is None:
+        return
+    text = str(message)
+    try:
+        stream.write(text + "\n")
+        stream.flush()
+    except UnicodeEncodeError:
+        try:
+            stream.write(text.encode("ascii", "backslashreplace").decode("ascii") + "\n")
+            stream.flush()
+        except (AttributeError, OSError, UnicodeError):
+            pass
+    except (AttributeError, OSError):
+        pass
+
+
+_configure_console_encoding()
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("STEM_ZALO_TOOL_PORT", "17381"))
@@ -59,7 +93,7 @@ def load_drafts() -> dict[str, dict]:
     except FileNotFoundError:
         return {}
     except (OSError, json.JSONDecodeError) as error:
-        print(f"Không đọc được các bản nháp đã lưu: {error}")
+        _safe_print(f"Không đọc được các bản nháp đã lưu: {error}")
         return {}
 
 
@@ -577,6 +611,16 @@ load().catch(error=>setStatus(`Không tải được bản nháp: ${error.messag
 </script></body></html>'''
 
 
+class SingleInstanceThreadingHTTPServer(ThreadingHTTPServer):
+    # Keep one local tool instance on the configured port, especially on Windows.
+    allow_reuse_address = False
+
+    def server_bind(self) -> None:
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "STEMZaloDraft/1.0"
 
@@ -758,20 +802,28 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": f"Không ghi được cấu hình nhóm vào {GROUPS_FILE}: {error}"})
 
 
-def main() -> None:
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
+def main() -> int:
+    try:
+        server = SingleInstanceThreadingHTTPServer((HOST, PORT), Handler)
+    except OSError as error:
+        if getattr(error, "winerror", None) == 10048 or getattr(error, "errno", None) == errno.EADDRINUSE:
+            _safe_print(f"Cổng {PORT} đang được tiến trình khác sử dụng. Hãy đóng tool Zalo cũ rồi thử lại.")
+        else:
+            _safe_print(f"Không khởi động được tool trên cổng {PORT}: {error}")
+        return 2
     server.daemon_threads = True
     address = f"http://127.0.0.1:{PORT}"
-    print(f"Tool soạn báo bài Zalo PC đang chạy tại {address}")
-    print("Đang chờ yêu cầu từ website. Tool chỉ dán nội dung, không tự gửi tin nhắn.")
-    print("Trang cấu hình nhóm sẽ mở từ link bản nháp khi cần.")
+    _safe_print(f"Tool soạn báo bài Zalo PC đang chạy tại {address}")
+    _safe_print("Đang chờ yêu cầu từ website. Tool chỉ dán nội dung, không tự gửi tin nhắn.")
+    _safe_print("Trang cấu hình nhóm sẽ mở từ link bản nháp khi cần.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("Đã dừng tool bản nháp Zalo.")
+        _safe_print("Đã dừng tool bản nháp Zalo.")
     finally:
         server.server_close()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

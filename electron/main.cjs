@@ -12,6 +12,13 @@ let win = null
 let child = null
 let ownsChild = false
 let launchError = ''
+let startupOutput = ''
+
+function captureOutput(stream) {
+  if (!stream) return
+  stream.setEncoding('utf8')
+  stream.on('data', chunk => { startupOutput = (startupOutput + chunk).slice(-6000) })
+}
 
 app.setAppUserModelId('vn.ltgedu.stemmanager.zalo')
 
@@ -44,6 +51,7 @@ function commandForTool() {
 }
 async function startTool() {
   launchError = ''
+  startupOutput = ''
   if (await healthy()) return { ok: true, running: true, owned: ownsChild, message: ownsChild ? 'Tool đang chạy.' : 'Tool đã chạy trên máy này.' }
   if (child && child.exitCode === null) return { ok: false, running: false, owned: true, message: 'Tool đang khởi động. Chờ một lát rồi kiểm tra lại.' }
   try {
@@ -51,19 +59,22 @@ async function startTool() {
     const extra = (process.env.STEM_ZALO_TOOL_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean)
     const origins = [...new Set(['http://localhost:5173', 'http://127.0.0.1:5173', WEBSITE, ...extra])].join(',')
     child = spawn(command, args, {
-      cwd: app.isPackaged ? path.dirname(command) : ROOT, windowsHide: true, stdio: 'ignore',
+      cwd: app.isPackaged ? path.dirname(command) : ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, STEM_ZALO_TOOL_PORT: String(PORT), STEM_ZALO_TOOL_ALLOWED_ORIGINS: origins },
     })
     ownsChild = true
+    captureOutput(child.stdout)
+    captureOutput(child.stderr)
     child.once('error', error => { launchError = 'Không khởi động được tool: ' + error.message; child = null; ownsChild = false })
-    child.once('exit', code => { if (code && code !== 0) launchError = 'Tool dừng với mã lỗi ' + code + '.'; child = null; ownsChild = false })
-    for (let i = 0; i < 32; i += 1) {
-      if (await healthy()) return { ok: true, running: true, owned: true, message: 'Tool Zalo đang chạy. Mở website để sử dụng.' }
+    child.once('close', code => { if (code && code !== 0 && !launchError) launchError = startupOutput.trim() || ('Tool dừng với mã lỗi ' + code + '.'); child = null; ownsChild = false })
+    for (let i = 0; i < 24; i += 1) {
+      if (await healthy(500)) return { ok: true, running: true, owned: true, message: 'Tool Zalo đang chạy. Mở website để sử dụng.' }
       if (!child) break
-      await new Promise(resolve => setTimeout(resolve, 250))
+      await new Promise(resolve => setTimeout(resolve, 300))
     }
     if (child) { child.kill(); child = null; ownsChild = false }
-    return { ok: false, running: false, owned: false, message: launchError || 'Tool không phản hồi trên cổng ' + PORT + '. Cổng này có thể đang được ứng dụng khác sử dụng.' }
+    const detail = startupOutput.trim().split(/\r?\n/).filter(Boolean).slice(-5).join(' ').replace(/\s+/g, ' ').slice(-800)
+    return { ok: false, running: false, owned: false, message: launchError || (detail ? detail : 'Tool không phản hồi trên cổng ' + PORT + '. Hãy đóng tool Zalo cũ hoặc kiểm tra cổng đang được dùng.') }
   } catch (error) {
     return { ok: false, running: false, owned: false, message: error instanceof Error ? error.message : 'Không thể khởi động tool.' }
   }

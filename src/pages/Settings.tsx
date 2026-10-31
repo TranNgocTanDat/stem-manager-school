@@ -1,7 +1,7 @@
 import { Card, CardContent } from '../components/ui/card'
 import { PageHeader } from '../components/ui/page-header'
 
-const DEFAULT_ZALO_DESKTOP_DOWNLOAD_URL = 'https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.0/STEM-Manager-Zalo-Setup-0.1.1.exe'
+const DEFAULT_ZALO_DESKTOP_DOWNLOAD_URL = 'https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.0/STEM-Manager-Zalo-Setup-0.1.3.exe'
 const configuredDownloadUrl = (import.meta.env.VITE_ZALO_DESKTOP_DOWNLOAD_URL as string | undefined)?.trim() || DEFAULT_ZALO_DESKTOP_DOWNLOAD_URL
 const downloadUrl = (() => {
   try {
