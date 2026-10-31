@@ -25,4 +25,4 @@ python -m PyInstaller --clean --noconfirm --onefile --console \
   src/local-tool/zalo_draft_tool.py
 
 npm run desktop:package:mac -- --"$MAC_ARCH"
-echo "Build complete. Check release/zalo-desktop-mac-0.1.0 for the DMG."
+echo "Build complete. Check release/zalo-desktop-mac-0.1.4 for the DMG."

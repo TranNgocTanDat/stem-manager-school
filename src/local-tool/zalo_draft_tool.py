@@ -588,7 +588,7 @@ def prepare_zalo_pc(draft: dict, group_name: str) -> tuple[int, int, list[str]]:
     raise RuntimeError("Tool Zalo hiện chỉ hỗ trợ Windows và macOS.")
 
 
-def load_groups() -> dict[str, str]:
+def load_groups() -> dict[str, object]:
     try:
         value = json.loads(GROUPS_FILE.read_text(encoding="utf-8"))
         return value if isinstance(value, dict) else {}
@@ -596,7 +596,17 @@ def load_groups() -> dict[str, str]:
         return {}
 
 
-def save_groups(groups: dict[str, str]) -> None:
+def get_service_group_name(groups: dict[str, object], school_id: str, service: str) -> str:
+    value = groups.get(school_id)
+    if isinstance(value, dict):
+        return str(value.get(service, "")).strip() if service in ("stem", "digital") else str(value.get("legacy", "")).strip()
+    # Old drafts that predate program-specific routing can still use their legacy mapping.
+    if not service and isinstance(value, str):
+        return value.strip()
+    return ""
+
+
+def save_groups(groups: dict[str, object]) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     temporary_file = GROUPS_FILE.with_suffix(".tmp")
     temporary_file.write_text(json.dumps(groups, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -612,18 +622,18 @@ PAGE = r'''<!doctype html>
 <main class="wrap"><div class="grid"><aside class="panel"><h2 style="margin-top:0">Bản nháp đã nhận</h2><div id="queue" class="queue"></div><p id="queue-empty" class="muted">Chưa có bản nháp nào trên máy này.</p><p class="muted" style="margin-top:14px">Tool lưu tối đa 100 bản nháp gần nhất trên máy này, kể cả khi khởi động lại.</p></aside>
 <section class="panel"><div id="draft-empty" class="empty">Chọn một bản nháp để xem nội dung. Hãy gửi bản nháp từ màn hình báo bài trên website.</div><div id="draft" hidden>
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><h1 id="school"></h1><div id="meta" class="muted"></div></div><span id="service" class="tag"></span></div>
-<h2>Nhóm Zalo nhận thông báo</h2><label for="group">Tên nhóm chính xác</label><input id="group" placeholder="Nhập đúng tên nhóm Zalo của trường"><div class="actions"><button id="save-group" class="secondary">Lưu nhóm cho trường</button><button id="open-zalo">Mở nhóm &amp; dán vào Zalo Desktop</button></div>
+<h2>Nhóm Zalo nhận thông báo</h2><label id="group-label" for="group">Tên nhóm chính xác cho chương trình</label><input id="group" placeholder="Nhập đúng tên nhóm Zalo của chương trình"><div id="legacy-group-note" class="muted"></div><div class="actions"><button id="save-group" class="secondary">Lưu nhóm cho chương trình</button><button id="open-zalo">Mở nhóm &amp; dán vào Zalo Desktop</button></div>
 <label for="message">Nội dung bản nháp · có thể chỉnh trước khi sao chép</label><textarea id="message"></textarea><div class="actions"><button id="copy-message">Sao chép nội dung</button><button id="copy-group" class="secondary">Sao chép tên nhóm</button></div>
 <h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Tool tải ảnh từ link Drive có quyền xem công khai, dán nội dung và ảnh vào ô tin nhắn rồi dừng lại. Hãy kiểm tra đúng nhóm, nội dung và ảnh trong Zalo Desktop rồi tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
 <script>
 const $=id=>document.getElementById(id);let current=null;let queueItems=[];fetch('/api/health').then(r=>r.json()).then(info=>{if(info.platform==='darwin')$('tool-hint').textContent='Trên Mac, hãy cấp quyền Trợ năng và Automation cho ứng dụng. Tool tìm nhóm, hỏi bạn xác nhận khi không đọc được tên cửa sổ, rồi dán nội dung và ảnh; không tự gửi.'}).catch(()=>{});
 function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'?u.href:null}catch{return null}}
 function setStatus(text){$('status').textContent=text}
-function renderQueue(){const root=$('queue');root.replaceChildren();$('queue-empty').hidden=queueItems.length>0;for(const d of queueItems){const b=document.createElement('button');b.className='draft-btn'+(current&&current.id===d.id?' active':'');b.textContent=`${d.school?.name||'Trường'} · ${d.week?.label||''}`;b.onclick=()=>selectDraft(d.id);root.appendChild(b)}}
+function renderQueue(){const root=$('queue');root.replaceChildren();$('queue-empty').hidden=queueItems.length>0;for(const d of queueItems){const b=document.createElement('button');b.className='draft-btn'+(current&&current.id===d.id?' active':'');const service=d.service==='stem'?'STEM':d.service==='digital'?'Công dân số':'Chưa rõ chương trình';b.textContent=`${d.school?.name||'Trường'} · ${service} · ${d.week?.label||''}`;b.onclick=()=>selectDraft(d.id);root.appendChild(b)}}
 function renderLessons(items){const root=$('lessons');root.replaceChildren();if(!items?.length){root.textContent='Không có chi tiết bài học.';return}for(const item of items){const box=document.createElement('div');box.className='lesson';const title=document.createElement('div');title.className='lesson-title';title.textContent=`Khối ${item.grade}: ${item.title}${item.lessonNo?` (Bài ${item.lessonNo})`:''}`;box.appendChild(title);if(item.note){const note=document.createElement('div');note.className='note';note.textContent=`Lưu ý: ${item.note}`;box.appendChild(note)}const url=safeUrl(item.driveImageUrl||'');if(url){const media=document.createElement('div');media.className='media';const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noreferrer';a.textContent='Mở hình ảnh/Drive';media.appendChild(a);box.appendChild(media)}root.appendChild(box)}}
-async function selectDraft(id){const r=await fetch(`/api/drafts?id=${encodeURIComponent(id)}`);const data=await r.json().catch(()=>({}));if(!r.ok){current=null;$('draft').hidden=true;$('draft-empty').hidden=false;$('draft-empty').textContent=data.error||'Không tải được bản nháp.';setStatus('Bản nháp này không còn khả dụng. Hãy tạo lại từ màn hình báo bài trên website.');return}current=data;$('draft-empty').hidden=true;$('draft').hidden=false;$('school').textContent=current.school?.name||'Trường';$('meta').textContent=`${current.school?.code||''} · ${current.program||''} · ${current.academicYear||''} · ${current.week?.label||''} · ${current.week?.start||''} – ${current.week?.end||''}`;$('service').textContent=current.service==='stem'?'STEM':'Công dân số';$('message').value=current.message||'';const groups=await fetch(`/api/groups?schoolId=${encodeURIComponent(current.school?.id||'')}`).then(x=>x.json()).catch(()=>({}));$('group').value=groups.groupName||'';renderLessons(current.lessons||[]);setStatus('');renderQueue()}
+async function selectDraft(id){const r=await fetch(`/api/drafts?id=${encodeURIComponent(id)}`);const data=await r.json().catch(()=>({}));if(!r.ok){current=null;$('draft').hidden=true;$('draft-empty').hidden=false;$('draft-empty').textContent=data.error||'Không tải được bản nháp.';setStatus('Bản nháp này không còn khả dụng. Hãy tạo lại từ màn hình báo bài trên website.');return}current=data;$('draft-empty').hidden=true;$('draft').hidden=false;$('school').textContent=current.school?.name||'Trường';$('meta').textContent=`${current.school?.code||''} · ${current.program||''} · ${current.academicYear||''} · ${current.week?.label||''} · ${current.week?.start||''} – ${current.week?.end||''}`;const serviceLabel=current.service==='stem'?'STEM':'Công dân số';$('service').textContent=serviceLabel;$('group-label').textContent=`Tên nhóm Zalo chính xác cho ${serviceLabel}`;$('message').value=current.message||'';const groups=await fetch(`/api/groups?schoolId=${encodeURIComponent(current.school?.id||'')}&service=${encodeURIComponent(current.service||'')}`).then(x=>x.json()).catch(()=>({}));$('group').value=groups.groupName||'';$('legacy-group-note').textContent=groups.legacyGroupName?`Có cấu hình nhóm cũ “${groups.legacyGroupName}”. Hãy chọn và lưu nhóm riêng cho ${serviceLabel}; tool không tự dùng cấu hình cũ để tránh dán nhầm.`:'';renderLessons(current.lessons||[]);setStatus('');renderQueue()}
 async function load(){const r=await fetch('/api/drafts');if(!r.ok)throw new Error('Không tải được danh sách bản nháp.');queueItems=await r.json();renderQueue();const requested=new URLSearchParams(location.search).get('draft');if(requested){if(!queueItems.some(x=>x.id===requested)){current=null;$('draft').hidden=true;$('draft-empty').hidden=false;$('draft-empty').textContent='Không tìm thấy mã bản nháp này trên tool. Hãy tạo lại từ màn hình báo bài trên website.';setStatus('Link bản nháp không hợp lệ hoặc đã bị xóa. Tool sẽ không tự mở một bản nháp khác.');return}await selectDraft(requested)}else if(queueItems.length)await selectDraft(queueItems[0].id)}
-async function saveGroup(){if(!current){setStatus('Chưa có bản nháp được chọn. Hãy mở link cấu hình nhóm từ website.');return false}const groupName=$('group').value.trim();if(!groupName){setStatus('Nhập tên nhóm Zalo trước khi lưu.');return false}try{const r=await fetch('/api/groups',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({schoolId:current.school.id,groupName})});const data=await r.json().catch(()=>({}));if(!r.ok){setStatus(data.error||`Lưu nhóm thất bại (HTTP ${r.status}).`);return false}const check=await fetch(`/api/groups?schoolId=${encodeURIComponent(current.school.id)}`);const saved=await check.json().catch(()=>({}));if(!check.ok||saved.groupName!==groupName){setStatus('Tool đã nhận yêu cầu nhưng chưa xác nhận được tên nhóm đã lưu. Hãy khởi động lại tool rồi thử lại.');return false}setStatus('Đã lưu và xác nhận tên nhóm trên máy này.');return true}catch(error){setStatus(`Không lưu được tên nhóm: ${error.message||error}`);return false}}
+async function saveGroup(){if(!current){setStatus('Chưa có bản nháp được chọn. Hãy mở link cấu hình nhóm từ website.');return false}const groupName=$('group').value.trim();if(!groupName){setStatus('Nhập tên nhóm Zalo trước khi lưu.');return false}try{const service=current.service||'';const r=await fetch('/api/groups',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({schoolId:current.school.id,service,groupName})});const data=await r.json().catch(()=>({}));if(!r.ok){setStatus(data.error||`Lưu nhóm thất bại (HTTP ${r.status}).`);return false}const check=await fetch(`/api/groups?schoolId=${encodeURIComponent(current.school.id)}&service=${encodeURIComponent(service)}`);const saved=await check.json().catch(()=>({}));if(!check.ok||saved.groupName!==groupName){setStatus('Tool đã nhận yêu cầu nhưng chưa xác nhận được tên nhóm đã lưu. Hãy khởi động lại tool rồi thử lại.');return false}setStatus(`Đã lưu và xác nhận nhóm ${current.service==='stem'?'STEM':'Công dân số'} cho trường này.`);return true}catch(error){setStatus(`Không lưu được tên nhóm: ${error.message||error}`);return false}}
 $('save-group').onclick=async()=>{await saveGroup()};
 $('copy-message').onclick=async()=>{try{await navigator.clipboard.writeText($('message').value);setStatus('Đã sao chép nội dung. Dán vào ô chat Zalo sau khi kiểm tra nhóm.')}catch{setStatus('Trình duyệt chặn sao chép. Hãy chọn nội dung rồi sao chép thủ công.')}};
 $('copy-group').onclick=async()=>{try{await navigator.clipboard.writeText($('group').value);setStatus('Đã sao chép tên nhóm.')}catch{setStatus('Không sao chép được tên nhóm.')}};
@@ -710,12 +720,22 @@ class Handler(BaseHTTPRequestHandler):
                     draft = drafts.get(draft_id)
                     response = (200, dict(draft)) if draft else (404, {"error": "Không tìm thấy bản nháp đã lưu."})
                 else:
-                    response = (200, [{"id": key, "school": draft.get("school", {}), "week": draft.get("week", {})} for key, draft in reversed(list(drafts.items()))])
+                    response = (200, [{"id": key, "school": draft.get("school", {}), "service": draft.get("service", ""), "program": draft.get("program", ""), "week": draft.get("week", {})} for key, draft in reversed(list(drafts.items()))])
             self._json(*response)
         elif path == "/api/groups":
-            school_id = parse_qs(parsed.query).get("schoolId", [""])[0]
+            query = parse_qs(parsed.query)
+            school_id = query.get("schoolId", [""])[0]
+            service = query.get("service", [""])[0].strip().lower()
             with groups_lock:
-                self._json(200, {"groupName": load_groups().get(school_id, "")})
+                groups = load_groups()
+                value = groups.get(school_id)
+                if service in ("stem", "digital"):
+                    group_name = get_service_group_name(groups, school_id, service)
+                    legacy_name = value.strip() if isinstance(value, str) else str(value.get("legacy", "")).strip() if isinstance(value, dict) else ""
+                    self._json(200, {"groupName": group_name, "legacyGroupName": legacy_name})
+                else:
+                    group_name = value.strip() if isinstance(value, str) else ""
+                    self._json(200, {"groupName": group_name})
         else:
             self._json(404, {"error": f"Không tìm thấy đường dẫn: {path}"})
 
@@ -749,10 +769,12 @@ class Handler(BaseHTTPRequestHandler):
                         drafts.clear()
                         drafts.update(updated_drafts)
                 school_id = str(draft.get("school", {}).get("id", ""))
+                service = str(draft.get("service", "")).strip().lower()
                 with groups_lock:
-                    group_name = load_groups().get(school_id, "").strip()
+                    group_name = get_service_group_name(load_groups(), school_id, service)
                 if not group_name:
-                    self._json(409, {"code": "GROUP_NOT_MAPPED", "error": "Trường này chưa được ghép với tên nhóm Zalo. Hãy mở trang tool và lưu tên nhóm trước."})
+                    service_label = "STEM" if service == "stem" else "Công dân số" if service == "digital" else "chương trình"
+                    self._json(409, {"code": "GROUP_NOT_MAPPED", "error": f"Trường này chưa được cấu hình nhóm Zalo riêng cho {service_label}. Hãy mở cấu hình từ lượt báo bài này và lưu đúng nhóm trước."})
                     return
                 pasted_images, total_images, image_failures = prepare_zalo_pc(draft, group_name)
                 if total_images and image_failures:
@@ -807,14 +829,30 @@ class Handler(BaseHTTPRequestHandler):
             body = self._body()
             school_id = str(body.get("schoolId", "")).strip()
             group_name = str(body.get("groupName", "")).strip()
+            service = str(body.get("service", "")).strip().lower()
             if not school_id or len(school_id) > 200 or len(group_name) > 300:
                 raise ValueError("Mã trường hoặc tên nhóm không hợp lệ.")
             with groups_lock:
                 groups = load_groups()
-                if group_name:
-                    groups[school_id] = group_name
+                if service in ("stem", "digital"):
+                    current = groups.get(school_id)
+                    school_groups = dict(current) if isinstance(current, dict) else ({"legacy": current} if isinstance(current, str) and current else {})
+                    if group_name:
+                        school_groups[service] = group_name
+                    else:
+                        school_groups.pop(service, None)
+                    if school_groups:
+                        groups[school_id] = school_groups
+                    else:
+                        groups.pop(school_id, None)
+                elif not service:
+                    # Keep the old API shape for older website clients; new drafts never dispatch through this fallback.
+                    if group_name:
+                        groups[school_id] = group_name
+                    else:
+                        groups.pop(school_id, None)
                 else:
-                    groups.pop(school_id, None)
+                    raise ValueError("Chương trình không hợp lệ. Chọn STEM hoặc Công dân số.")
                 save_groups(groups)
             self._json(200, {"ok": True})
         except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:

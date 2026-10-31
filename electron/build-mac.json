@@ -2,7 +2,7 @@
   "appId": "vn.ltgedu.stemmanager.zalo",
   "productName": "STEM Manager Tool Zalo",
   "directories": {
-    "output": "release/zalo-desktop-mac-0.1.0"
+    "output": "release/zalo-desktop-mac-0.1.4"
   },
   "files": [
     "electron/**/*",
@@ -32,6 +32,6 @@
   },
   "artifactName": "STEM-Manager-Zalo-Mac-${version}-${arch}.${ext}",
   "extraMetadata": {
-    "version": "0.1.0"
+    "version": "0.1.4"
   }
 }

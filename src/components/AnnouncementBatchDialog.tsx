@@ -180,14 +180,14 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
 
   return <Dialog
     open={open}
-    title={'Xếp hàng dán báo bài · ' + entries.length + ' trường'}
-    description="Mỗi trường dùng lịch, nội dung, ảnh và nhóm Zalo riêng. Tool chỉ dán, không gửi tin."
+    title={'Xếp hàng dán báo bài · ' + entries.length + ' lượt'}
+    description="Mỗi lượt dùng đúng trường, chương trình, lịch, nội dung, ảnh và nhóm Zalo riêng. Tool chỉ dán, không gửi tin."
     onOpenChange={next => { if (next || !runningRef.current) onOpenChange(next) }}
     className="max-w-4xl"
   >
     <div className="space-y-4">
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm leading-5 text-amber-900">
-        Giữ trang này mở trong khi chạy và không thao tác Zalo cùng lúc. Tool sẽ chuyển nhóm sau mỗi lần dán. Hãy kiểm tra bản nháp ở các nhóm sau khi chạy xong; không nhấn “Đã gửi · ghi nhận” trước khi bạn tự gửi tin.
+        Giữ trang này mở trong khi chạy và không thao tác Zalo cùng lúc. Tool sẽ chuyển tới nhóm được cấu hình cho từng chương trình. Hãy kiểm tra bản nháp ở các nhóm sau khi chạy xong; không nhấn “Đã gửi · ghi nhận” trước khi bạn tự gửi tin.
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -207,7 +207,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-slate-900">{index + 1}. {row.school.name} <span className="font-normal text-slate-500">· {row.school.code}</span></p>
-                <p className="mt-0.5 text-xs text-slate-600">{row.service === 'stem' ? 'STEM' : 'Công dân số'} · {program} · {row.week.label} · {fmtDM(row.week.weekStart)}–{fmtDMY(row.week.weekEnd)}</p>
+                <p className="mt-0.5 text-xs text-slate-600">Nhóm {row.service === 'stem' ? 'STEM' : 'Công dân số'} · {program} · {row.week.label} · {fmtDM(row.week.weekStart)}–{fmtDMY(row.week.weekEnd)}</p>
                 <p className="mt-1 truncate text-xs text-slate-500" title={lessonNames}>{lessonNames || 'Không có bài học trong tuần này'}</p>
               </div>
               <span className={'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ' + statusClass[item.status]}>{statusLabel[item.status]}</span>
@@ -216,20 +216,20 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {item.status === 'failed' && item.statusCode === 409 && item.toolUrl && <>
                 <a className="text-xs font-medium text-brand underline" href={item.toolUrl} target="_blank" rel="noreferrer">Ghép tên nhóm Zalo</a>
-                <Button size="sm" variant="outline" disabled={running} onClick={() => void retryMissingGroup(item)}>Thử lại trường này</Button>
+                <Button size="sm" variant="outline" disabled={running} onClick={() => void retryMissingGroup(item)}>Thử lại lượt này</Button>
               </>}
               {(item.status === 'pasted' || item.status === 'partial') && <Button size="sm" disabled={running || markingKey === item.key} loading={markingKey === item.key} loadingText="Đang lưu…" onClick={() => void confirmReported(item)}>Đã gửi · ghi nhận</Button>}
             </div>
           </div>
         })}
-        {entries.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Chưa có trường nào được chọn.</p>}
+        {entries.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Chưa có lượt báo bài nào được chọn.</p>}
       </div>
 
       <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
-        {running && <Button variant="outline" onClick={() => { stopAfterCurrent.current = true }}>Dừng sau trường đang chạy</Button>}
-        {!started && <Button disabled={!entries.length || running} onClick={() => void runQueue()}>Bắt đầu dán {entries.length} trường</Button>}
+        {running && <Button variant="outline" onClick={() => { stopAfterCurrent.current = true }}>Dừng sau lượt đang xử lý</Button>}
+        {!started && <Button disabled={!entries.length || running} onClick={() => void runQueue()}>Bắt đầu dán {entries.length} lượt</Button>}
         {started && !running && counts.remaining > 0 && needsContinueAcknowledgement && !continueAcknowledged && <Button variant="outline" onClick={() => setContinueAcknowledged(true)}>Tôi đã kiểm tra Zalo, cho phép tiếp tục</Button>}
-        {started && !running && counts.remaining > 0 && (!needsContinueAcknowledgement || continueAcknowledged) && <Button variant="outline" onClick={() => void runQueue()}>Tiếp tục các trường chưa chạy</Button>}
+    {started && !running && counts.remaining > 0 && (!needsContinueAcknowledgement || continueAcknowledged) && <Button variant="outline" onClick={() => void runQueue()}>Tiếp tục các lượt chưa chạy</Button>}
         <Button variant="outline" disabled={running} onClick={() => onOpenChange(false)}>Đóng</Button>
       </div>
     </div>

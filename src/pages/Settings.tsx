@@ -1,10 +1,11 @@
 import { Card, CardContent } from '../components/ui/card'
 import { PageHeader } from '../components/ui/page-header'
 
-const RELEASE_BASE = 'https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.0/'
-const DEFAULT_WINDOWS_URL = `${RELEASE_BASE}STEM-Manager-Zalo-Setup-0.1.3.exe`
-const DEFAULT_MAC_ARM_URL = `${RELEASE_BASE}STEM-Manager-Zalo-Mac-0.1.0-arm64.dmg`
-const DEFAULT_MAC_INTEL_URL = `${RELEASE_BASE}STEM-Manager-Zalo-Mac-0.1.0-x64.dmg`
+const WINDOWS_RELEASE_BASE = 'https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.1/'
+const MAC_RELEASE_BASE = 'https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.0/'
+const DEFAULT_WINDOWS_URL = `${WINDOWS_RELEASE_BASE}STEM-Manager-Zalo-Setup-0.1.4.exe`
+const DEFAULT_MAC_ARM_URL = `${MAC_RELEASE_BASE}STEM-Manager-Zalo-Mac-0.1.0-arm64.dmg`
+const DEFAULT_MAC_INTEL_URL = `${MAC_RELEASE_BASE}STEM-Manager-Zalo-Mac-0.1.0-x64.dmg`
 function safeDownloadUrl(value: string | undefined, fallback: string) {
   try {
     const parsed = new URL(value?.trim() || fallback)

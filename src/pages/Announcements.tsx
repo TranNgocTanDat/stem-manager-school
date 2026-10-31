@@ -196,28 +196,23 @@ export default function Announcements() {
       return
     }
     if (batchSelection.includes(key)) return
-    if (selectedBatchRows.some(item => item.school.id === row.school.id)) {
-      toast('Mỗi trường chọn một mục trong một lượt chạy vì mỗi trường dùng một nhóm Zalo. Hãy chạy lượt riêng cho chương trình còn lại.', 'error')
-      return
-    }
-    if (selectedBatchRows.length >= 100) {
-      toast('Mỗi lượt chạy tối đa 100 trường.', 'error')
+    if (batchSelection.length >= 100) {
+      toast('Mỗi hàng đợi tối đa 100 lượt báo bài.', 'error')
       return
     }
     setBatchSelection(current => [...current, key])
   }
   const selectVisiblePendingRows = () => {
     const next = [...batchSelection]
-    const selectedSchools = new Set(selectedBatchRows.map(row => row.school.id))
     for (const row of visiblePendingRows) {
       if (next.length >= 100) break
-      if (next.includes(taskRowKey(row)) || selectedSchools.has(row.school.id)) continue
+      if (next.includes(taskRowKey(row))) continue
       next.push(taskRowKey(row))
-      selectedSchools.add(row.school.id)
     }
     setBatchSelection(next)
-    if (next.length === batchSelection.length) toast('Không còn trường mới để chọn trong danh sách đang hiển thị.', 'info')
-    else if (next.length >= 100 && visiblePendingRows.length > next.length) toast('Đã chọn tối đa 100 trường cho một lượt chạy.', 'info')
+    const hasUnselectedVisible = visiblePendingRows.some(row => !next.includes(taskRowKey(row)))
+    if (next.length === batchSelection.length) toast('Không còn lượt báo bài mới để chọn trong danh sách đang hiển thị.', 'info')
+    else if (next.length >= 100 && hasUnselectedVisible) toast('Đã chọn tối đa 100 lượt báo bài cho một hàng đợi.', 'info')
   }
   const closeSchool = schools.find(s => s.id === closureSchoolId)
   const selectedClosureWeek = closureDate ? weekStartOf(closureDate) : ''
@@ -281,11 +276,11 @@ export default function Announcements() {
 
       {displayMode === 'SCHOOL' && <Card className="mb-4"><CardContent className="flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
         <div>
-          <p className="text-sm font-semibold text-slate-900">Chọn nhiều trường để dán báo bài</p>
-          <p className="mt-0.5 text-xs text-slate-500">Mỗi trường một mục trong một lượt. Tool xử lý lần lượt và không gửi tin.</p>
+          <p className="text-sm font-semibold text-slate-900">Chọn nhiều lượt báo bài để dán</p>
+          <p className="mt-0.5 text-xs text-slate-500">Mỗi lượt gắn với trường, chương trình và tuần; cùng một trường có thể chọn cả STEM lẫn Công dân số. Tool xử lý lần lượt và không gửi tin.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-sm text-slate-600">{selectedBatchRows.length} trường đã chọn</span>
+          <span className="mr-1 text-sm text-slate-600">{selectedBatchRows.length} lượt đã chọn</span>
           <Button size="sm" variant="outline" onClick={selectVisiblePendingRows} disabled={!visiblePendingRows.length}>Chọn mục đang hiển thị</Button>
           <Button size="sm" variant="ghost" disabled={!batchSelection.length} onClick={() => setBatchSelection([])}>Bỏ chọn</Button>
           <Button size="sm" disabled={!selectedBatchRows.length} onClick={() => setBatchDialogOpen(true)}>Tạo hàng đợi</Button>
@@ -371,13 +366,12 @@ export default function Announcements() {
                   {movedFrom.length > 0 && <p className="text-xs text-amber-800 mt-1">Được dời từ tuần {movedFrom.map(fmtDMY).join(', ')} do trường nghỉ.</p>}
                 </div>
                 <div className="flex items-center gap-3">
-                  {!row.announcement && <label className="flex items-center gap-1.5 text-xs text-slate-600" title="Chọn một lịch báo bài cho trường này">
+                  {!row.announcement && <label className="flex items-center gap-1.5 text-xs text-slate-600" title="Chọn lượt báo bài của chương trình này">
                     <input
                       type="checkbox"
                       className="h-4 w-4 accent-red-700"
-                      aria-label={'Chọn báo bài cho ' + row.school.name + ', ' + row.week.label}
+                      aria-label={'Chọn ' + (row.service === 'stem' ? 'STEM' : 'Công dân số') + ' cho ' + row.school.name + ', ' + row.week.label}
                       checked={batchSelection.includes(taskRowKey(row))}
-                      disabled={selectedBatchRows.some(item => item.school.id === row.school.id && taskRowKey(item) !== taskRowKey(row))}
                       onChange={event => toggleBatchRow(row, event.target.checked)}
                     />
                     Chọn
