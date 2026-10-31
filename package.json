@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "desktop:dev": "electron electron/main.cjs",
     "desktop:package:win": "electron-builder --win nsis --x64",
-    "desktop:build:win": "powershell -NoProfile -ExecutionPolicy Bypass -File electron/build-windows.ps1"
+    "desktop:build:win": "powershell -NoProfile -ExecutionPolicy Bypass -File electron/build-windows.ps1",
+    "desktop:package:mac": "electron-builder --config electron/build-mac.json --mac dmg",
+    "desktop:build:mac": "bash electron/build-mac.sh"
   },
   "dependencies": {
     "axios": "^1.20.0",

@@ -1,0 +1,237 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { TaskRow } from '../pages/Announcements'
+import { announcementActions } from '../stores/actions'
+import { buildMessage } from '../stores/schedule'
+import { PROGRAM_LABEL, stemProgramLabels } from '../data/catalog'
+import { fmtDM, fmtDMY } from '../utils/dates'
+import { makeZaloDraftPayload, sendDraftToLocalTool, type ZaloDraftHandoff } from '../utils/zaloDraftTool'
+import { Button } from './ui/button'
+import { Dialog } from './ui/dialog'
+
+type QueueStatus = 'queued' | 'processing' | 'pasted' | 'partial' | 'reported' | 'failed' | 'unknown' | 'stopped'
+type QueueEntry = {
+  key: string
+  row: TaskRow
+  status: QueueStatus
+  detail?: string
+  toolUrl?: string
+  statusCode?: number
+}
+
+const entryKey = (row: TaskRow) => JSON.stringify([row.reg.id, row.service, row.week.weekStart])
+const statusLabel: Record<QueueStatus, string> = {
+  queued: 'Chờ xử lý', processing: 'Đang dán', pasted: 'Đã dán · chưa gửi', partial: 'Đã dán một phần',
+  reported: 'Đã gửi · đã ghi nhận', failed: 'Lỗi', unknown: 'Cần kiểm tra Zalo', stopped: 'Chưa chạy',
+}
+const statusClass: Record<QueueStatus, string> = {
+  queued: 'bg-slate-100 text-slate-600', processing: 'bg-blue-50 text-blue-700', pasted: 'bg-emerald-50 text-emerald-700',
+  partial: 'bg-amber-50 text-amber-800', reported: 'bg-emerald-100 text-emerald-800', failed: 'bg-red-50 text-red-700',
+  unknown: 'bg-amber-100 text-amber-900', stopped: 'bg-slate-100 text-slate-500',
+}
+
+function makeEntry(row: TaskRow): QueueEntry {
+  return { key: entryKey(row), row, status: 'queued' }
+}
+
+function makePayload(row: TaskRow) {
+  const program = row.service === 'stem' ? stemProgramLabels(row.reg.stem!) : PROGRAM_LABEL[row.reg.digital!.program]
+  return makeZaloDraftPayload(
+    { id: row.school.id, name: row.school.name, code: row.school.code },
+    row.service,
+    program,
+    row.reg.academicYear,
+    row.week,
+    buildMessage(row.school.name, row.reg, row.service, row.week),
+  )
+}
+
+export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
+  open: boolean
+  rows: TaskRow[]
+  onOpenChange: (open: boolean) => void
+}) {
+  const [entries, setEntries] = useState<QueueEntry[]>([])
+  const [running, setRunning] = useState(false)
+  const [started, setStarted] = useState(false)
+  const [continueAcknowledged, setContinueAcknowledged] = useState(false)
+  const [markingKey, setMarkingKey] = useState('')
+  const stopAfterCurrent = useRef(false)
+  const runningRef = useRef(false)
+  const openedRef = useRef(false)
+
+  useEffect(() => {
+    if (!open) {
+      openedRef.current = false
+      return
+    }
+    if (openedRef.current) return
+    openedRef.current = true
+    const incomingKeys = rows.map(entryKey).sort()
+    const unfinishedKeys = entries.filter(item => item.status !== 'reported').map(item => item.key).sort()
+    if (entries.length && incomingKeys.length === unfinishedKeys.length && incomingKeys.every((key, index) => key === unfinishedKeys[index])) return
+    stopAfterCurrent.current = false
+    setStarted(false)
+    setContinueAcknowledged(false)
+    setEntries(rows.map(makeEntry))
+  }, [open, rows, entries])
+
+  const counts = useMemo(() => entries.reduce((acc, item) => {
+    acc.total += 1
+    if (item.status === 'pasted' || item.status === 'partial' || item.status === 'reported' || item.status === 'failed' || item.status === 'unknown') acc.finished += 1
+    if (item.status === 'pasted' || item.status === 'partial' || item.status === 'reported') acc.staged += 1
+    if (item.status === 'reported') acc.reported += 1
+    if (item.status === 'failed' || item.status === 'unknown') acc.failed += 1
+    if (item.status === 'queued' || item.status === 'processing' || item.status === 'stopped') acc.remaining += 1
+    return acc
+  }, { total: 0, finished: 0, staged: 0, reported: 0, failed: 0, remaining: 0 }), [entries])
+
+  const updateEntry = (key: string, patch: Partial<QueueEntry>) => {
+    setEntries(current => current.map(item => item.key === key ? { ...item, ...patch } : item))
+  }
+
+  const stopQueuedEntries = (detail: string) => {
+    setEntries(current => current.map(item => item.status === 'queued' ? { ...item, status: 'stopped', detail } : item))
+  }
+
+  const applyHandoff = (key: string, handoff: ZaloDraftHandoff) => {
+    const status: QueueStatus = !handoff.executionKnown ? 'unknown'
+      : !handoff.prepared ? 'failed'
+        : (handoff.imageWarnings?.length || (handoff.totalImages ?? 0) > (handoff.pastedImages ?? 0)) ? 'partial' : 'pasted'
+    updateEntry(key, {
+      status,
+      detail: handoff.message,
+      toolUrl: handoff.url,
+      statusCode: handoff.statusCode,
+    })
+    if (status === 'unknown' || (status === 'failed' && handoff.statusCode !== 409)) setContinueAcknowledged(false)
+    return status
+  }
+
+  const runQueue = async () => {
+    if (runningRef.current) return
+    const pending = entries.filter(item => item.status === 'queued' || item.status === 'stopped')
+    if (!pending.length) return
+    runningRef.current = true
+    stopAfterCurrent.current = false
+    setRunning(true)
+    setStarted(true)
+    try {
+      for (let index = 0; index < pending.length; index += 1) {
+        if (stopAfterCurrent.current) {
+          stopQueuedEntries('Đã dừng theo yêu cầu trước khi xử lý mục này.')
+          break
+        }
+        const item = pending[index]
+        updateEntry(item.key, { status: 'processing', detail: 'Tool đang mở nhóm và dán nội dung/ảnh.' })
+        let handoff: ZaloDraftHandoff
+        try {
+          handoff = await sendDraftToLocalTool(makePayload(item.row))
+        } catch (error) {
+          updateEntry(item.key, { status: 'failed', detail: error instanceof Error ? error.message : 'Không kết nối được tool Zalo.' })
+          stopQueuedEntries('Chưa chạy vì tool không kết nối được. Hãy kiểm tra tool rồi chạy lại các mục này.')
+          break
+        }
+
+        const status = applyHandoff(item.key, handoff)
+        if (status === 'unknown') {
+          stopQueuedEntries('Đã dừng vì kết quả của mục trước chưa xác định. Hãy kiểm tra Zalo trước khi chạy tiếp.')
+          break
+        }
+        if (status === 'failed' && handoff.statusCode !== 409) {
+          stopQueuedEntries('Đã dừng sau lỗi thao tác. Kiểm tra trạng thái Zalo trước khi tiếp tục.')
+          break
+        }
+      }
+    } finally {
+      runningRef.current = false
+      setRunning(false)
+    }
+  }
+
+  const retryMissingGroup = async (item: QueueEntry) => {
+    if (runningRef.current || item.status !== 'failed' || item.statusCode !== 409) return
+    runningRef.current = true
+    setRunning(true)
+    updateEntry(item.key, { status: 'processing', detail: 'Đang thử lại sau khi ghép nhóm Zalo.' })
+    try {
+      const handoff = await sendDraftToLocalTool(makePayload(item.row))
+      applyHandoff(item.key, handoff)
+    } catch (error) {
+      updateEntry(item.key, { status: 'failed', detail: error instanceof Error ? error.message : 'Không kết nối được tool Zalo.' })
+    } finally {
+      runningRef.current = false
+      setRunning(false)
+    }
+  }
+
+  const confirmReported = async (item: QueueEntry) => {
+    if (runningRef.current || (item.status !== 'pasted' && item.status !== 'partial')) return
+    setMarkingKey(item.key)
+    try {
+      if (await announcementActions.mark(item.row.reg.id, item.row.service, item.row.week.weekStart, buildMessage(item.row.school.name, item.row.reg, item.row.service, item.row.week))) {
+        updateEntry(item.key, { status: 'reported', detail: 'Bạn đã xác nhận tin được gửi; hệ thống đã lưu báo bài và cập nhật tiến độ.' })
+      }
+    } finally {
+      setMarkingKey('')
+    }
+  }
+
+  const needsContinueAcknowledgement = entries.some(item => item.status === 'unknown' || (item.status === 'failed' && item.statusCode !== 409))
+
+  return <Dialog
+    open={open}
+    title={'Xếp hàng dán báo bài · ' + entries.length + ' trường'}
+    description="Mỗi trường dùng lịch, nội dung, ảnh và nhóm Zalo riêng. Tool chỉ dán, không gửi tin."
+    onOpenChange={next => { if (next || !runningRef.current) onOpenChange(next) }}
+    className="max-w-4xl"
+  >
+    <div className="space-y-4">
+      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm leading-5 text-amber-900">
+        Giữ trang này mở trong khi chạy và không thao tác Zalo cùng lúc. Tool sẽ chuyển nhóm sau mỗi lần dán. Hãy kiểm tra bản nháp ở các nhóm sau khi chạy xong; không nhấn “Đã gửi · ghi nhận” trước khi bạn tự gửi tin.
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="font-medium text-slate-700">Đã xử lý {counts.finished}/{counts.total} · Đã dán {counts.staged} · Đã ghi nhận gửi {counts.reported} · Lỗi/cần kiểm tra {counts.failed}</span>
+        {running && <span className="text-blue-700">Đang xử lý tuần tự; mục hiện tại sẽ hoàn tất trước khi dừng.</span>}
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Tiến độ dán báo bài" aria-valuemin={0} aria-valuemax={counts.total || 1} aria-valuenow={counts.finished}>
+        <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: (counts.total ? counts.finished / counts.total * 100 : 0) + '%' }} />
+      </div>
+
+      <div className="modal-scrollbar-hidden max-h-[48vh] space-y-2 overflow-y-auto pr-1">
+        {entries.map((item, index) => {
+          const row = item.row
+          const program = row.service === 'stem' ? stemProgramLabels(row.reg.stem!) : PROGRAM_LABEL[row.reg.digital!.program]
+          const lessonNames = row.week.items.map(lesson => 'K' + lesson.grade + ': ' + lesson.title).join(' · ')
+          return <div key={item.key} className="rounded-lg border border-slate-200 bg-white p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-slate-900">{index + 1}. {row.school.name} <span className="font-normal text-slate-500">· {row.school.code}</span></p>
+                <p className="mt-0.5 text-xs text-slate-600">{row.service === 'stem' ? 'STEM' : 'Công dân số'} · {program} · {row.week.label} · {fmtDM(row.week.weekStart)}–{fmtDMY(row.week.weekEnd)}</p>
+                <p className="mt-1 truncate text-xs text-slate-500" title={lessonNames}>{lessonNames || 'Không có bài học trong tuần này'}</p>
+              </div>
+              <span className={'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ' + statusClass[item.status]}>{statusLabel[item.status]}</span>
+            </div>
+            {item.detail && <p className={'mt-2 text-xs leading-5 ' + (item.status === 'failed' || item.status === 'unknown' ? 'text-red-700' : 'text-slate-600')}>{item.detail}</p>}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {item.status === 'failed' && item.statusCode === 409 && item.toolUrl && <>
+                <a className="text-xs font-medium text-brand underline" href={item.toolUrl} target="_blank" rel="noreferrer">Ghép tên nhóm Zalo</a>
+                <Button size="sm" variant="outline" disabled={running} onClick={() => void retryMissingGroup(item)}>Thử lại trường này</Button>
+              </>}
+              {(item.status === 'pasted' || item.status === 'partial') && <Button size="sm" disabled={running || markingKey === item.key} loading={markingKey === item.key} loadingText="Đang lưu…" onClick={() => void confirmReported(item)}>Đã gửi · ghi nhận</Button>}
+            </div>
+          </div>
+        })}
+        {entries.length === 0 && <p className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Chưa có trường nào được chọn.</p>}
+      </div>
+
+      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
+        {running && <Button variant="outline" onClick={() => { stopAfterCurrent.current = true }}>Dừng sau trường đang chạy</Button>}
+        {!started && <Button disabled={!entries.length || running} onClick={() => void runQueue()}>Bắt đầu dán {entries.length} trường</Button>}
+        {started && !running && counts.remaining > 0 && needsContinueAcknowledgement && !continueAcknowledged && <Button variant="outline" onClick={() => setContinueAcknowledged(true)}>Tôi đã kiểm tra Zalo, cho phép tiếp tục</Button>}
+        {started && !running && counts.remaining > 0 && (!needsContinueAcknowledgement || continueAcknowledged) && <Button variant="outline" onClick={() => void runQueue()}>Tiếp tục các trường chưa chạy</Button>}
+        <Button variant="outline" disabled={running} onClick={() => onOpenChange(false)}>Đóng</Button>
+      </div>
+    </div>
+  </Dialog>
+}

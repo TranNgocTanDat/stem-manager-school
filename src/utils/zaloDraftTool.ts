@@ -21,7 +21,17 @@ export interface ZaloDraftPayload {
 const TOOL_ORIGIN = (import.meta.env.VITE_ZALO_TOOL_URL as string | undefined)?.replace(/\/$/, '')
   ?? 'http://127.0.0.1:17381'
 
-export interface ZaloDraftHandoff { url: string; prepared: boolean; message: string }
+export interface ZaloDraftHandoff {
+  url: string
+  prepared: boolean
+  message: string
+  /** False means the local tool may still be processing after the request timed out. */
+  executionKnown: boolean
+  statusCode?: number
+  pastedImages?: number
+  totalImages?: number
+  imageWarnings?: string[]
+}
 
 type LoopbackRequestInit = RequestInit & { targetAddressSpace?: 'loopback' }
 
@@ -65,14 +75,19 @@ export async function sendDraftToLocalTool(payload: ZaloDraftPayload): Promise<Z
       // Downloading several public Drive images can take longer than pasting text only.
       signal: AbortSignal.timeout(120000),
     })
-    const detail = await handoff.json().catch(() => null) as { message?: string; error?: string } | null
+    const detail = await handoff.json().catch(() => null) as { message?: string; error?: string; pastedImages?: number; totalImages?: number; imageWarnings?: string[] } | null
     return {
       url,
       prepared: handoff.ok,
       message: detail?.message ?? detail?.error ?? (handoff.ok ? 'Đã đưa nội dung vào Zalo PC.' : `Tool trả về lỗi ${handoff.status}.`),
+      executionKnown: true,
+      statusCode: handoff.status,
+      pastedImages: detail?.pastedImages,
+      totalImages: detail?.totalImages,
+      imageWarnings: detail?.imageWarnings,
     }
   } catch (error) {
-    return { url, prepared: false, message: `Đã lưu bản nháp nhưng chưa thao tác được với Zalo. ${localToolConnectionMessage(error)}` }
+    return { url, prepared: false, executionKnown: false, message: `Đã lưu bản nháp nhưng chưa xác định được tool có dán xong hay chưa. ${localToolConnectionMessage(error)}` }
   }
 }
 

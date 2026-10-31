@@ -10,7 +10,6 @@ import socket
 import ctypes
 import subprocess
 import sys
-from ctypes import wintypes
 import threading
 import tempfile
 import time
@@ -20,6 +19,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from urllib import error as url_error
 from urllib import request as url_request
+
+from zalo_macos import prepare_zalo_macos
 
 
 def _configure_console_encoding() -> None:
@@ -71,7 +72,12 @@ CONFIGURED_ORIGINS = {
 # Keep local development origins enabled while allowing extra origins for a
 # custom Vite port or a deployed website configured by the operator.
 ALLOWED_ORIGINS = DEFAULT_ORIGINS | CONFIGURED_ORIGINS
-DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "STEMManagerZaloTool"
+if os.environ.get("LOCALAPPDATA"):
+    DATA_DIR = Path(os.environ["LOCALAPPDATA"]) / "STEMManagerZaloTool"
+elif sys.platform == "darwin":
+    DATA_DIR = Path.home() / "Library" / "Application Support" / "STEMManagerZaloTool"
+else:
+    DATA_DIR = Path.home() / ".stem-manager-zalo-tool"
 GROUPS_FILE = DATA_DIR / "school-groups.json"
 DRAFTS_FILE = DATA_DIR / "drafts.json"
 MAX_DRAFTS = 100
@@ -107,253 +113,257 @@ def save_drafts(items: dict[str, dict]) -> None:
 drafts: dict[str, dict] = load_drafts()
 
 
-_ENUM_WINDOWS_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+if os.name == "nt":
+    from ctypes import wintypes
+
+    _ENUM_WINDOWS_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
-def _windows_user32():
-    user32 = ctypes.windll.user32
-    user32.EnumWindows.argtypes = [_ENUM_WINDOWS_PROC, wintypes.LPARAM]
-    user32.EnumWindows.restype = wintypes.BOOL
-    user32.IsWindowVisible.argtypes = [wintypes.HWND]
-    user32.IsWindowVisible.restype = wintypes.BOOL
-    user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-    user32.GetWindowTextLengthW.restype = ctypes.c_int
-    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-    user32.GetWindowTextW.restype = ctypes.c_int
-    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-    user32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
-    user32.SendInput.restype = wintypes.UINT
-    user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
-    user32.GetClientRect.restype = wintypes.BOOL
-    user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
-    user32.ClientToScreen.restype = wintypes.BOOL
-    user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
-    user32.SetCursorPos.restype = wintypes.BOOL
-    user32.mouse_event.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]
-    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-    user32.SetForegroundWindow.restype = wintypes.BOOL
-    user32.GetForegroundWindow.restype = wintypes.HWND
-    user32.BringWindowToTop.argtypes = [wintypes.HWND]
-    user32.BringWindowToTop.restype = wintypes.BOOL
-    user32.SetActiveWindow.argtypes = [wintypes.HWND]
-    user32.SetActiveWindow.restype = wintypes.HWND
-    user32.SetFocus.argtypes = [wintypes.HWND]
-    user32.SetFocus.restype = wintypes.HWND
-    user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
-    user32.AttachThreadInput.restype = wintypes.BOOL
-    return user32
+    def _windows_user32():
+        user32 = ctypes.windll.user32
+        user32.EnumWindows.argtypes = [_ENUM_WINDOWS_PROC, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+        user32.GetWindowTextLengthW.restype = ctypes.c_int
+        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowTextW.restype = ctypes.c_int
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
+        user32.SendInput.restype = wintypes.UINT
+        user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        user32.GetClientRect.restype = wintypes.BOOL
+        user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+        user32.ClientToScreen.restype = wintypes.BOOL
+        user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+        user32.SetCursorPos.restype = wintypes.BOOL
+        user32.mouse_event.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]
+        user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        user32.SetForegroundWindow.restype = wintypes.BOOL
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.BringWindowToTop.argtypes = [wintypes.HWND]
+        user32.BringWindowToTop.restype = wintypes.BOOL
+        user32.SetActiveWindow.argtypes = [wintypes.HWND]
+        user32.SetActiveWindow.restype = wintypes.HWND
+        user32.SetFocus.argtypes = [wintypes.HWND]
+        user32.SetFocus.restype = wintypes.HWND
+        user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+        user32.AttachThreadInput.restype = wintypes.BOOL
+        return user32
 
 
-def _find_zalo_window():
-    if os.name != "nt":
-        raise RuntimeError("Tự điền vào Zalo PC hiện chỉ hỗ trợ Windows.")
-    user32 = _windows_user32()
-    kernel32 = ctypes.windll.kernel32
-    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
-    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel32.CloseHandle.restype = wintypes.BOOL
-    candidates = []
+    def _find_zalo_window():
+        if os.name != "nt":
+            raise RuntimeError("Tự điền vào Zalo Desktop hiện chỉ hỗ trợ Windows.")
+        user32 = _windows_user32()
+        kernel32 = ctypes.windll.kernel32
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        candidates = []
 
-    @_ENUM_WINDOWS_PROC
-    def visit(hwnd, _lparam):
-        if not user32.IsWindowVisible(hwnd):
+        @_ENUM_WINDOWS_PROC
+        def visit(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            title_length = user32.GetWindowTextLengthW(hwnd)
+            if title_length <= 0:
+                return True
+            title = ctypes.create_unicode_buffer(title_length + 1)
+            user32.GetWindowTextW(hwnd, title, len(title))
+            if "zalo" not in title.value.lower():
+                return True
+            process_id = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
+            process = kernel32.OpenProcess(0x1000, False, process_id.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not process:
+                return True
+            try:
+                image = ctypes.create_unicode_buffer(1024)
+                image_size = wintypes.DWORD(len(image))
+                if kernel32.QueryFullProcessImageNameW(process, 0, image, ctypes.byref(image_size)):
+                    if Path(image.value).name.lower() == "zalo.exe":
+                        candidates.append(hwnd)
+            finally:
+                kernel32.CloseHandle(process)
             return True
-        title_length = user32.GetWindowTextLengthW(hwnd)
-        if title_length <= 0:
-            return True
-        title = ctypes.create_unicode_buffer(title_length + 1)
-        user32.GetWindowTextW(hwnd, title, len(title))
-        if "zalo" not in title.value.lower():
-            return True
-        process_id = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
-        process = kernel32.OpenProcess(0x1000, False, process_id.value)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if not process:
-            return True
+
+        user32.EnumWindows(visit, 0)
+        if not candidates:
+            raise RuntimeError("Không tìm thấy cửa sổ Zalo Desktop đang mở. Hãy mở Zalo và đăng nhập trước.")
+        return candidates[0]
+
+
+    class _KeyboardInput(ctypes.Structure):
+        _fields_ = [
+            ("virtual_key", wintypes.WORD),
+            ("scan_code", wintypes.WORD),
+            ("flags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("extra", ctypes.c_size_t),  # ULONG_PTR
+        ]
+
+
+    class _MouseInput(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouse_data", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("extra", ctypes.c_size_t),  # ULONG_PTR
+        ]
+
+
+    class _HardwareInput(ctypes.Structure):
+        _fields_ = [
+            ("message", wintypes.DWORD),
+            ("param_l", wintypes.WORD),
+            ("param_h", wintypes.WORD),
+        ]
+
+
+    class _InputUnion(ctypes.Union):
+        # INPUT contains a union. MOUSEINPUT is larger than KEYBDINPUT on 64-bit
+        # Windows, so omitting it gives SendInput the wrong cbSize and Windows
+        # rejects every keyboard event.
+        _fields_ = [
+            ("mouse", _MouseInput),
+            ("keyboard", _KeyboardInput),
+            ("hardware", _HardwareInput),
+        ]
+
+
+    class _Input(ctypes.Structure):
+        _fields_ = [("kind", wintypes.DWORD), ("payload", _InputUnion)]
+
+
+    def _keyboard_event(virtual_key=0, scan_code=0, flags=0):
+        keyboard = _KeyboardInput(virtual_key, scan_code, flags, 0, 0)
+        return _Input(1, _InputUnion(keyboard=keyboard))
+
+
+    def _ensure_zalo_foreground(hwnd):
+        if _windows_user32().GetForegroundWindow() != hwnd:
+            raise RuntimeError("Zalo chưa ở phía trước; tool đã dừng để không nhập nội dung vào ứng dụng khác. Hãy thử lại khi Zalo đang mở.")
+
+
+    def _activate_zalo_window(hwnd):
+        user32 = _windows_user32()
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
+        user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
+        foreground = user32.GetForegroundWindow()
+        current_thread = kernel32.GetCurrentThreadId()
+        target_thread = user32.GetWindowThreadProcessId(hwnd, None)
+        foreground_thread = user32.GetWindowThreadProcessId(foreground, None) if foreground else 0
+
+        attached_threads = []
+        for thread_id in {foreground_thread, target_thread}:
+            if thread_id and thread_id != current_thread:
+                if user32.AttachThreadInput(current_thread, thread_id, True):
+                    attached_threads.append(thread_id)
         try:
-            image = ctypes.create_unicode_buffer(1024)
-            image_size = wintypes.DWORD(len(image))
-            if kernel32.QueryFullProcessImageNameW(process, 0, image, ctypes.byref(image_size)):
-                if Path(image.value).name.lower() == "zalo.exe":
-                    candidates.append(hwnd)
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+            user32.SetActiveWindow(hwnd)
+            user32.SetFocus(hwnd)
         finally:
-            kernel32.CloseHandle(process)
-        return True
+            for thread_id in reversed(attached_threads):
+                user32.AttachThreadInput(current_thread, thread_id, False)
 
-    user32.EnumWindows(visit, 0)
-    if not candidates:
-        raise RuntimeError("Không tìm thấy cửa sổ Zalo PC đang mở. Hãy mở Zalo và đăng nhập trước.")
-    return candidates[0]
-
-
-class _KeyboardInput(ctypes.Structure):
-    _fields_ = [
-        ("virtual_key", wintypes.WORD),
-        ("scan_code", wintypes.WORD),
-        ("flags", wintypes.DWORD),
-        ("time", wintypes.DWORD),
-        ("extra", ctypes.c_size_t),  # ULONG_PTR
-    ]
+        # Do not click screen coordinates or type unless Windows actually activated Zalo.
+        for _ in range(10):
+            if user32.GetForegroundWindow() == hwnd:
+                return
+            time.sleep(0.1)
+        raise RuntimeError("Windows chưa đưa Zalo lên trước. Tool đã dừng an toàn, chưa nhập nội dung vào ứng dụng khác; hãy đưa Zalo lên trước rồi thử lại.")
 
 
-class _MouseInput(ctypes.Structure):
-    _fields_ = [
-        ("dx", wintypes.LONG),
-        ("dy", wintypes.LONG),
-        ("mouse_data", wintypes.DWORD),
-        ("flags", wintypes.DWORD),
-        ("time", wintypes.DWORD),
-        ("extra", ctypes.c_size_t),  # ULONG_PTR
-    ]
-
-
-class _HardwareInput(ctypes.Structure):
-    _fields_ = [
-        ("message", wintypes.DWORD),
-        ("param_l", wintypes.WORD),
-        ("param_h", wintypes.WORD),
-    ]
-
-
-class _InputUnion(ctypes.Union):
-    # INPUT contains a union. MOUSEINPUT is larger than KEYBDINPUT on 64-bit
-    # Windows, so omitting it gives SendInput the wrong cbSize and Windows
-    # rejects every keyboard event.
-    _fields_ = [
-        ("mouse", _MouseInput),
-        ("keyboard", _KeyboardInput),
-        ("hardware", _HardwareInput),
-    ]
-
-
-class _Input(ctypes.Structure):
-    _fields_ = [("kind", wintypes.DWORD), ("payload", _InputUnion)]
-
-
-def _keyboard_event(virtual_key=0, scan_code=0, flags=0):
-    keyboard = _KeyboardInput(virtual_key, scan_code, flags, 0, 0)
-    return _Input(1, _InputUnion(keyboard=keyboard))
-
-
-def _ensure_zalo_foreground(hwnd):
-    if _windows_user32().GetForegroundWindow() != hwnd:
-        raise RuntimeError("Zalo chưa ở phía trước; tool đã dừng để không nhập nội dung vào ứng dụng khác. Hãy thử lại khi Zalo đang mở.")
-
-
-def _activate_zalo_window(hwnd):
-    user32 = _windows_user32()
-    kernel32 = ctypes.windll.kernel32
-    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
-
-    user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
-    foreground = user32.GetForegroundWindow()
-    current_thread = kernel32.GetCurrentThreadId()
-    target_thread = user32.GetWindowThreadProcessId(hwnd, None)
-    foreground_thread = user32.GetWindowThreadProcessId(foreground, None) if foreground else 0
-
-    attached_threads = []
-    for thread_id in {foreground_thread, target_thread}:
-        if thread_id and thread_id != current_thread:
-            if user32.AttachThreadInput(current_thread, thread_id, True):
-                attached_threads.append(thread_id)
-    try:
-        user32.BringWindowToTop(hwnd)
-        user32.SetForegroundWindow(hwnd)
-        user32.SetActiveWindow(hwnd)
-        user32.SetFocus(hwnd)
-    finally:
-        for thread_id in reversed(attached_threads):
-            user32.AttachThreadInput(current_thread, thread_id, False)
-
-    # Do not click screen coordinates or type unless Windows actually activated Zalo.
-    for _ in range(10):
-        if user32.GetForegroundWindow() == hwnd:
+    def _send_inputs(events, target_hwnd=None):
+        if not events:
             return
-        time.sleep(0.1)
-    raise RuntimeError("Windows chưa đưa Zalo lên trước. Tool đã dừng an toàn, chưa nhập nội dung vào ứng dụng khác; hãy đưa Zalo lên trước rồi thử lại.")
+        if target_hwnd:
+            _ensure_zalo_foreground(target_hwnd)
+        user32 = _windows_user32()
+        batch = (_Input * len(events))(*events)
+        sent = user32.SendInput(len(events), batch, ctypes.sizeof(_Input))
+        if sent != len(events):
+            raise RuntimeError("Windows từ chối thao tác bàn phím. Hãy mở Zalo phía trước và đảm bảo Zalo không chạy quyền quản trị cao hơn tool.")
 
 
-def _send_inputs(events, target_hwnd=None):
-    if not events:
-        return
-    if target_hwnd:
-        _ensure_zalo_foreground(target_hwnd)
-    user32 = _windows_user32()
-    batch = (_Input * len(events))(*events)
-    sent = user32.SendInput(len(events), batch, ctypes.sizeof(_Input))
-    if sent != len(events):
-        raise RuntimeError("Windows từ chối thao tác bàn phím. Hãy mở Zalo phía trước và đảm bảo Zalo không chạy quyền quản trị cao hơn tool.")
+    def _press_combo(*keys, target_hwnd=None):
+        events = [_keyboard_event(key) for key in keys]
+        events.extend(_keyboard_event(key, flags=0x0002) for key in reversed(keys))
+        _send_inputs(events, target_hwnd)
 
 
-def _press_combo(*keys, target_hwnd=None):
-    events = [_keyboard_event(key) for key in keys]
-    events.extend(_keyboard_event(key, flags=0x0002) for key in reversed(keys))
-    _send_inputs(events, target_hwnd)
+    def _paste_unicode(text: str, target_hwnd=None) -> None:
+        """Put Unicode text on the Windows clipboard and paste it into the focused app."""
+        if target_hwnd:
+            _ensure_zalo_foreground(target_hwnd)
 
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        user32.OpenClipboard.argtypes = [wintypes.HWND]
+        user32.OpenClipboard.restype = wintypes.BOOL
+        user32.EmptyClipboard.restype = wintypes.BOOL
+        user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
+        user32.SetClipboardData.restype = ctypes.c_void_p
+        user32.CloseClipboard.restype = wintypes.BOOL
+        kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = ctypes.c_void_p
+        kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalUnlock.restype = wintypes.BOOL
+        kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
+        kernel32.GlobalFree.restype = ctypes.c_void_p
 
-def _paste_unicode(text: str, target_hwnd=None) -> None:
-    """Put Unicode text on the Windows clipboard and paste it into the focused app."""
-    if target_hwnd:
-        _ensure_zalo_foreground(target_hwnd)
+        payload = text.encode("utf-16-le") + b"\x00\x00"
+        memory = kernel32.GlobalAlloc(0x0002, len(payload))  # GMEM_MOVEABLE
+        if not memory:
+            raise RuntimeError("Không tạo được nội dung clipboard để dán vào Zalo.")
 
-    user32 = ctypes.windll.user32
-    kernel32 = ctypes.windll.kernel32
-    user32.OpenClipboard.argtypes = [wintypes.HWND]
-    user32.OpenClipboard.restype = wintypes.BOOL
-    user32.EmptyClipboard.restype = wintypes.BOOL
-    user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
-    user32.SetClipboardData.restype = ctypes.c_void_p
-    user32.CloseClipboard.restype = wintypes.BOOL
-    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
-    kernel32.GlobalAlloc.restype = ctypes.c_void_p
-    kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
-    kernel32.GlobalLock.restype = ctypes.c_void_p
-    kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
-    kernel32.GlobalUnlock.restype = wintypes.BOOL
-    kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
-    kernel32.GlobalFree.restype = ctypes.c_void_p
-
-    payload = text.encode("utf-16-le") + b"\x00\x00"
-    memory = kernel32.GlobalAlloc(0x0002, len(payload))  # GMEM_MOVEABLE
-    if not memory:
-        raise RuntimeError("Không tạo được nội dung clipboard để dán vào Zalo.")
-
-    opened = False
-    try:
-        pointer = kernel32.GlobalLock(memory)
-        if not pointer:
-            raise RuntimeError("Không khóa được vùng nhớ clipboard.")
+        opened = False
         try:
-            ctypes.memmove(pointer, payload, len(payload))
+            pointer = kernel32.GlobalLock(memory)
+            if not pointer:
+                raise RuntimeError("Không khóa được vùng nhớ clipboard.")
+            try:
+                ctypes.memmove(pointer, payload, len(payload))
+            finally:
+                kernel32.GlobalUnlock(memory)
+
+            for _ in range(20):
+                if user32.OpenClipboard(None):
+                    opened = True
+                    break
+                time.sleep(0.05)
+            if not opened:
+                raise RuntimeError("Clipboard đang được ứng dụng khác sử dụng. Hãy thử lại.")
+            if not user32.EmptyClipboard():
+                raise RuntimeError("Không thể cập nhật clipboard.")
+            if not user32.SetClipboardData(13, memory):  # CF_UNICODETEXT
+                raise RuntimeError("Không thể đưa nội dung thông báo vào clipboard.")
+            memory = None  # Windows owns the HGLOBAL after SetClipboardData succeeds.
         finally:
-            kernel32.GlobalUnlock(memory)
+            if opened:
+                user32.CloseClipboard()
+            if memory:
+                kernel32.GlobalFree(memory)
 
-        for _ in range(20):
-            if user32.OpenClipboard(None):
-                opened = True
-                break
-            time.sleep(0.05)
-        if not opened:
-            raise RuntimeError("Clipboard đang được ứng dụng khác sử dụng. Hãy thử lại.")
-        if not user32.EmptyClipboard():
-            raise RuntimeError("Không thể cập nhật clipboard.")
-        if not user32.SetClipboardData(13, memory):  # CF_UNICODETEXT
-            raise RuntimeError("Không thể đưa nội dung thông báo vào clipboard.")
-        memory = None  # Windows owns the HGLOBAL after SetClipboardData succeeds.
-    finally:
-        if opened:
-            user32.CloseClipboard()
-        if memory:
-            kernel32.GlobalFree(memory)
+        if target_hwnd:
+            _ensure_zalo_foreground(target_hwnd)
+        _press_combo(0x11, 0x56, target_hwnd=target_hwnd)  # Ctrl+V; never press Enter here.
 
-    if target_hwnd:
-        _ensure_zalo_foreground(target_hwnd)
-    _press_combo(0x11, 0x56, target_hwnd=target_hwnd)  # Ctrl+V; never press Enter here.
 
 
 def _is_google_image_host(host: str | None) -> bool:
@@ -519,7 +529,7 @@ def _click_zalo_search(hwnd):
     user32.mouse_event(0x0004, 0, 0, 0, 0)
 
 
-def prepare_zalo_pc(draft: dict, group_name: str) -> tuple[int, int, list[str]]:
+def _prepare_zalo_windows(draft: dict, group_name: str) -> tuple[int, int, list[str]]:
     """Find the mapped chat and stage the message in its composer; never send it."""
     with tempfile.TemporaryDirectory(prefix="stem-zalo-images-") as temp_directory:
         image_files, image_failures, total_images = _download_draft_images(draft, Path(temp_directory))
@@ -567,6 +577,17 @@ def prepare_zalo_pc(draft: dict, group_name: str) -> tuple[int, int, list[str]]:
         return pasted_images, total_images, image_failures
 
 
+def prepare_zalo_pc(draft: dict, group_name: str) -> tuple[int, int, list[str]]:
+    """Stage a draft in the matching desktop chat without sending it."""
+    if sys.platform == "darwin":
+        with tempfile.TemporaryDirectory(prefix="stem-zalo-images-") as temp_directory:
+            image_files, image_failures, total_images = _download_draft_images(draft, Path(temp_directory))
+            return prepare_zalo_macos(draft, group_name, image_files, image_failures, total_images)
+    if os.name == "nt":
+        return _prepare_zalo_windows(draft, group_name)
+    raise RuntimeError("Tool Zalo hiện chỉ hỗ trợ Windows và macOS.")
+
+
 def load_groups() -> dict[str, str]:
     try:
         value = json.loads(GROUPS_FILE.read_text(encoding="utf-8"))
@@ -591,11 +612,11 @@ PAGE = r'''<!doctype html>
 <main class="wrap"><div class="grid"><aside class="panel"><h2 style="margin-top:0">Bản nháp đã nhận</h2><div id="queue" class="queue"></div><p id="queue-empty" class="muted">Chưa có bản nháp nào trên máy này.</p><p class="muted" style="margin-top:14px">Tool lưu tối đa 100 bản nháp gần nhất trên máy này, kể cả khi khởi động lại.</p></aside>
 <section class="panel"><div id="draft-empty" class="empty">Chọn một bản nháp để xem nội dung. Hãy gửi bản nháp từ màn hình báo bài trên website.</div><div id="draft" hidden>
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><h1 id="school"></h1><div id="meta" class="muted"></div></div><span id="service" class="tag"></span></div>
-<h2>Nhóm Zalo nhận thông báo</h2><label for="group">Tên nhóm chính xác</label><input id="group" placeholder="Nhập đúng tên nhóm Zalo của trường"><div class="actions"><button id="save-group" class="secondary">Lưu nhóm cho trường</button><button id="open-zalo">Mở nhóm &amp; dán vào Zalo PC</button></div>
+<h2>Nhóm Zalo nhận thông báo</h2><label for="group">Tên nhóm chính xác</label><input id="group" placeholder="Nhập đúng tên nhóm Zalo của trường"><div class="actions"><button id="save-group" class="secondary">Lưu nhóm cho trường</button><button id="open-zalo">Mở nhóm &amp; dán vào Zalo Desktop</button></div>
 <label for="message">Nội dung bản nháp · có thể chỉnh trước khi sao chép</label><textarea id="message"></textarea><div class="actions"><button id="copy-message">Sao chép nội dung</button><button id="copy-group" class="secondary">Sao chép tên nhóm</button></div>
-<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div class="hint">Tool tải ảnh từ link Drive có quyền xem công khai, dán nội dung và ảnh vào ô tin nhắn rồi dừng lại. Hãy kiểm tra đúng nhóm, nội dung và ảnh trong Zalo PC rồi tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
+<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Tool tải ảnh từ link Drive có quyền xem công khai, dán nội dung và ảnh vào ô tin nhắn rồi dừng lại. Hãy kiểm tra đúng nhóm, nội dung và ảnh trong Zalo Desktop rồi tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
 <script>
-const $=id=>document.getElementById(id);let current=null;let queueItems=[];
+const $=id=>document.getElementById(id);let current=null;let queueItems=[];fetch('/api/health').then(r=>r.json()).then(info=>{if(info.platform==='darwin')$('tool-hint').textContent='Trên Mac, hãy cấp quyền Trợ năng và Automation cho ứng dụng. Tool tìm nhóm, hỏi bạn xác nhận khi không đọc được tên cửa sổ, rồi dán nội dung và ảnh; không tự gửi.'}).catch(()=>{});
 function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'?u.href:null}catch{return null}}
 function setStatus(text){$('status').textContent=text}
 function renderQueue(){const root=$('queue');root.replaceChildren();$('queue-empty').hidden=queueItems.length>0;for(const d of queueItems){const b=document.createElement('button');b.className='draft-btn'+(current&&current.id===d.id?' active':'');b.textContent=`${d.school?.name||'Trường'} · ${d.week?.label||''}`;b.onclick=()=>selectDraft(d.id);root.appendChild(b)}}
@@ -606,7 +627,7 @@ async function saveGroup(){if(!current){setStatus('Chưa có bản nháp đượ
 $('save-group').onclick=async()=>{await saveGroup()};
 $('copy-message').onclick=async()=>{try{await navigator.clipboard.writeText($('message').value);setStatus('Đã sao chép nội dung. Dán vào ô chat Zalo sau khi kiểm tra nhóm.')}catch{setStatus('Trình duyệt chặn sao chép. Hãy chọn nội dung rồi sao chép thủ công.')}};
 $('copy-group').onclick=async()=>{try{await navigator.clipboard.writeText($('group').value);setStatus('Đã sao chép tên nhóm.')}catch{setStatus('Không sao chép được tên nhóm.')}};
-$('open-zalo').onclick=async()=>{if(!current){setStatus('Không còn bản nháp để xử lý. Hãy tạo lại từ màn hình báo bài trên website.');return}if(!await saveGroup())return;try{const r=await fetch('/api/prepare-in-zalo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:current.id,message:$('message').value})});const result=await r.json().catch(()=>({}));setStatus(r.ok?(result.message||'Đã dán nội dung vào Zalo; chưa gửi.'):(result.error||`Không thể điền vào Zalo PC (HTTP ${r.status}).`))}catch(error){setStatus(`Không kết nối được tool Zalo PC: ${error.message||error}`)}};
+$('open-zalo').onclick=async()=>{if(!current){setStatus('Không còn bản nháp để xử lý. Hãy tạo lại từ màn hình báo bài trên website.');return}if(!await saveGroup())return;try{const r=await fetch('/api/prepare-in-zalo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:current.id,message:$('message').value})});const result=await r.json().catch(()=>({}));setStatus(r.ok?(result.message||'Đã dán nội dung vào Zalo; chưa gửi.'):(result.error||`Không thể điền vào Zalo Desktop (HTTP ${r.status}).`))}catch(error){setStatus(`Không kết nối được tool Zalo Desktop: ${error.message||error}`)}};
 load().catch(error=>setStatus(`Không tải được bản nháp: ${error.message||error}`));
 </script></body></html>'''
 
@@ -681,7 +702,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
         elif path == "/api/health":
-            self._json(200, {"ok": True})
+            self._json(200, {"ok": True, "platform": sys.platform})
         elif path == "/api/drafts":
             draft_id = parse_qs(parsed.query).get("id", [None])[0]
             with drafts_lock:
@@ -747,7 +768,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
                 self._json(400, {"error": str(error)})
             except Exception as error:
-                self._json(500, {"error": str(error) or "Không thể thao tác với Zalo PC."})
+                self._json(500, {"error": str(error) or "Không thể thao tác với Zalo Desktop."})
             return
         if path != "/api/drafts":
             self._json(404, {"error": f"Không tìm thấy đường dẫn: {path}"})
@@ -813,7 +834,7 @@ def main() -> int:
         return 2
     server.daemon_threads = True
     address = f"http://127.0.0.1:{PORT}"
-    _safe_print(f"Tool soạn báo bài Zalo PC đang chạy tại {address}")
+    _safe_print(f"Tool soạn báo bài Zalo Desktop đang chạy tại {address}")
     _safe_print("Đang chờ yêu cầu từ website. Tool chỉ dán nội dung, không tự gửi tin nhắn.")
     _safe_print("Trang cấu hình nhóm sẽ mở từ link bản nháp khi cần.")
     try:

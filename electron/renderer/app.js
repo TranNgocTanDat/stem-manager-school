@@ -8,6 +8,12 @@ const statusDetail = document.getElementById('status-detail')
 const errorMessage = document.getElementById('error-message')
 let busy = false
 
+if (/Macintosh|Mac OS X/i.test(navigator.userAgent)) {
+  document.querySelector('.brand-caption').textContent = 'Trợ lý báo bài Zalo cho macOS'
+  document.querySelector('.steps li').textContent = 'Mở Zalo for Mac và đăng nhập trước.'
+  document.querySelector('.notice').textContent = 'macOS cần quyền Trợ năng và Automation để điều khiển Zalo. Tool chỉ dán vào ô soạn tin, không tự gửi và không lưu mật khẩu.'
+}
+
 function renderStatus(status) {
   statusDot.classList.toggle('is-running', status.running)
   statusTitle.textContent = status.running ? 'Tool đang chạy' : 'Tool chưa chạy'

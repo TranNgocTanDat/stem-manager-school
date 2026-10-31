@@ -38,16 +38,29 @@ function healthy(timeout = 900) {
   })
 }
 function commandForTool() {
+  const isWindows = process.platform === 'win32'
+  const isMac = process.platform === 'darwin'
+  if (!isWindows && !isMac) throw new Error('Tool Zalo hiện chỉ hỗ trợ Windows và macOS.')
+  const executableName = isWindows ? 'zalo_draft_tool.exe' : 'zalo_draft_tool'
+  const sidecarFolder = 'zalo-tool'
   if (app.isPackaged) {
-    const exe = path.join(process.resourcesPath, 'zalo-tool', 'zalo_draft_tool.exe')
-    if (!fs.existsSync(exe)) throw new Error('Không tìm thấy tool Zalo đi kèm ứng dụng. Hãy tải lại bộ cài.')
-    return { command: exe, args: [] }
+    const executable = path.join(process.resourcesPath, sidecarFolder, executableName)
+    if (!fs.existsSync(executable)) throw new Error('Không tìm thấy tool Zalo đi kèm ứng dụng. Hãy tải đúng bộ cài cho hệ điều hành này.')
+    return { command: executable, args: [] }
   }
-  const exe = path.join(ROOT, 'build', 'zalo-sidecar', 'zalo_draft_tool.exe')
-  if (fs.existsSync(exe)) return { command: exe, args: [] }
+  const buildFolder = isWindows ? 'zalo-sidecar' : 'zalo-sidecar-mac'
+  const executable = path.join(ROOT, 'build', buildFolder, executableName)
+  if (fs.existsSync(executable)) return { command: executable, args: [] }
   const script = path.join(ROOT, 'src', 'local-tool', 'zalo_draft_tool.py')
   if (!fs.existsSync(script)) throw new Error('Không tìm thấy mã nguồn tool Zalo.')
-  return { command: process.env.STEM_ZALO_PYTHON || 'python', args: [script] }
+  return { command: process.env.STEM_ZALO_PYTHON || (isMac ? 'python3' : 'python'), args: [script] }
+}
+function terminateToolProcess(target) {
+  if (!target) return
+  if (process.platform === 'darwin' && target.pid) {
+    try { process.kill(-target.pid, 'SIGTERM'); return } catch { /* Fall back to terminating the direct child. */ }
+  }
+  target.kill()
 }
 async function startTool() {
   launchError = ''
@@ -59,7 +72,7 @@ async function startTool() {
     const extra = (process.env.STEM_ZALO_TOOL_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean)
     const origins = [...new Set(['http://localhost:5173', 'http://127.0.0.1:5173', WEBSITE, ...extra])].join(',')
     child = spawn(command, args, {
-      cwd: app.isPackaged ? path.dirname(command) : ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: app.isPackaged ? path.dirname(command) : ROOT, windowsHide: process.platform === 'win32', detached: process.platform === 'darwin', stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, STEM_ZALO_TOOL_PORT: String(PORT), STEM_ZALO_TOOL_ALLOWED_ORIGINS: origins },
     })
     ownsChild = true
@@ -72,7 +85,7 @@ async function startTool() {
       if (!child) break
       await new Promise(resolve => setTimeout(resolve, 300))
     }
-    if (child) { child.kill(); child = null; ownsChild = false }
+    if (child) { terminateToolProcess(child); child = null; ownsChild = false }
     const detail = startupOutput.trim().split(/\r?\n/).filter(Boolean).slice(-5).join(' ').replace(/\s+/g, ' ').slice(-800)
     return { ok: false, running: false, owned: false, message: launchError || (detail ? detail : 'Tool không phản hồi trên cổng ' + PORT + '. Hãy đóng tool Zalo cũ hoặc kiểm tra cổng đang được dùng.') }
   } catch (error) {
@@ -85,7 +98,7 @@ async function stopTool() {
     return { ok: !running, running, owned: false, message: running ? 'Tool được khởi chạy bên ngoài ứng dụng; hãy đóng cửa sổ tool đã mở trước đó.' : 'Tool đã dừng.' }
   }
   const current = child
-  current.kill()
+  terminateToolProcess(current)
   await new Promise(resolve => { const timer = setTimeout(resolve, 2500); current.once('exit', () => { clearTimeout(timer); resolve() }) })
   child = null
   ownsChild = false
@@ -94,7 +107,7 @@ async function stopTool() {
 }
 async function getStatus() {
   const running = await healthy()
-  return { running, owned: running && ownsChild, message: running ? (ownsChild ? 'Tool đang chạy từ ứng dụng này.' : 'Đã phát hiện tool đang chạy trên máy.') : 'Tool đang dừng.' }
+  return { running, owned: running && ownsChild, platform: process.platform, message: running ? (ownsChild ? 'Tool đang chạy từ ứng dụng này.' : 'Đã phát hiện tool đang chạy trên máy.') : 'Tool đang dừng.' }
 }
 function registerIpc() {
   ipcMain.handle('tool:status', getStatus)
@@ -123,5 +136,5 @@ else {
   app.whenReady().then(() => { registerIpc(); createWindow() })
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
-  app.on('before-quit', () => { if (child && ownsChild) { child.kill(); child = null; ownsChild = false } })
+  app.on('before-quit', () => { if (child && ownsChild) { terminateToolProcess(child); child = null; ownsChild = false } })
 }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
 import { announcementActions, schoolClosureActions } from '../stores/actions'
@@ -19,10 +19,12 @@ import { PageHeader } from '../components/ui/page-header'
 import { Dialog } from '../components/ui/dialog'
 import { AnnouncementsWeekOverview } from '../components/AnnouncementsWeekOverview'
 import { makeZaloDraftPayload, sendDraftToLocalTool } from '../utils/zaloDraftTool'
+import { AnnouncementBatchDialog } from '../components/AnnouncementBatchDialog'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
 type DisplayMode = 'SCHOOL' | 'MATCHED' | 'OVERVIEW'
 export type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
+const taskRowKey = (row: TaskRow) => JSON.stringify([row.reg.id, row.service, row.week.weekStart])
 
 export default function Announcements() {
   const [searchParams] = useSearchParams()
@@ -48,6 +50,8 @@ export default function Announcements() {
   const [toolError, setToolError] = useState('')
   const [toolStatus, setToolStatus] = useState('')
   const [toolDraftUrl, setToolDraftUrl] = useState('')
+  const [batchSelection, setBatchSelection] = useState<string[]>([])
+  const [batchDialogOpen, setBatchDialogOpen] = useState(false)
   const textRef = useRef<HTMLDivElement>(null)
   const thisWeek = mondayOf(todayISO())
   const nextWeek = addDays(thisWeek, 7)
@@ -95,6 +99,14 @@ export default function Announcements() {
   const groups = schools.map(school => ({ school, rows: rows.filter(r => r.school.id === school.id) }))
     .filter(group => group.rows.length > 0)
     .sort((a, b) => a.school.name.localeCompare(b.school.name, 'vi'))
+  const selectedBatchRows = useMemo(() => batchSelection.flatMap(key => {
+    const row = allRows.find(item => taskRowKey(item) === key)
+    return row && !row.announcement ? [row] : []
+  }), [batchSelection, allRows])
+  const visiblePendingRows = useMemo(() => rows.filter(row => !row.announcement), [rows])
+  useEffect(() => {
+    setBatchSelection(current => current.filter(key => allRows.some(row => taskRowKey(row) === key && !row.announcement)))
+  }, [allRows])
   const exactGroups = useMemo(() => groupExactAnnouncementRows(groupCandidates, stemPlans, digitalPlans)
     .map(group => {
       const groupRows = group.rows.filter(row => {
@@ -177,6 +189,36 @@ export default function Announcements() {
       if (ok) { setConfirmGroup(null); setSelectedGroup(null); setGroupMessageOverride(null) }
     } finally { setGroupMarking(false) }
   }
+  const toggleBatchRow = (row: TaskRow, checked: boolean) => {
+    const key = taskRowKey(row)
+    if (!checked) {
+      setBatchSelection(current => current.filter(item => item !== key))
+      return
+    }
+    if (batchSelection.includes(key)) return
+    if (selectedBatchRows.some(item => item.school.id === row.school.id)) {
+      toast('Mỗi trường chọn một mục trong một lượt chạy vì mỗi trường dùng một nhóm Zalo. Hãy chạy lượt riêng cho chương trình còn lại.', 'error')
+      return
+    }
+    if (selectedBatchRows.length >= 100) {
+      toast('Mỗi lượt chạy tối đa 100 trường.', 'error')
+      return
+    }
+    setBatchSelection(current => [...current, key])
+  }
+  const selectVisiblePendingRows = () => {
+    const next = [...batchSelection]
+    const selectedSchools = new Set(selectedBatchRows.map(row => row.school.id))
+    for (const row of visiblePendingRows) {
+      if (next.length >= 100) break
+      if (next.includes(taskRowKey(row)) || selectedSchools.has(row.school.id)) continue
+      next.push(taskRowKey(row))
+      selectedSchools.add(row.school.id)
+    }
+    setBatchSelection(next)
+    if (next.length === batchSelection.length) toast('Không còn trường mới để chọn trong danh sách đang hiển thị.', 'info')
+    else if (next.length >= 100 && visiblePendingRows.length > next.length) toast('Đã chọn tối đa 100 trường cho một lượt chạy.', 'info')
+  }
   const closeSchool = schools.find(s => s.id === closureSchoolId)
   const selectedClosureWeek = closureDate ? weekStartOf(closureDate) : ''
 
@@ -236,6 +278,19 @@ export default function Announcements() {
           </label>
         </div>
       </CardContent></Card>
+
+      {displayMode === 'SCHOOL' && <Card className="mb-4"><CardContent className="flex flex-wrap items-center justify-between gap-3 p-3 sm:px-4">
+        <div>
+          <p className="text-sm font-semibold text-slate-900">Chọn nhiều trường để dán báo bài</p>
+          <p className="mt-0.5 text-xs text-slate-500">Mỗi trường một mục trong một lượt. Tool xử lý lần lượt và không gửi tin.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-sm text-slate-600">{selectedBatchRows.length} trường đã chọn</span>
+          <Button size="sm" variant="outline" onClick={selectVisiblePendingRows} disabled={!visiblePendingRows.length}>Chọn mục đang hiển thị</Button>
+          <Button size="sm" variant="ghost" disabled={!batchSelection.length} onClick={() => setBatchSelection([])}>Bỏ chọn</Button>
+          <Button size="sm" disabled={!selectedBatchRows.length} onClick={() => setBatchDialogOpen(true)}>Tạo hàng đợi</Button>
+        </div>
+      </CardContent></Card>}
 
       {displayMode === 'OVERVIEW' ? <AnnouncementsWeekOverview rows={groupCandidates} regions={regions} stemPlans={stemPlans} weekStart={selectedOverviewWeek} /> : displayMode === 'MATCHED' ? exactGroups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
         Không có từ hai trường trở lên trùng toàn bộ cấu hình và tuần học thực tế theo bộ lọc hiện tại. Các trường chỉ trùng một phần vẫn xem được trong chế độ “Theo trường”.
@@ -316,6 +371,17 @@ export default function Announcements() {
                   {movedFrom.length > 0 && <p className="text-xs text-amber-800 mt-1">Được dời từ tuần {movedFrom.map(fmtDMY).join(', ')} do trường nghỉ.</p>}
                 </div>
                 <div className="flex items-center gap-3">
+                  {!row.announcement && <label className="flex items-center gap-1.5 text-xs text-slate-600" title="Chọn một lịch báo bài cho trường này">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-red-700"
+                      aria-label={'Chọn báo bài cho ' + row.school.name + ', ' + row.week.label}
+                      checked={batchSelection.includes(taskRowKey(row))}
+                      disabled={selectedBatchRows.some(item => item.school.id === row.school.id && taskRowKey(item) !== taskRowKey(row))}
+                      onChange={event => toggleBatchRow(row, event.target.checked)}
+                    />
+                    Chọn
+                  </label>}
                   {row.announcement && <span className="text-xs font-medium text-brand">Đã báo</span>}
                   {urgent && <span className="text-xs font-semibold text-red-700">Gấp · hạn {fmtDMY(addDays(row.week.weekStart, -4))}</span>}
                   <Button size="sm" variant="outline" onClick={copyThisWeek}>Sao chép</Button>
@@ -414,13 +480,13 @@ export default function Announcements() {
             </section>
             <div className="modal-scrollbar-hidden min-h-0 max-h-[min(55vh,460px)] overflow-y-auto rounded-xl"><DriveImagesPanel items={selected.week.items} /></div>
           </div>
-          {toolError && <p role="alert" className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{toolError}{!toolDraftUrl && ' Hãy kiểm tra tool Zalo đang chạy và Zalo PC đã mở, đăng nhập.'}</p>}
+          {toolError && <p role="alert" className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{toolError}{!toolDraftUrl && ' Hãy kiểm tra tool Zalo đang chạy và Zalo Desktop đã mở, đăng nhập.'}</p>}
           {toolStatus && <p role="status" className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{toolStatus}</p>}
           {toolDraftUrl && !toolStatus && <p className="mt-2 text-xs text-slate-600">Mở tool để ghép tên nhóm cho trường này: <a className="font-medium text-brand underline" href={toolDraftUrl} target="_blank" rel="noreferrer">cấu hình nhóm Zalo</a>.</p>}
           <div className="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white pt-3">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={async () => { if (await announcementActions.unmark(selected.announcement!.key)) setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}
-            {!selected.announcement && <Button variant="outline" loading={sendingToTool} loadingText="Đang mở nhóm & dán…" disabled={sendingToTool} onClick={() => void prepareZaloDraft()}>Mở nhóm &amp; dán vào Zalo PC</Button>}
+            {!selected.announcement && <Button variant="outline" loading={sendingToTool} loadingText="Đang mở nhóm & dán…" disabled={sendingToTool} onClick={() => void prepareZaloDraft()}>Mở nhóm &amp; dán vào Zalo Desktop</Button>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>
             {!selected.announcement && <Button loading={marking} loadingText="Đang báo…" onClick={() => void mark()}>Đã báo</Button>}
             <Button variant="outline" onClick={() => setSelected(null)}>Đóng</Button>
@@ -440,6 +506,7 @@ export default function Announcements() {
           <Button loading={groupMarking} loadingText="Đang cập nhật…" disabled={!confirmGroup?.length} onClick={() => void markGroup()}>Xác nhận đã báo</Button>
         </div>
       </Dialog>
+      <AnnouncementBatchDialog open={batchDialogOpen} rows={selectedBatchRows} onOpenChange={setBatchDialogOpen} />
     </div>
   )
 }

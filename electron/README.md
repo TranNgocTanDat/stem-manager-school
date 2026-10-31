@@ -22,9 +22,18 @@ Khi frontend build lại, mục Dữ liệu hệ thống hiển thị nút tải
 
 ## Cách dùng
 
-1. Cài và mở STEM Manager · Tool Zalo trên đúng máy đang mở Zalo PC.
+1. Cài và mở STEM Manager · Tool Zalo trên đúng máy đang mở Zalo Desktop.
 2. Bấm Chạy tool.
 3. Mở website STEM Manager bằng trình duyệt trên cùng máy, đăng nhập và tạo bản nháp báo bài.
 4. Xác nhận nhóm, văn bản và ảnh trong Zalo; người dùng tự bấm gửi.
 
-Ứng dụng Electron không nhúng trang website bên trong và không cấp Node.js cho nội dung web. Website tiếp tục giao tiếp với dịch vụ loopback hiện hữu. Tool chỉ dán nội dung, không tự gửi tin. Tên nhóm và bản nháp vẫn nằm trong %LOCALAPPDATA%\STEMManagerZaloTool.
+Ứng dụng Electron không nhúng trang website bên trong và không cấp Node.js cho nội dung web. Website tiếp tục giao tiếp với dịch vụ loopback hiện hữu. Tool chỉ dán nội dung, không tự gửi tin. Tên nhóm và bản nháp vẫn nằm trong %LOCALAPPDATA%\STEMManagerZaloTool trên Windows hoặc ~/Library/Application Support/STEMManagerZaloTool trên macOS.
+
+
+## Build macOS DMG
+
+macOS packages must be built on a Mac. Run `npm run desktop:build:mac`; the script detects Apple Silicon (`arm64`) or Intel (`x64`) and creates a matching DMG under `release/zalo-desktop-mac-0.1.0`.
+
+On first launch, macOS requires the user to allow STEM Manager Tool Zalo under System Settings → Privacy & Security → Accessibility and approve its Automation access to System Events. The Mac workflow searches the saved group, asks for confirmation if the window title cannot confirm the group, then pastes text and images without sending. Verify the selected group and composer layout on each supported Zalo for Mac version before distributing broadly.
+
+The DMG is not notarized or Developer ID signed by this source build. For a public download, sign and notarize it with the organization's Apple Developer credentials; otherwise Gatekeeper may require a manual first-open override. The website exposes separate Apple Silicon and Intel downloads, which must be uploaded to the v1.0.0 GitHub Release after building each Mac asset.
