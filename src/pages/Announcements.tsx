@@ -18,7 +18,7 @@ import { toast } from '../components/ui/toast'
 import { PageHeader } from '../components/ui/page-header'
 import { Dialog } from '../components/ui/dialog'
 import { AnnouncementsWeekOverview } from '../components/AnnouncementsWeekOverview'
-import { makeZaloDraftPayload, sendDraftToLocalTool } from '../utils/zaloDraftTool'
+import { confirmZaloGroupSelection, makeZaloDraftPayload, sendDraftToLocalTool } from '../utils/zaloDraftTool'
 import { AnnouncementBatchDialog } from '../components/AnnouncementBatchDialog'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
@@ -50,6 +50,7 @@ export default function Announcements() {
   const [toolError, setToolError] = useState('')
   const [toolStatus, setToolStatus] = useState('')
   const [toolDraftUrl, setToolDraftUrl] = useState('')
+  const [pendingGroup, setPendingGroup] = useState<{ draftId: string; groupName: string } | null>(null)
   const [batchSelection, setBatchSelection] = useState<string[]>([])
   const [batchDialogOpen, setBatchDialogOpen] = useState(false)
   const textRef = useRef<HTMLDivElement>(null)
@@ -135,6 +136,7 @@ export default function Announcements() {
     setToolError('')
     setToolStatus('')
     setToolDraftUrl('')
+    setPendingGroup(null)
   }
   const copy = async () => {
     await copyAnnouncement(message, textRef.current)
@@ -143,7 +145,7 @@ export default function Announcements() {
   }
   const prepareZaloDraft = async () => {
     if (!selected) return
-    setSendingToTool(true); setToolError(''); setToolStatus(''); setToolDraftUrl('')
+    setSendingToTool(true); setToolError(''); setToolStatus(''); setToolDraftUrl(''); setPendingGroup(null)
     try {
       const program = selected.service === 'stem' ? stemProgramLabels(selected.reg.stem!) : PROGRAM_LABEL[selected.reg.digital!.program]
       const handoff = await sendDraftToLocalTool(makeZaloDraftPayload(
@@ -151,10 +153,31 @@ export default function Announcements() {
         selected.service, program, selected.reg.academicYear, selected.week, message,
       ))
       setToolDraftUrl(handoff.url)
-      if (handoff.prepared) setToolStatus(`${handoff.message} Kiểm tra đúng nhóm và nội dung rồi tự nhấn gửi.`)
+      if (handoff.needsGroupSelection && handoff.draftId) {
+        setPendingGroup({ draftId: handoff.draftId, groupName: handoff.groupName || '' })
+        setToolStatus(`Zalo đang tìm “${handoff.groupName || 'nhóm đã cấu hình'}”. Hãy chọn đúng tên trường trong Zalo, kiểm tra tiêu đề cuộc trò chuyện rồi xác nhận để dán.`)
+      } else if (handoff.prepared) setToolStatus(`${handoff.message} Kiểm tra đúng nhóm và nội dung rồi tự nhấn gửi.`)
       else setToolError(handoff.message)
     } catch (error) {
       setToolError(error instanceof Error ? error.message : 'Không kết nối được tool Zalo trên máy này.')
+    } finally { setSendingToTool(false) }
+  }
+  const confirmSelectedGroup = async () => {
+    if (!pendingGroup) return
+    setSendingToTool(true); setToolError(''); setToolStatus('Đang dán vào cuộc trò chuyện đang mở…')
+    try {
+      const handoff = await confirmZaloGroupSelection(pendingGroup.draftId)
+      if (handoff.prepared) {
+        setPendingGroup(null)
+        setToolStatus(`${handoff.message} Kiểm tra bản nháp rồi tự nhấn gửi trong Zalo.`)
+      } else {
+        setPendingGroup(null)
+        setToolStatus('')
+        setToolError(handoff.executionKnown ? handoff.message : `${handoff.message} Hãy kiểm tra Zalo trước; nếu chưa có bản nháp thì tìm nhóm lại.`)
+      }
+    } catch (error) {
+      setToolStatus('')
+      setToolError(error instanceof Error ? error.message : 'Không xác nhận được nhóm Zalo.')
     } finally { setSendingToTool(false) }
   }
   const mark = async () => {
@@ -475,12 +498,13 @@ export default function Announcements() {
             <div className="modal-scrollbar-hidden min-h-0 max-h-[min(55vh,460px)] overflow-y-auto rounded-xl"><DriveImagesPanel items={selected.week.items} /></div>
           </div>
           {toolError && <p role="alert" className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{toolError}{!toolDraftUrl && ' Hãy kiểm tra tool Zalo đang chạy và Zalo Desktop đã mở, đăng nhập.'}</p>}
-          {toolStatus && <p role="status" className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{toolStatus}</p>}
+          {toolStatus && <p role="status" className={'mt-3 rounded-md border px-3 py-2 text-sm ' + (pendingGroup ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{toolStatus}</p>}
           {toolDraftUrl && !toolStatus && <p className="mt-2 text-xs text-slate-600">Mở tool để ghép tên nhóm cho trường này: <a className="font-medium text-brand underline" href={toolDraftUrl} target="_blank" rel="noreferrer">cấu hình nhóm Zalo</a>.</p>}
           <div className="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white pt-3">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={async () => { if (await announcementActions.unmark(selected.announcement!.key)) setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}
-            {!selected.announcement && <Button variant="outline" loading={sendingToTool} loadingText="Đang mở nhóm & dán…" disabled={sendingToTool} onClick={() => void prepareZaloDraft()}>Mở nhóm &amp; dán vào Zalo Desktop</Button>}
+            {!selected.announcement && pendingGroup && <Button loading={sendingToTool} loadingText="Đang dán…" disabled={sendingToTool} onClick={() => void confirmSelectedGroup()}>Đã chọn đúng nhóm · dán nội dung</Button>}
+            {!selected.announcement && !pendingGroup && <Button variant="outline" loading={sendingToTool} loadingText="Đang chuẩn bị Zalo…" disabled={sendingToTool} onClick={() => void prepareZaloDraft()}>Mở Zalo để chọn nhóm</Button>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>
             {!selected.announcement && <Button loading={marking} loadingText="Đang báo…" onClick={() => void mark()}>Đã báo</Button>}
             <Button variant="outline" onClick={() => setSelected(null)}>Đóng</Button>

@@ -4,11 +4,11 @@ import { announcementActions } from '../stores/actions'
 import { buildMessage } from '../stores/schedule'
 import { PROGRAM_LABEL, stemProgramLabels } from '../data/catalog'
 import { fmtDM, fmtDMY } from '../utils/dates'
-import { makeZaloDraftPayload, sendDraftToLocalTool, type ZaloDraftHandoff } from '../utils/zaloDraftTool'
+import { confirmZaloGroupSelection, makeZaloDraftPayload, sendDraftToLocalTool, type ZaloDraftHandoff } from '../utils/zaloDraftTool'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 
-type QueueStatus = 'queued' | 'processing' | 'pasted' | 'partial' | 'reported' | 'failed' | 'unknown' | 'stopped'
+type QueueStatus = 'queued' | 'processing' | 'awaitingGroup' | 'pasted' | 'partial' | 'reported' | 'failed' | 'unknown' | 'stopped'
 type QueueEntry = {
   key: string
   row: TaskRow
@@ -16,15 +16,17 @@ type QueueEntry = {
   detail?: string
   toolUrl?: string
   statusCode?: number
+  draftId?: string
+  groupName?: string
 }
 
 const entryKey = (row: TaskRow) => JSON.stringify([row.reg.id, row.service, row.week.weekStart])
 const statusLabel: Record<QueueStatus, string> = {
-  queued: 'Chờ xử lý', processing: 'Đang dán', pasted: 'Đã dán · chưa gửi', partial: 'Đã dán một phần',
+  queued: 'Chờ xử lý', processing: 'Đang chạy', awaitingGroup: 'Chờ chọn đúng nhóm', pasted: 'Đã dán · chưa gửi', partial: 'Đã dán một phần',
   reported: 'Đã gửi · đã ghi nhận', failed: 'Lỗi', unknown: 'Cần kiểm tra Zalo', stopped: 'Chưa chạy',
 }
 const statusClass: Record<QueueStatus, string> = {
-  queued: 'bg-slate-100 text-slate-600', processing: 'bg-blue-50 text-blue-700', pasted: 'bg-emerald-50 text-emerald-700',
+  queued: 'bg-slate-100 text-slate-600', processing: 'bg-blue-50 text-blue-700', awaitingGroup: 'bg-amber-50 text-amber-800', pasted: 'bg-emerald-50 text-emerald-700',
   partial: 'bg-amber-50 text-amber-800', reported: 'bg-emerald-100 text-emerald-800', failed: 'bg-red-50 text-red-700',
   unknown: 'bg-amber-100 text-amber-900', stopped: 'bg-slate-100 text-slate-500',
 }
@@ -58,6 +60,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
   const stopAfterCurrent = useRef(false)
   const runningRef = useRef(false)
   const openedRef = useRef(false)
+  const entriesRef = useRef<QueueEntry[]>([])
 
   useEffect(() => {
     if (!open) {
@@ -72,7 +75,9 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
     stopAfterCurrent.current = false
     setStarted(false)
     setContinueAcknowledged(false)
-    setEntries(rows.map(makeEntry))
+    const nextEntries = rows.map(makeEntry)
+    entriesRef.current = nextEntries
+    setEntries(nextEntries)
   }, [open, rows, entries])
 
   const counts = useMemo(() => entries.reduce((acc, item) => {
@@ -81,20 +86,25 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
     if (item.status === 'pasted' || item.status === 'partial' || item.status === 'reported') acc.staged += 1
     if (item.status === 'reported') acc.reported += 1
     if (item.status === 'failed' || item.status === 'unknown') acc.failed += 1
-    if (item.status === 'queued' || item.status === 'processing' || item.status === 'stopped') acc.remaining += 1
+    if (item.status === 'queued' || item.status === 'processing' || item.status === 'awaitingGroup' || item.status === 'stopped') acc.remaining += 1
     return acc
   }, { total: 0, finished: 0, staged: 0, reported: 0, failed: 0, remaining: 0 }), [entries])
 
   const updateEntry = (key: string, patch: Partial<QueueEntry>) => {
-    setEntries(current => current.map(item => item.key === key ? { ...item, ...patch } : item))
+    const next = entriesRef.current.map(item => item.key === key ? { ...item, ...patch } : item)
+    entriesRef.current = next
+    setEntries(next)
   }
 
   const stopQueuedEntries = (detail: string) => {
-    setEntries(current => current.map(item => item.status === 'queued' ? { ...item, status: 'stopped', detail } : item))
+    const next = entriesRef.current.map(item => item.status === 'queued' ? { ...item, status: 'stopped' as const, detail } : item)
+    entriesRef.current = next
+    setEntries(next)
   }
 
   const applyHandoff = (key: string, handoff: ZaloDraftHandoff) => {
-    const status: QueueStatus = !handoff.executionKnown ? 'unknown'
+    const status: QueueStatus = handoff.needsGroupSelection && handoff.draftId ? 'awaitingGroup'
+      : !handoff.executionKnown ? 'unknown'
       : !handoff.prepared ? 'failed'
         : (handoff.imageWarnings?.length || (handoff.totalImages ?? 0) > (handoff.pastedImages ?? 0)) ? 'partial' : 'pasted'
     updateEntry(key, {
@@ -102,6 +112,8 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
       detail: handoff.message,
       toolUrl: handoff.url,
       statusCode: handoff.statusCode,
+      draftId: handoff.draftId,
+      groupName: handoff.groupName,
     })
     if (status === 'unknown' || (status === 'failed' && handoff.statusCode !== 409)) setContinueAcknowledged(false)
     return status
@@ -109,7 +121,9 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
 
   const runQueue = async () => {
     if (runningRef.current) return
-    const pending = entries.filter(item => item.status === 'queued' || item.status === 'stopped')
+    const currentEntries = entriesRef.current
+    if (currentEntries.some(item => item.status === 'awaitingGroup')) return
+    const pending = currentEntries.filter(item => item.status === 'queued' || item.status === 'stopped')
     if (!pending.length) return
     runningRef.current = true
     stopAfterCurrent.current = false
@@ -122,7 +136,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
           break
         }
         const item = pending[index]
-        updateEntry(item.key, { status: 'processing', detail: 'Tool đang mở nhóm và dán nội dung/ảnh.' })
+        updateEntry(item.key, { status: 'processing', detail: 'Tool đang tìm nhóm Zalo. Bạn sẽ chọn đúng cuộc trò chuyện trước khi nội dung được dán.' })
         let handoff: ZaloDraftHandoff
         try {
           handoff = await sendDraftToLocalTool(makePayload(item.row))
@@ -133,6 +147,10 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
         }
 
         const status = applyHandoff(item.key, handoff)
+        if (status === 'awaitingGroup') {
+          stopQueuedEntries('Đang chờ bạn chọn đúng nhóm và xác nhận dán lượt trước. Các lượt tiếp theo tạm dừng.')
+          break
+        }
         if (status === 'unknown') {
           stopQueuedEntries('Đã dừng vì kết quả của mục trước chưa xác định. Hãy kiểm tra Zalo trước khi chạy tiếp.')
           break
@@ -148,14 +166,36 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
     }
   }
 
-  const retryMissingGroup = async (item: QueueEntry) => {
-    if (runningRef.current || item.status !== 'failed' || item.statusCode !== 409) return
+  const confirmSelectedGroup = async (item: QueueEntry) => {
+    if (runningRef.current || item.status !== 'awaitingGroup' || !item.draftId) return
     runningRef.current = true
     setRunning(true)
-    updateEntry(item.key, { status: 'processing', detail: 'Đang thử lại sau khi ghép nhóm Zalo.' })
+    updateEntry(item.key, { status: 'processing', detail: `Đang dán vào nhóm “${item.groupName || item.row.school.name}”…` })
+    let shouldContinue = false
+    try {
+      const handoff = await confirmZaloGroupSelection(item.draftId)
+      const status = applyHandoff(item.key, handoff)
+      shouldContinue = status === 'pasted' || status === 'partial'
+      if (!shouldContinue) stopQueuedEntries('Chưa chạy tiếp vì lượt này chưa xác nhận dán thành công. Hãy kiểm tra Zalo rồi xử lý lại.')
+    } catch (error) {
+      updateEntry(item.key, { status: 'failed', detail: error instanceof Error ? error.message : 'Không xác nhận được nhóm Zalo.' })
+      stopQueuedEntries('Chưa chạy tiếp vì không xác nhận được lượt hiện tại.')
+    } finally {
+      runningRef.current = false
+      setRunning(false)
+    }
+    if (shouldContinue) void runQueue()
+  }
+
+  const retryFailedItem = async (item: QueueEntry) => {
+    if (runningRef.current || item.status !== 'failed') return
+    runningRef.current = true
+    setRunning(true)
+    updateEntry(item.key, { status: 'processing', detail: 'Đang tạo lượt tìm nhóm mới; chưa dán nội dung.' })
     try {
       const handoff = await sendDraftToLocalTool(makePayload(item.row))
-      applyHandoff(item.key, handoff)
+      const status = applyHandoff(item.key, handoff)
+      if (status === 'awaitingGroup') stopQueuedEntries('Đang chờ bạn chọn đúng nhóm và xác nhận dán lượt trước. Các lượt tiếp theo tạm dừng.')
     } catch (error) {
       updateEntry(item.key, { status: 'failed', detail: error instanceof Error ? error.message : 'Không kết nối được tool Zalo.' })
     } finally {
@@ -177,6 +217,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
   }
 
   const needsContinueAcknowledgement = entries.some(item => item.status === 'unknown' || (item.status === 'failed' && item.statusCode !== 409))
+  const isAwaitingGroup = entries.some(item => item.status === 'awaitingGroup')
 
   return <Dialog
     open={open}
@@ -187,12 +228,13 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
   >
     <div className="space-y-4">
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm leading-5 text-amber-900">
-        Giữ trang này mở trong khi chạy và không thao tác Zalo cùng lúc. Tool sẽ chuyển tới nhóm được cấu hình cho từng chương trình. Hãy kiểm tra bản nháp ở các nhóm sau khi chạy xong; không nhấn “Đã gửi · ghi nhận” trước khi bạn tự gửi tin.
+        Giữ trang này mở trong khi chạy. Với mỗi lượt, hãy chọn đúng cuộc trò chuyện theo tên trường trong Zalo rồi xác nhận dán; tool sẽ chỉ dán, không gửi. Tự kiểm tra và gửi từng tin trong Zalo trước khi chọn “Đã gửi · ghi nhận”.
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-medium text-slate-700">Đã xử lý {counts.finished}/{counts.total} · Đã dán {counts.staged} · Đã ghi nhận gửi {counts.reported} · Lỗi/cần kiểm tra {counts.failed}</span>
-        {running && <span className="text-blue-700">Đang xử lý tuần tự; mục hiện tại sẽ hoàn tất trước khi dừng.</span>}
+        {running && <span className="text-blue-700">Đang xử lý tuần tự; lượt hiện tại hoàn tất trước khi chuyển lượt.</span>}
+        {!running && isAwaitingGroup && <span className="text-amber-800">Đang chờ bạn chọn nhóm đúng trong Zalo.</span>}
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Tiến độ dán báo bài" aria-valuemin={0} aria-valuemax={counts.total || 1} aria-valuenow={counts.finished}>
         <div className="h-full rounded-full bg-brand transition-[width] duration-300" style={{ width: (counts.total ? counts.finished / counts.total * 100 : 0) + '%' }} />
@@ -212,11 +254,15 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
               </div>
               <span className={'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ' + statusClass[item.status]}>{statusLabel[item.status]}</span>
             </div>
-            {item.detail && <p className={'mt-2 text-xs leading-5 ' + (item.status === 'failed' || item.status === 'unknown' ? 'text-red-700' : 'text-slate-600')}>{item.detail}</p>}
+            {item.detail && <p className={'mt-2 text-xs leading-5 ' + (item.status === 'failed' || item.status === 'unknown' ? 'text-red-700' : item.status === 'awaitingGroup' ? 'text-amber-800' : 'text-slate-600')}>{item.detail}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              {item.status === 'failed' && item.statusCode === 409 && item.toolUrl && <>
-                <a className="text-xs font-medium text-brand underline" href={item.toolUrl} target="_blank" rel="noreferrer">Ghép tên nhóm Zalo</a>
-                <Button size="sm" variant="outline" disabled={running} onClick={() => void retryMissingGroup(item)}>Thử lại lượt này</Button>
+              {item.status === 'awaitingGroup' && <>
+                <span className="text-xs text-slate-600">Trong Zalo, chọn cuộc trò chuyện có tên trường chính xác: <strong>{item.groupName || row.school.name}</strong>.</span>
+                <Button size="sm" disabled={running} onClick={() => void confirmSelectedGroup(item)}>Đã chọn đúng nhóm · dán nội dung</Button>
+              </>}
+              {item.status === 'failed' && <>
+                {item.statusCode === 409 && item.toolUrl && <a className="text-xs font-medium text-brand underline" href={item.toolUrl} target="_blank" rel="noreferrer">Ghép tên nhóm Zalo</a>}
+                <Button size="sm" variant="outline" disabled={running} onClick={() => void retryFailedItem(item)}>Tìm nhóm lại</Button>
               </>}
               {(item.status === 'pasted' || item.status === 'partial') && <Button size="sm" disabled={running || markingKey === item.key} loading={markingKey === item.key} loadingText="Đang lưu…" onClick={() => void confirmReported(item)}>Đã gửi · ghi nhận</Button>}
             </div>
@@ -228,8 +274,8 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
       <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">
         {running && <Button variant="outline" onClick={() => { stopAfterCurrent.current = true }}>Dừng sau lượt đang xử lý</Button>}
         {!started && <Button disabled={!entries.length || running} onClick={() => void runQueue()}>Bắt đầu dán {entries.length} lượt</Button>}
-        {started && !running && counts.remaining > 0 && needsContinueAcknowledgement && !continueAcknowledged && <Button variant="outline" onClick={() => setContinueAcknowledged(true)}>Tôi đã kiểm tra Zalo, cho phép tiếp tục</Button>}
-    {started && !running && counts.remaining > 0 && (!needsContinueAcknowledgement || continueAcknowledged) && <Button variant="outline" onClick={() => void runQueue()}>Tiếp tục các lượt chưa chạy</Button>}
+        {started && !running && !isAwaitingGroup && counts.remaining > 0 && needsContinueAcknowledgement && !continueAcknowledged && <Button variant="outline" onClick={() => setContinueAcknowledged(true)}>Tôi đã kiểm tra Zalo, cho phép tiếp tục</Button>}
+    {started && !running && !isAwaitingGroup && counts.remaining > 0 && (!needsContinueAcknowledgement || continueAcknowledged) && <Button variant="outline" onClick={() => void runQueue()}>Tiếp tục các lượt chưa chạy</Button>}
         <Button variant="outline" disabled={running} onClick={() => onOpenChange(false)}>Đóng</Button>
       </div>
     </div>

@@ -31,6 +31,9 @@ export interface ZaloDraftHandoff {
   pastedImages?: number
   totalImages?: number
   imageWarnings?: string[]
+  needsGroupSelection?: boolean
+  draftId?: string
+  groupName?: string
 }
 
 type LoopbackRequestInit = RequestInit & { targetAddressSpace?: 'loopback' }
@@ -75,19 +78,54 @@ export async function sendDraftToLocalTool(payload: ZaloDraftPayload): Promise<Z
       // Downloading several public Drive images can take longer than pasting text only.
       signal: AbortSignal.timeout(120000),
     })
-    const detail = await handoff.json().catch(() => null) as { message?: string; error?: string; pastedImages?: number; totalImages?: number; imageWarnings?: string[] } | null
+    const detail = await handoff.json().catch(() => null) as { message?: string; error?: string; pastedImages?: number; totalImages?: number; imageWarnings?: string[]; needsGroupSelection?: boolean; draftId?: string; groupName?: string } | null
     return {
       url,
-      prepared: handoff.ok,
+      prepared: handoff.ok && !detail?.needsGroupSelection,
       message: detail?.message ?? detail?.error ?? (handoff.ok ? 'Đã đưa nội dung vào Zalo PC.' : `Tool trả về lỗi ${handoff.status}.`),
       executionKnown: true,
       statusCode: handoff.status,
       pastedImages: detail?.pastedImages,
       totalImages: detail?.totalImages,
       imageWarnings: detail?.imageWarnings,
+      needsGroupSelection: detail?.needsGroupSelection,
+      draftId: detail?.draftId ?? result.id,
+      groupName: detail?.groupName,
     }
   } catch (error) {
-    return { url, prepared: false, executionKnown: false, message: `Đã lưu bản nháp nhưng chưa xác định được tool có dán xong hay chưa. ${localToolConnectionMessage(error)}` }
+    return { url, prepared: false, executionKnown: false, draftId: result.id, message: `Đã lưu bản nháp nhưng chưa xác định được tool có dán xong hay chưa. ${localToolConnectionMessage(error)}` }
+  }
+}
+
+export async function confirmZaloGroupSelection(draftId: string): Promise<ZaloDraftHandoff> {
+  const url = `${TOOL_ORIGIN}/?draft=${encodeURIComponent(draftId)}`
+  try {
+    const response = await fetchLocalTool(`${TOOL_ORIGIN}/api/confirm-group-selection`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ draftId }),
+      signal: AbortSignal.timeout(120000),
+    })
+    const detail = await response.json().catch(() => null) as { message?: string; error?: string; pastedImages?: number; totalImages?: number; imageWarnings?: string[] } | null
+    return {
+      url,
+      prepared: response.ok,
+      message: detail?.message ?? detail?.error ?? (response.ok ? 'Đã dán nội dung vào Zalo; chưa gửi.' : `Tool trả về lỗi ${response.status}.`),
+      executionKnown: true,
+      statusCode: response.status,
+      pastedImages: detail?.pastedImages,
+      totalImages: detail?.totalImages,
+      imageWarnings: detail?.imageWarnings,
+      draftId,
+    }
+  } catch (error) {
+    return {
+      url,
+      prepared: false,
+      executionKnown: false,
+      draftId,
+      message: `Chưa xác định được tool đã dán hay chưa. ${localToolConnectionMessage(error)}`,
+    }
   }
 }
 

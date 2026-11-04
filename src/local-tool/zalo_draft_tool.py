@@ -84,6 +84,9 @@ MAX_DRAFTS = 100
 
 drafts_lock = threading.RLock()
 groups_lock = threading.Lock()
+pending_group_selections: dict[str, dict] = {}
+pending_group_selections_lock = threading.Lock()
+GROUP_SELECTION_TTL_SECONDS = 15 * 60
 
 
 def load_drafts() -> dict[str, dict]:
@@ -529,27 +532,31 @@ def _click_zalo_search(hwnd):
     user32.mouse_event(0x0004, 0, 0, 0, 0)
 
 
-def _prepare_zalo_windows(draft: dict, group_name: str) -> tuple[int, int, list[str]]:
-    """Find the mapped chat and stage the message in its composer; never send it."""
+def _search_zalo_windows(group_name: str) -> None:
+    """Search for a group and leave its results visible for the user to choose."""
+    hwnd = _find_zalo_window()
+    _activate_zalo_window(hwnd)
+    time.sleep(0.25)
+    _click_zalo_search(hwnd)
+    time.sleep(0.15)
+    _press_combo(0x11, 0x41, target_hwnd=hwnd)  # Ctrl+A in the search field
+    _paste_unicode(group_name, target_hwnd=hwnd)
+    time.sleep(0.9)
+    # Do not press Enter: Zalo may rank a similarly named group first.
+
+
+def _paste_windows_draft_to_current_chat(draft: dict) -> tuple[int, int, list[str]]:
+    """Paste into the currently selected Zalo chat; never sends the message."""
     with tempfile.TemporaryDirectory(prefix="stem-zalo-images-") as temp_directory:
         image_files, image_failures, total_images = _download_draft_images(draft, Path(temp_directory))
         hwnd = _find_zalo_window()
         user32 = _windows_user32()
-        # SW_RESTORE would undo a user's maximized state; maximize and verify focus first.
         _activate_zalo_window(hwnd)
-        time.sleep(0.25)
-
-        # Start in the app's top-left search field, never in the message composer.
-        _click_zalo_search(hwnd)
-        time.sleep(0.15)
-        _press_combo(0x11, 0x41, target_hwnd=hwnd)  # Ctrl+A in the search field
-        _paste_unicode(group_name, target_hwnd=hwnd)
-        time.sleep(0.9)
-        _press_combo(0x0D, target_hwnd=hwnd)  # Select/open the matching search result, not a message.
-        time.sleep(0.9)
+        time.sleep(0.2)
 
         client = wintypes.RECT()
-        user32.GetClientRect(hwnd, ctypes.byref(client))
+        if not user32.GetClientRect(hwnd, ctypes.byref(client)):
+            raise RuntimeError("Không đọc được kích thước cửa sổ Zalo.")
         width, height = client.right - client.left, client.bottom - client.top
         point = wintypes.POINT(int(width * 0.64), height - max(58, int(height * 0.085)))
         if not user32.ClientToScreen(hwnd, ctypes.byref(point)):
@@ -573,7 +580,6 @@ def _prepare_zalo_windows(draft: dict, group_name: str) -> tuple[int, int, list[
             except Exception as error:
                 image_failures.append(f"{label}: {error}")
 
-        # Text and images remain staged in the composer. No Enter or Send click is issued.
         return pasted_images, total_images, image_failures
 
 
@@ -584,8 +590,21 @@ def prepare_zalo_pc(draft: dict, group_name: str) -> tuple[int, int, list[str]]:
             image_files, image_failures, total_images = _download_draft_images(draft, Path(temp_directory))
             return prepare_zalo_macos(draft, group_name, image_files, image_failures, total_images)
     if os.name == "nt":
-        return _prepare_zalo_windows(draft, group_name)
+        raise RuntimeError("Windows cần chọn và xác nhận nhóm trước khi dán. Hãy dùng luồng xác nhận của tool.")
     raise RuntimeError("Tool Zalo hiện chỉ hỗ trợ Windows và macOS.")
+
+
+def _paste_result_payload(group_name: str, pasted_images: int, total_images: int, image_failures: list[str]) -> dict:
+    if total_images and image_failures:
+        failed_summary = "; ".join(image_failures[:3])
+        if len(image_failures) > 3:
+            failed_summary += f"; và {len(image_failures) - 3} ảnh khác"
+        message = f"Đã dán thông báo và {pasted_images}/{total_images} ảnh vào nhóm “{group_name}”; chưa gửi. Ảnh chưa dán được: {failed_summary}. Kiểm tra link và quyền chia sẻ Drive."
+    elif total_images:
+        message = f"Đã dán thông báo và {pasted_images} ảnh vào nhóm “{group_name}”; chưa gửi."
+    else:
+        message = f"Đã dán thông báo vào nhóm “{group_name}”; chưa gửi. Tuần này không có link ảnh."
+    return {"ok": True, "message": message, "pastedImages": pasted_images, "totalImages": total_images, "imageWarnings": image_failures}
 
 
 def load_groups() -> dict[str, object]:
@@ -622,7 +641,7 @@ PAGE = r'''<!doctype html>
 <main class="wrap"><div class="grid"><aside class="panel"><h2 style="margin-top:0">Bản nháp đã nhận</h2><div id="queue" class="queue"></div><p id="queue-empty" class="muted">Chưa có bản nháp nào trên máy này.</p><p class="muted" style="margin-top:14px">Tool lưu tối đa 100 bản nháp gần nhất trên máy này, kể cả khi khởi động lại.</p></aside>
 <section class="panel"><div id="draft-empty" class="empty">Chọn một bản nháp để xem nội dung. Hãy gửi bản nháp từ màn hình báo bài trên website.</div><div id="draft" hidden>
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><h1 id="school"></h1><div id="meta" class="muted"></div></div><span id="service" class="tag"></span></div>
-<h2>Nhóm Zalo nhận thông báo</h2><label id="group-label" for="group">Tên nhóm chính xác cho chương trình</label><input id="group" placeholder="Nhập đúng tên nhóm Zalo của chương trình"><div id="legacy-group-note" class="muted"></div><div class="actions"><button id="save-group" class="secondary">Lưu nhóm cho chương trình</button><button id="open-zalo">Mở nhóm &amp; dán vào Zalo Desktop</button></div>
+<h2>Nhóm Zalo nhận thông báo</h2><label id="group-label" for="group">Tên nhóm chính xác cho chương trình</label><input id="group" placeholder="Nhập đúng tên nhóm Zalo của chương trình"><div id="legacy-group-note" class="muted"></div><div class="actions"><button id="save-group" class="secondary">Lưu nhóm cho chương trình</button><button id="open-zalo">Tìm nhóm trong Zalo</button><button id="confirm-group" class="secondary" hidden>Tôi đã chọn đúng nhóm · dán nội dung</button></div>
 <label for="message">Nội dung bản nháp · có thể chỉnh trước khi sao chép</label><textarea id="message"></textarea><div class="actions"><button id="copy-message">Sao chép nội dung</button><button id="copy-group" class="secondary">Sao chép tên nhóm</button></div>
 <h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Tool tải ảnh từ link Drive có quyền xem công khai, dán nội dung và ảnh vào ô tin nhắn rồi dừng lại. Hãy kiểm tra đúng nhóm, nội dung và ảnh trong Zalo Desktop rồi tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
 <script>
@@ -631,13 +650,14 @@ function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'?
 function setStatus(text){$('status').textContent=text}
 function renderQueue(){const root=$('queue');root.replaceChildren();$('queue-empty').hidden=queueItems.length>0;for(const d of queueItems){const b=document.createElement('button');b.className='draft-btn'+(current&&current.id===d.id?' active':'');const service=d.service==='stem'?'STEM':d.service==='digital'?'Công dân số':'Chưa rõ chương trình';b.textContent=`${d.school?.name||'Trường'} · ${service} · ${d.week?.label||''}`;b.onclick=()=>selectDraft(d.id);root.appendChild(b)}}
 function renderLessons(items){const root=$('lessons');root.replaceChildren();if(!items?.length){root.textContent='Không có chi tiết bài học.';return}for(const item of items){const box=document.createElement('div');box.className='lesson';const title=document.createElement('div');title.className='lesson-title';title.textContent=`Khối ${item.grade}: ${item.title}${item.lessonNo?` (Bài ${item.lessonNo})`:''}`;box.appendChild(title);if(item.note){const note=document.createElement('div');note.className='note';note.textContent=`Lưu ý: ${item.note}`;box.appendChild(note)}const url=safeUrl(item.driveImageUrl||'');if(url){const media=document.createElement('div');media.className='media';const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noreferrer';a.textContent='Mở hình ảnh/Drive';media.appendChild(a);box.appendChild(media)}root.appendChild(box)}}
-async function selectDraft(id){const r=await fetch(`/api/drafts?id=${encodeURIComponent(id)}`);const data=await r.json().catch(()=>({}));if(!r.ok){current=null;$('draft').hidden=true;$('draft-empty').hidden=false;$('draft-empty').textContent=data.error||'Không tải được bản nháp.';setStatus('Bản nháp này không còn khả dụng. Hãy tạo lại từ màn hình báo bài trên website.');return}current=data;$('draft-empty').hidden=true;$('draft').hidden=false;$('school').textContent=current.school?.name||'Trường';$('meta').textContent=`${current.school?.code||''} · ${current.program||''} · ${current.academicYear||''} · ${current.week?.label||''} · ${current.week?.start||''} – ${current.week?.end||''}`;const serviceLabel=current.service==='stem'?'STEM':'Công dân số';$('service').textContent=serviceLabel;$('group-label').textContent=`Tên nhóm Zalo chính xác cho ${serviceLabel}`;$('message').value=current.message||'';const groups=await fetch(`/api/groups?schoolId=${encodeURIComponent(current.school?.id||'')}&service=${encodeURIComponent(current.service||'')}`).then(x=>x.json()).catch(()=>({}));$('group').value=groups.groupName||'';$('legacy-group-note').textContent=groups.legacyGroupName?`Có cấu hình nhóm cũ “${groups.legacyGroupName}”. Hãy chọn và lưu nhóm riêng cho ${serviceLabel}; tool không tự dùng cấu hình cũ để tránh dán nhầm.`:'';renderLessons(current.lessons||[]);setStatus('');renderQueue()}
+async function selectDraft(id){const r=await fetch(`/api/drafts?id=${encodeURIComponent(id)}`);const data=await r.json().catch(()=>({}));if(!r.ok){current=null;$('draft').hidden=true;$('draft-empty').hidden=false;$('draft-empty').textContent=data.error||'Không tải được bản nháp.';setStatus('Bản nháp này không còn khả dụng. Hãy tạo lại từ màn hình báo bài trên website.');return}current=data;$('draft-empty').hidden=true;$('draft').hidden=false;$('confirm-group').hidden=true;$('school').textContent=current.school?.name||'Trường';$('meta').textContent=`${current.school?.code||''} · ${current.program||''} · ${current.academicYear||''} · ${current.week?.label||''} · ${current.week?.start||''} – ${current.week?.end||''}`;const serviceLabel=current.service==='stem'?'STEM':'Công dân số';$('service').textContent=serviceLabel;$('group-label').textContent=`Tên nhóm Zalo chính xác cho ${serviceLabel}`;$('message').value=current.message||'';const groups=await fetch(`/api/groups?schoolId=${encodeURIComponent(current.school?.id||'')}&service=${encodeURIComponent(current.service||'')}`).then(x=>x.json()).catch(()=>({}));$('group').value=groups.groupName||'';$('legacy-group-note').textContent=groups.legacyGroupName?`Có cấu hình nhóm cũ “${groups.legacyGroupName}”. Hãy chọn và lưu nhóm riêng cho ${serviceLabel}; tool không tự dùng cấu hình cũ để tránh dán nhầm.`:'';renderLessons(current.lessons||[]);setStatus('');renderQueue()}
 async function load(){const r=await fetch('/api/drafts');if(!r.ok)throw new Error('Không tải được danh sách bản nháp.');queueItems=await r.json();renderQueue();const requested=new URLSearchParams(location.search).get('draft');if(requested){if(!queueItems.some(x=>x.id===requested)){current=null;$('draft').hidden=true;$('draft-empty').hidden=false;$('draft-empty').textContent='Không tìm thấy mã bản nháp này trên tool. Hãy tạo lại từ màn hình báo bài trên website.';setStatus('Link bản nháp không hợp lệ hoặc đã bị xóa. Tool sẽ không tự mở một bản nháp khác.');return}await selectDraft(requested)}else if(queueItems.length)await selectDraft(queueItems[0].id)}
 async function saveGroup(){if(!current){setStatus('Chưa có bản nháp được chọn. Hãy mở link cấu hình nhóm từ website.');return false}const groupName=$('group').value.trim();if(!groupName){setStatus('Nhập tên nhóm Zalo trước khi lưu.');return false}try{const service=current.service||'';const r=await fetch('/api/groups',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({schoolId:current.school.id,service,groupName})});const data=await r.json().catch(()=>({}));if(!r.ok){setStatus(data.error||`Lưu nhóm thất bại (HTTP ${r.status}).`);return false}const check=await fetch(`/api/groups?schoolId=${encodeURIComponent(current.school.id)}&service=${encodeURIComponent(service)}`);const saved=await check.json().catch(()=>({}));if(!check.ok||saved.groupName!==groupName){setStatus('Tool đã nhận yêu cầu nhưng chưa xác nhận được tên nhóm đã lưu. Hãy khởi động lại tool rồi thử lại.');return false}setStatus(`Đã lưu và xác nhận nhóm ${current.service==='stem'?'STEM':'Công dân số'} cho trường này.`);return true}catch(error){setStatus(`Không lưu được tên nhóm: ${error.message||error}`);return false}}
 $('save-group').onclick=async()=>{await saveGroup()};
 $('copy-message').onclick=async()=>{try{await navigator.clipboard.writeText($('message').value);setStatus('Đã sao chép nội dung. Dán vào ô chat Zalo sau khi kiểm tra nhóm.')}catch{setStatus('Trình duyệt chặn sao chép. Hãy chọn nội dung rồi sao chép thủ công.')}};
 $('copy-group').onclick=async()=>{try{await navigator.clipboard.writeText($('group').value);setStatus('Đã sao chép tên nhóm.')}catch{setStatus('Không sao chép được tên nhóm.')}};
-$('open-zalo').onclick=async()=>{if(!current){setStatus('Không còn bản nháp để xử lý. Hãy tạo lại từ màn hình báo bài trên website.');return}if(!await saveGroup())return;try{const r=await fetch('/api/prepare-in-zalo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:current.id,message:$('message').value})});const result=await r.json().catch(()=>({}));setStatus(r.ok?(result.message||'Đã dán nội dung vào Zalo; chưa gửi.'):(result.error||`Không thể điền vào Zalo Desktop (HTTP ${r.status}).`))}catch(error){setStatus(`Không kết nối được tool Zalo Desktop: ${error.message||error}`)}};
+$('open-zalo').onclick=async()=>{if(!current){setStatus('Không còn bản nháp để xử lý. Hãy tạo lại từ màn hình báo bài trên website.');return}if(!await saveGroup())return;try{const r=await fetch('/api/prepare-in-zalo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:current.id,message:$('message').value})});const result=await r.json().catch(()=>({}));if(r.ok&&result.needsGroupSelection){$('confirm-group').hidden=false;setStatus(result.message||'Zalo đang hiển thị kết quả tìm kiếm. Hãy tự chọn đúng nhóm rồi xác nhận để dán.')}else setStatus(r.ok?(result.message||'Đã dán nội dung vào Zalo; chưa gửi.'):(result.error||`Không thể tìm nhóm trong Zalo Desktop (HTTP ${r.status}).`))}catch(error){setStatus(`Không kết nối được tool Zalo Desktop: ${error.message||error}`)}};
+$('confirm-group').onclick=async()=>{if(!current)return;$('confirm-group').disabled=true;try{const r=await fetch('/api/confirm-group-selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:current.id})});const result=await r.json().catch(()=>({}));setStatus(r.ok?(result.message||'Đã dán nội dung vào Zalo; chưa gửi.'):(result.error||`Không thể dán nội dung (HTTP ${r.status}).`));if(r.ok)$('confirm-group').hidden=true}catch(error){setStatus(`Không kết nối được tool Zalo Desktop: ${error.message||error}`)}finally{$('confirm-group').disabled=false}};
 load().catch(error=>setStatus(`Không tải được bản nháp: ${error.message||error}`));
 </script></body></html>'''
 
@@ -776,21 +796,66 @@ class Handler(BaseHTTPRequestHandler):
                     service_label = "STEM" if service == "stem" else "Công dân số" if service == "digital" else "chương trình"
                     self._json(409, {"code": "GROUP_NOT_MAPPED", "error": f"Trường này chưa được cấu hình nhóm Zalo riêng cho {service_label}. Hãy mở cấu hình từ lượt báo bài này và lưu đúng nhóm trước."})
                     return
+                if os.name == "nt":
+                    _search_zalo_windows(group_name)
+                    now = time.time()
+                    with pending_group_selections_lock:
+                        expired = [key for key, value in pending_group_selections.items() if now - value.get("createdAt", now) > GROUP_SELECTION_TTL_SECONDS]
+                        for key in expired:
+                            pending_group_selections.pop(key, None)
+                        pending_group_selections[draft_id] = {"groupName": group_name, "createdAt": now}
+                    self._json(200, {
+                        "ok": True,
+                        "needsGroupSelection": True,
+                        "draftId": draft_id,
+                        "groupName": group_name,
+                        "message": f"Zalo đang hiển thị kết quả tìm kiếm cho “{group_name}”. Hãy tự bấm đúng nhóm trong danh sách, kiểm tra tên cuộc trò chuyện đã mở, rồi quay lại xác nhận để dán. Tool chưa dán và không gửi tin.",
+                    })
+                    return
+
                 pasted_images, total_images, image_failures = prepare_zalo_pc(draft, group_name)
-                if total_images and image_failures:
-                    failed_summary = "; ".join(image_failures[:3])
-                    if len(image_failures) > 3:
-                        failed_summary += f"; và {len(image_failures) - 3} ảnh khác"
-                    message = f"Đã dán thông báo và {pasted_images}/{total_images} ảnh vào nhóm “{group_name}”; chưa gửi. Ảnh chưa dán được: {failed_summary}. Kiểm tra link và quyền chia sẻ Drive."
-                elif total_images:
-                    message = f"Đã dán thông báo và {pasted_images} ảnh vào nhóm “{group_name}”; chưa gửi."
-                else:
-                    message = f"Đã dán thông báo vào nhóm “{group_name}”; chưa gửi. Tuần này không có link ảnh."
-                self._json(200, {"ok": True, "message": message, "pastedImages": pasted_images, "totalImages": total_images, "imageWarnings": image_failures})
+                self._json(200, _paste_result_payload(group_name, pasted_images, total_images, image_failures))
             except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
                 self._json(400, {"error": str(error)})
             except Exception as error:
                 self._json(500, {"error": str(error) or "Không thể thao tác với Zalo Desktop."})
+            return
+        if path == "/api/confirm-group-selection":
+            try:
+                if os.name != "nt":
+                    self._json(400, {"error": "Xác nhận chọn nhóm thủ công hiện chỉ dùng cho tool Windows."})
+                    return
+                body = self._body()
+                draft_id = str(body.get("draftId", "")).strip()
+                with pending_group_selections_lock:
+                    pending = pending_group_selections.get(draft_id)
+                    if pending:
+                        pending_group_selections.pop(draft_id, None)
+                if not pending:
+                    self._json(409, {"error": "Không còn lượt chọn nhóm đang chờ. Hãy tìm nhóm lại từ màn hình báo bài."})
+                    return
+                if time.time() - pending.get("createdAt", 0) > GROUP_SELECTION_TTL_SECONDS:
+                    self._json(409, {"error": "Lượt chọn nhóm đã hết hạn. Hãy tìm nhóm lại rồi xác nhận trong 15 phút."})
+                    return
+                with drafts_lock:
+                    stored_draft = drafts.get(draft_id)
+                    draft = dict(stored_draft) if stored_draft else None
+                if not draft:
+                    self._json(404, {"error": "Bản nháp đã hết hiệu lực. Hãy tạo lại từ màn hình báo bài trên website."})
+                    return
+                school_id = str(draft.get("school", {}).get("id", ""))
+                service = str(draft.get("service", "")).strip().lower()
+                with groups_lock:
+                    current_group = get_service_group_name(load_groups(), school_id, service)
+                if not current_group or current_group != pending.get("groupName"):
+                    self._json(409, {"error": "Tên nhóm đã cấu hình thay đổi sau khi mở kết quả tìm kiếm. Hãy tạo lại lượt dán để tránh dùng nhầm nhóm."})
+                    return
+                pasted_images, total_images, image_failures = _paste_windows_draft_to_current_chat(draft)
+                self._json(200, _paste_result_payload(current_group, pasted_images, total_images, image_failures))
+            except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
+                self._json(400, {"error": str(error)})
+            except Exception as error:
+                self._json(500, {"error": str(error) or "Không thể dán vào Zalo Desktop."})
             return
         if path != "/api/drafts":
             self._json(404, {"error": f"Không tìm thấy đường dẫn: {path}"})
