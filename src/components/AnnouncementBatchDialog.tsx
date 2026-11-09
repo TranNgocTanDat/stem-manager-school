@@ -12,6 +12,9 @@ type QueueStatus = 'queued' | 'processing' | 'awaitingGroup' | 'pasted' | 'parti
 type QueueEntry = {
   key: string
   row: TaskRow
+  /** Exact message text sent to the Zalo tool — stored at queue-build time to avoid
+   *  regeneration drift between the paste step and the confirmReported step. */
+  message: string
   status: QueueStatus
   detail?: string
   toolUrl?: string
@@ -32,10 +35,18 @@ const statusClass: Record<QueueStatus, string> = {
 }
 
 function makeEntry(row: TaskRow): QueueEntry {
-  return { key: entryKey(row), row, status: 'queued' }
+  return {
+    key: entryKey(row),
+    row,
+    // Build message once so paste step and confirmReported always use identical text.
+    message: buildMessage(row.school.name, row.reg, row.service, row.week),
+    status: 'queued',
+  }
 }
 
-function makePayload(row: TaskRow) {
+/** Build the Zalo draft payload for a given entry, using the already-stored message. */
+function entryPayload(item: QueueEntry) {
+  const { row } = item
   const program = row.service === 'stem' ? stemProgramLabels(row.reg.stem!) : PROGRAM_LABEL[row.reg.digital!.program]
   return makeZaloDraftPayload(
     { id: row.school.id, name: row.school.name, code: row.school.code },
@@ -43,7 +54,7 @@ function makePayload(row: TaskRow) {
     program,
     row.reg.academicYear,
     row.week,
-    buildMessage(row.school.name, row.reg, row.service, row.week),
+    item.message,
   )
 }
 
@@ -139,7 +150,8 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
         updateEntry(item.key, { status: 'processing', detail: 'Tool đang tìm nhóm Zalo. Bạn sẽ chọn đúng cuộc trò chuyện trước khi nội dung được dán.' })
         let handoff: ZaloDraftHandoff
         try {
-          handoff = await sendDraftToLocalTool(makePayload(item.row))
+          // Use item.message (frozen at queue-build time) so payload is consistent with confirmReported.
+          handoff = await sendDraftToLocalTool(entryPayload(item))
         } catch (error) {
           updateEntry(item.key, { status: 'failed', detail: error instanceof Error ? error.message : 'Không kết nối được tool Zalo.' })
           stopQueuedEntries('Chưa chạy vì tool không kết nối được. Hãy kiểm tra tool rồi chạy lại các mục này.')
@@ -170,7 +182,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
     if (runningRef.current || item.status !== 'awaitingGroup' || !item.draftId) return
     runningRef.current = true
     setRunning(true)
-    updateEntry(item.key, { status: 'processing', detail: `Đang dán vào nhóm “${item.groupName || item.row.school.name}”…` })
+    updateEntry(item.key, { status: 'processing', detail: `Đang dán vào nhóm "${item.groupName || item.row.school.name}"…` })
     let shouldContinue = false
     try {
       const handoff = await confirmZaloGroupSelection(item.draftId)
@@ -193,7 +205,8 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
     setRunning(true)
     updateEntry(item.key, { status: 'processing', detail: 'Đang tạo lượt tìm nhóm mới; chưa dán nội dung.' })
     try {
-      const handoff = await sendDraftToLocalTool(makePayload(item.row))
+      // Use item.message (frozen at queue-build time) for payload consistency.
+      const handoff = await sendDraftToLocalTool(entryPayload(item))
       const status = applyHandoff(item.key, handoff)
       if (status === 'awaitingGroup') stopQueuedEntries('Đang chờ bạn chọn đúng nhóm và xác nhận dán lượt trước. Các lượt tiếp theo tạm dừng.')
     } catch (error) {
@@ -208,7 +221,9 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
     if (runningRef.current || (item.status !== 'pasted' && item.status !== 'partial')) return
     setMarkingKey(item.key)
     try {
-      if (await announcementActions.mark(item.row.reg.id, item.row.service, item.row.week.weekStart, buildMessage(item.row.school.name, item.row.reg, item.row.service, item.row.week))) {
+      // Use item.message — the exact text that was pasted — instead of regenerating,
+      // so the saved announcement always matches what was actually sent in Zalo.
+      if (await announcementActions.mark(item.row.reg.id, item.row.service, item.row.week.weekStart, item.message)) {
         updateEntry(item.key, { status: 'reported', detail: 'Bạn đã xác nhận tin được gửi; hệ thống đã lưu báo bài và cập nhật tiến độ.' })
       }
     } finally {
@@ -228,7 +243,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
   >
     <div className="space-y-4">
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm leading-5 text-amber-900">
-        Giữ trang này mở trong khi chạy. Với mỗi lượt, hãy chọn đúng cuộc trò chuyện theo tên trường trong Zalo rồi xác nhận dán; tool sẽ chỉ dán, không gửi. Tự kiểm tra và gửi từng tin trong Zalo trước khi chọn “Đã gửi · ghi nhận”.
+        Giữ trang này mở trong khi chạy. Với mỗi lượt, hãy chọn đúng cuộc trò chuyện theo tên trường trong Zalo rồi xác nhận dán; tool sẽ chỉ dán, không gửi. Tự kiểm tra và gửi từng tin trong Zalo trước khi chọn "Đã gửi · ghi nhận".
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
