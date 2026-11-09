@@ -8,15 +8,15 @@ Máy đóng gói cần Node.js LTS, npm, Python 3 và kết nối mạng để t
 
 1. Ở thư mục gốc project, chạy npm install.
 2. Chạy npm run desktop:build:win.
-3. Installer NSIS được tạo trong release/zalo-desktop-0.1.4.
+3. Installer NSIS được tạo trong release/zalo-desktop-0.1.6.
 
 Lệnh đóng gói chạy PyInstaller trước, sau đó electron-builder tạo installer Windows x64. Chữ ký số chưa được cấu hình; Windows SmartScreen có thể hiển thị cảnh báo cho bản cài chưa ký.
 
 ## Phát hành để tải từ website
 
-Không đưa installer lớn vào Vercel static output. Đưa file installer trong release/zalo-desktop-0.1.4 lên GitHub Releases hoặc object storage/CDN, sau đó đặt biến build frontend:
+Không đưa installer lớn vào Vercel static output. Đưa file installer trong release/zalo-desktop-0.1.6 lên GitHub Releases hoặc object storage/CDN, sau đó đặt biến build frontend:
 
-VITE_ZALO_DESKTOP_DOWNLOAD_URL=https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.1/STEM-Manager-Zalo-Setup-0.1.4.exe
+VITE_ZALO_DESKTOP_DOWNLOAD_URL=https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.2/STEM-Manager-Zalo-Setup-0.1.6.exe
 
 Khi frontend build lại, mục Dữ liệu hệ thống hiển thị nút tải. Không deploy website hay upload bản phát hành tự động.
 
@@ -36,4 +36,4 @@ macOS packages must be built on a Mac. Run `npm run desktop:build:mac`; the scri
 
 On first launch, macOS requires the user to allow STEM Manager Tool Zalo under System Settings → Privacy & Security → Accessibility and approve its Automation access to System Events. The Mac workflow searches the saved group, asks for confirmation if the window title cannot confirm the group, then pastes text and images without sending. Verify the selected group and composer layout on each supported Zalo for Mac version before distributing broadly.
 
-The DMG is not notarized or Developer ID signed by this source build. For a public download, sign and notarize it with the organization's Apple Developer credentials; otherwise Gatekeeper may require a manual first-open override. The website exposes separate Apple Silicon and Intel downloads, which must be uploaded to the v1.0.0 GitHub Release after building each Mac asset.
+The DMG is not notarized or Developer ID signed by this source build. For a public download, sign and notarize it with the organization's Apple Developer credentials; otherwise Gatekeeper may require a manual first-open override. The website exposes separate Apple Silicon and Intel downloads, which remain linked to the v1.0.0 GitHub Release until new Mac assets are built.
