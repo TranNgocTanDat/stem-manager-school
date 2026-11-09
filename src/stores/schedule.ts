@@ -183,12 +183,16 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
   const movedFrom = [...new Set(row.items.map(i => i.originalWeekStart).filter((d): d is string => !!d && d !== row.weekStart))]
   const lines = row.items.flatMap(i => {
     const lesson = service === 'stem' ? `Khối ${i.grade}: ${i.title} (${i.periodLabel ?? '1 tiết'})` : `Khối ${i.grade}: ${i.title}`
-    const note = i.note?.trim()
-    return [lesson, ...(note ? [`Lưu ý: ${note}`] : [])]
+    const noteLines = (i.note ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+      .map(line => line.replace(/^-\s*/, match => match ? '- ' : ''))
+    return [lesson, ...(noteLines.length ? ['', 'Lưu ý:', ...noteLines, ''] : [])]
   })
+  const weekNo = row.items.find(item => item.termWeekNo)?.termWeekNo
+    ?? Number(/Tuần\s+(\d+)/i.exec(row.label)?.[1] ?? 0)
+  const weekHeader = `📋 Tuần ${weekNo || 1}, ${fmtDMY(row.weekStart)} - ${fmtDMY(row.weekEnd)} 📋`
   if (service === 'stem') return [
     '🔔 BÁO BÀI MÔN STEM 🔔',
-    `📋 ${fmtDMY(row.weekStart)} - ${fmtDMY(row.weekEnd)} 📋`,
+    weekHeader,
     '',
     'Kính chào Quý Thầy/Cô! @All',
     '',
@@ -205,7 +209,7 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
     'THÔNG BÁO BÀI HỌC CÔNG DÂN SỐ',
     `Trường: ${schoolName}`,
     prog ? `Chương trình: ${PROGRAM_LABEL[prog]}` : '',
-    `${row.label} (Thứ 2 ${fmtDM(row.weekStart)} - Thứ 6 ${fmtDMY(row.weekEnd)})`,
+    weekHeader,
     ...(movedFrom.length ? [`Lịch đã điều chỉnh từ tuần ${movedFrom.map(fmtDMY).join(', ')} do ${row.movedReason ?? 'trường nghỉ'}.`] : []),
     '', 'Các lớp học bài như sau:', ...lines,
   ].filter((l, i) => l !== '' || i > 3).join('\n')

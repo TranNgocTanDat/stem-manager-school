@@ -1,9 +1,9 @@
 import { Card, CardContent } from '../components/ui/card'
 import { PageHeader } from '../components/ui/page-header'
 
-const WINDOWS_RELEASE_BASE = 'https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.2/'
+const WINDOWS_RELEASE_BASE = 'https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.3/'
 const MAC_RELEASE_BASE = 'https://github.com/TranNgocTanDat/stem-manager-school/releases/download/v1.0.0/'
-const DEFAULT_WINDOWS_URL = `${WINDOWS_RELEASE_BASE}STEM-Manager-Zalo-Setup-0.1.6.exe`
+const DEFAULT_WINDOWS_URL = `${WINDOWS_RELEASE_BASE}STEM-Manager-Zalo-Setup-0.1.7.exe`
 const DEFAULT_MAC_ARM_URL = `${MAC_RELEASE_BASE}STEM-Manager-Zalo-Mac-0.1.0-arm64.dmg`
 const DEFAULT_MAC_INTEL_URL = `${MAC_RELEASE_BASE}STEM-Manager-Zalo-Mac-0.1.0-x64.dmg`
 function safeDownloadUrl(value: string | undefined, fallback: string) {

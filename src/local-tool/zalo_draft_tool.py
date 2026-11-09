@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import errno
+import html
 import json
 import os
 import secrets
@@ -308,8 +309,38 @@ if os.name == "nt":
         _send_inputs(events, target_hwnd)
 
 
+    def _html_clipboard_payload(text: str) -> bytes:
+        in_notes = False
+        lines = []
+        for line in text.split("\n"):
+            if line.strip().lower().startswith("lưu ý:"):
+                in_notes = True
+            elif not line.strip():
+                in_notes = False
+            escaped = html.escape(line, quote=True) or "&nbsp;"
+            lines.append(f'<em style="color:#b91c1c;font-style:italic">{escaped}</em>' if in_notes else escaped)
+        fragment = '<div style="font-family:Arial,sans-serif;white-space:pre-wrap">' + "<br>".join(lines) + "</div>"
+        prefix = b"<html><body><!--StartFragment-->"
+        suffix = b"<!--EndFragment--></body></html>"
+        fragment_bytes = fragment.encode("utf-8")
+        header_template = (
+            "Version:1.0\r\n"
+            "StartHTML:{:010d}\r\n"
+            "EndHTML:{:010d}\r\n"
+            "StartFragment:{:010d}\r\n"
+            "EndFragment:{:010d}\r\n"
+        )
+        header_length = len(header_template.format(0, 0, 0, 0).encode("ascii"))
+        start_html = header_length
+        start_fragment = start_html + len(prefix)
+        end_fragment = start_fragment + len(fragment_bytes)
+        end_html = end_fragment + len(suffix)
+        header = header_template.format(start_html, end_html, start_fragment, end_fragment).encode("ascii")
+        return header + prefix + fragment_bytes + suffix
+
+
     def _paste_unicode(text: str, target_hwnd=None) -> None:
-        """Put Unicode text on the Windows clipboard and paste it into the focused app."""
+        """Put Unicode text and rich HTML on the clipboard, then paste into the focused app."""
         if target_hwnd:
             _ensure_zalo_foreground(target_hwnd)
 
@@ -320,6 +351,8 @@ if os.name == "nt":
         user32.EmptyClipboard.restype = wintypes.BOOL
         user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
         user32.SetClipboardData.restype = ctypes.c_void_p
+        user32.RegisterClipboardFormatW.argtypes = [wintypes.LPCWSTR]
+        user32.RegisterClipboardFormatW.restype = wintypes.UINT
         user32.CloseClipboard.restype = wintypes.BOOL
         kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
         kernel32.GlobalAlloc.restype = ctypes.c_void_p
@@ -330,20 +363,27 @@ if os.name == "nt":
         kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
         kernel32.GlobalFree.restype = ctypes.c_void_p
 
-        payload = text.encode("utf-16-le") + b"\x00\x00"
-        memory = kernel32.GlobalAlloc(0x0002, len(payload))  # GMEM_MOVEABLE
-        if not memory:
+        text_payload = text.encode("utf-16-le") + b"\x00\x00"
+        html_payload = _html_clipboard_payload(text)
+        text_memory = kernel32.GlobalAlloc(0x0002, len(text_payload))  # GMEM_MOVEABLE
+        html_memory = kernel32.GlobalAlloc(0x0002, len(html_payload))
+        if not text_memory or not html_memory:
+            if text_memory:
+                kernel32.GlobalFree(text_memory)
+            if html_memory:
+                kernel32.GlobalFree(html_memory)
             raise RuntimeError("Không tạo được nội dung clipboard để dán vào Zalo.")
 
         opened = False
         try:
-            pointer = kernel32.GlobalLock(memory)
-            if not pointer:
-                raise RuntimeError("Không khóa được vùng nhớ clipboard.")
-            try:
-                ctypes.memmove(pointer, payload, len(payload))
-            finally:
-                kernel32.GlobalUnlock(memory)
+            for memory, payload in ((text_memory, text_payload), (html_memory, html_payload)):
+                pointer = kernel32.GlobalLock(memory)
+                if not pointer:
+                    raise RuntimeError("Không khóa được vùng nhớ clipboard.")
+                try:
+                    ctypes.memmove(pointer, payload, len(payload))
+                finally:
+                    kernel32.GlobalUnlock(memory)
 
             for _ in range(20):
                 if user32.OpenClipboard(None):
@@ -354,14 +394,19 @@ if os.name == "nt":
                 raise RuntimeError("Clipboard đang được ứng dụng khác sử dụng. Hãy thử lại.")
             if not user32.EmptyClipboard():
                 raise RuntimeError("Không thể cập nhật clipboard.")
-            if not user32.SetClipboardData(13, memory):  # CF_UNICODETEXT
+            if not user32.SetClipboardData(13, text_memory):  # CF_UNICODETEXT fallback
                 raise RuntimeError("Không thể đưa nội dung thông báo vào clipboard.")
-            memory = None  # Windows owns the HGLOBAL after SetClipboardData succeeds.
+            text_memory = None  # Windows owns the HGLOBAL after SetClipboardData succeeds.
+            html_format = user32.RegisterClipboardFormatW("HTML Format")
+            if html_format and user32.SetClipboardData(html_format, html_memory):
+                html_memory = None  # Windows owns this HGLOBAL too.
         finally:
             if opened:
                 user32.CloseClipboard()
-            if memory:
-                kernel32.GlobalFree(memory)
+            if text_memory:
+                kernel32.GlobalFree(text_memory)
+            if html_memory:
+                kernel32.GlobalFree(html_memory)
 
         if target_hwnd:
             _ensure_zalo_foreground(target_hwnd)

@@ -5,10 +5,12 @@ function escapeHtml(value: string) {
 }
 
 function formatMessageHtml(value: string) {
+  let inNotes = false
   return value.split('\n').map(line => {
-    if (!line) return '&nbsp;'
+    if (!line) { inNotes = false; return '&nbsp;' }
     const escaped = escapeHtml(line)
-    if (/^Lưu ý:/i.test(line)) return `<em style="color:#b91c1c;font-style:italic">${escaped}</em>`
+    if (/^Lưu ý:/i.test(line.trim())) inNotes = true
+    if (inNotes) return `<em style="color:#b91c1c;font-style:italic">${escaped}</em>`
     return escaped
   }).join('<br>')
 }
