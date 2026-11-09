@@ -4,6 +4,7 @@ import type { WeekRow } from '../stores/schedule'
 export interface ZaloDraftPayload {
   school: { id: string; name: string; code: string }
   service: ServiceKey
+  zaloGroupName: string
   program: string
   academicYear: string
   week: { label: string; start: string; end: string }
@@ -130,7 +131,7 @@ export async function confirmZaloGroupSelection(draftId: string): Promise<ZaloDr
 }
 
 export function makeZaloDraftPayload(
-  school: { id: string; name: string; code: string },
+  school: { id: string; name: string; code: string; zaloGroupStem?: string; zaloGroupDigital?: string },
   service: ServiceKey,
   program: string,
   academicYear: string,
@@ -138,8 +139,9 @@ export function makeZaloDraftPayload(
   message: string,
 ): ZaloDraftPayload {
   return {
-    school,
+    school: { id: school.id, name: school.name, code: school.code },
     service,
+    zaloGroupName: (service === 'stem' ? school.zaloGroupStem : school.zaloGroupDigital)?.trim() ?? '',
     program,
     academicYear,
     week: { label: week.label, start: week.weekStart, end: week.weekEnd },

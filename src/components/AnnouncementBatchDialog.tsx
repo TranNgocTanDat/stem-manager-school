@@ -49,7 +49,7 @@ function entryPayload(item: QueueEntry) {
   const { row } = item
   const program = row.service === 'stem' ? stemProgramLabels(row.reg.stem!) : PROGRAM_LABEL[row.reg.digital!.program]
   return makeZaloDraftPayload(
-    { id: row.school.id, name: row.school.name, code: row.school.code },
+    row.school,
     row.service,
     program,
     row.reg.academicYear,

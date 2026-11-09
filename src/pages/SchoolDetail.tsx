@@ -151,7 +151,7 @@ export default function SchoolDetail() {
         </div>
       </section>
 
-      {editing && <SchoolForm school={school} regions={regions} levelLocked={regs.length > 0} onClose={() => setEditing(false)} onSave={async d => { await schoolActions.edit(school.id, d); setEditing(false) }} />}
+      {editing && <SchoolForm school={school} regions={regions} levelLocked={regs.length > 0} onClose={() => setEditing(false)} onSave={async d => { if (await schoolActions.edit(school.id, d)) setEditing(false) }} />}
       {gradeEdit && <div className="modal-scrollbar-hidden fixed inset-0 z-20 grid place-items-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
         <Card className="my-auto max-h-[92vh] w-full max-w-md overflow-y-auto shadow-xl">
           <CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="text-lg">Chỉnh sửa khối lớp</CardTitle><p className="text-sm text-slate-500">Chọn các khối đang tham gia {gradeEdit.svc === 'stem' ? 'STEM' : 'Công dân số'}.</p></div><ModalCloseButton onClick={() => setGradeEdit(null)} /></div></CardHeader>

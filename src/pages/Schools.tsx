@@ -225,7 +225,7 @@ export default function Schools() {
       </div>}
 
       {form && <SchoolForm school={form.school} regions={regions} levelLocked={!!form.school && registrations.some(r => r.schoolId === form.school!.id)} onClose={() => setForm(null)} onSave={async d => {
-        if (form.school) { await schoolActions.edit(form.school.id, d); setForm(null) }
+        if (form.school) { if (await schoolActions.edit(form.school.id, d)) setForm(null) }
         else { const id = await schoolActions.add(d); if (id) { setForm(null); nav(`/schools/${id}`) } }
       }} />}
     </div>

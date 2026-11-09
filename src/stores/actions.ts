@@ -74,14 +74,27 @@ export const schoolActions = {
       const response = await api.post('/schools', d)
       const school = resultOf<Partial<School>>(response.data)
       const id = String(school.id)
-      upd(db => ({ schools: [...db.schools, { ...d, ...school, id, createdAt: school.createdAt ?? todayISO() } as School] }))
+      upd(db => ({ schools: [...db.schools, {
+        ...d, ...school, id, createdAt: school.createdAt ?? todayISO(),
+        zaloGroupStem: school.zaloGroupStem ?? d.zaloGroupStem ?? '',
+        zaloGroupDigital: school.zaloGroupDigital ?? d.zaloGroupDigital ?? '',
+      } as School] }))
       toast('Đã tạo trường học.')
       return id
     } catch (e) { reportApiError(e); return '' }
   },
-  async edit(id: string, d: Partial<School>) {
+  async edit(id: string, d: Partial<School>): Promise<boolean> {
     const current = useAppStore.getState().schools.find(s => s.id === id)
-    if (current) await syncMutation(() => api.put(`/schools/${id}`, { ...current, ...d }), 'Đã cập nhật trường học.', () => upd(db => ({ schools: db.schools.map(s => s.id === id ? { ...s, ...d } : s) })))
+    if (!current) return false
+    try {
+      await api.put(`/schools/${id}`, { ...current, ...d })
+      upd(db => ({ schools: db.schools.map(s => s.id === id ? { ...s, ...d } : s) }))
+      toast('Đã cập nhật trường học.')
+      return true
+    } catch (e) {
+      reportApiError(e)
+      return false
+    }
   },
   async remove(id: string) {
     await syncMutation(() => api.delete(`/schools/${id}`), 'Đã xóa trường học.', () => removeSchoolFromStore(id))

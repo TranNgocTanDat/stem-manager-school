@@ -9,15 +9,15 @@ import { Card, CardContent, CardHeader, CardTitle } from './ui/card'
 import { ModalCloseButton } from './ui/modal-close-button'
 
 type Draft = Omit<School, 'id' | 'createdAt'>
-const empty: Draft = { name: '', code: '', address: '', contactName: '', phone: '', level: 'PRIMARY', regionId: '' }
+const empty: Draft = { name: '', code: '', address: '', contactName: '', phone: '', level: 'PRIMARY', regionId: '', zaloGroupStem: '', zaloGroupDigital: '' }
 
 export default function SchoolForm({ school, regions, levelLocked, onSave, onClose }: { school?: School; regions: Region[]; levelLocked?: boolean; onSave: (d: Draft) => void | Promise<void>; onClose: () => void }) {
-  const [d, setD] = useState<Draft>(school ? { name: school.name, code: school.code, address: school.address, contactName: school.contactName, phone: school.phone, level: school.level, regionId: school.regionId } : { ...empty, regionId: regions.find(r => r.id !== 'region-unassigned')?.id ?? '' })
+  const [d, setD] = useState<Draft>(school ? { name: school.name, code: school.code, address: school.address, contactName: school.contactName, phone: school.phone, level: school.level, regionId: school.regionId, zaloGroupStem: school.zaloGroupStem ?? '', zaloGroupDigital: school.zaloGroupDigital ?? '' } : { ...empty, regionId: regions.find(r => r.id !== 'region-unassigned')?.id ?? '' })
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState(false)
   const field = (key: Exclude<keyof Draft, 'level' | 'regionId'>, label: string) => (
     <label className="block text-sm mb-3">{label}
-      <Input className="mt-1" value={d[key]} onChange={e => setD({ ...d, [key]: e.target.value })} />
+      <Input className="mt-1" value={d[key] ?? ''} onChange={e => setD({ ...d, [key]: e.target.value })} />
     </label>
   )
   const submit = async () => {
@@ -49,6 +49,12 @@ export default function SchoolForm({ school, regions, levelLocked, onSave, onClo
           </Select>
           {levelLocked && <span className="text-xs text-slate-500">Trường đã có đăng ký nên không đổi được cấp học. Xóa đăng ký nếu cần đổi.</span>}
         </label>{field('address', 'Địa chỉ')}{field('contactName', 'Người liên hệ')}{field('phone', 'Số điện thoại')}
+        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <h3 className="mb-1 text-sm font-semibold text-slate-800">Nhóm Zalo của trường</h3>
+          <p className="mb-3 text-xs text-slate-500">Nhập đúng tên nhóm đang hiển thị trong Zalo. Để trống nếu trường chưa có nhóm cho chương trình đó.</p>
+          {field('zaloGroupStem', 'Tên nhóm Zalo STEM')}
+          {field('zaloGroupDigital', 'Tên nhóm Zalo Công dân số')}
+        </div>
         {err && <p className="text-sm text-red-600 mb-2" role="alert">{err}</p>}
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <Button variant="outline" disabled={saving} onClick={onClose}>Hủy</Button>

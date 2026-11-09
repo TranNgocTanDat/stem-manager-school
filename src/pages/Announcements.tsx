@@ -6,7 +6,7 @@ import { annKey, buildMessage, reportableWeeks, type WeekRow } from '../stores/s
 import { groupExactAnnouncementRows } from '../stores/announcementGroups'
 import { fmtDM, fmtDMY, mondayOf, todayISO, addDays, weekStartOf } from '../utils/dates'
 import { PROGRAM_LABEL, stemProgramLabels } from '../data/catalog'
-import type { Announcement, Registration, ServiceKey } from '../types'
+import type { Announcement, Registration, School, ServiceKey } from '../types'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
@@ -23,7 +23,7 @@ import { AnnouncementBatchDialog } from '../components/AnnouncementBatchDialog'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
 type DisplayMode = 'SCHOOL' | 'MATCHED' | 'OVERVIEW'
-export type TaskRow = { reg: Registration; school: { id: string; name: string; code: string; regionId: string }; service: ServiceKey; week: WeekRow; announcement?: Announcement }
+export type TaskRow = { reg: Registration; school: School; service: ServiceKey; week: WeekRow; announcement?: Announcement }
 const taskRowKey = (row: TaskRow) => JSON.stringify([row.reg.id, row.service, row.week.weekStart])
 
 export default function Announcements() {
@@ -149,7 +149,7 @@ export default function Announcements() {
     try {
       const program = selected.service === 'stem' ? stemProgramLabels(selected.reg.stem!) : PROGRAM_LABEL[selected.reg.digital!.program]
       const handoff = await sendDraftToLocalTool(makeZaloDraftPayload(
-        { id: selected.school.id, name: selected.school.name, code: selected.school.code },
+        selected.school,
         selected.service, program, selected.reg.academicYear, selected.week, message,
       ))
       setToolDraftUrl(handoff.url)

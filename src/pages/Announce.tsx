@@ -19,7 +19,7 @@ import type { TaskRow } from './Announcements'
 import { confirmZaloGroupSelection, makeZaloDraftPayload, sendDraftToLocalTool } from '../utils/zaloDraftTool'
 
 function AnnounceModal({ title, message, items, ann, school, service, program, academicYear, week, onMark, onUnmark, onClose }:
-  { title: string; message: string; items: WeekRow['items']; ann?: Announcement; school: { id: string; name: string; code: string }; service: ServiceKey; program: string; academicYear: string; week: WeekRow; onMark: (text: string) => Promise<boolean>; onUnmark: () => Promise<void>; onClose: () => void }) {
+  { title: string; message: string; items: WeekRow['items']; ann?: Announcement; school: { id: string; name: string; code: string; zaloGroupStem?: string; zaloGroupDigital?: string }; service: ServiceKey; program: string; academicYear: string; week: WeekRow; onMark: (text: string) => Promise<boolean>; onUnmark: () => Promise<void>; onClose: () => void }) {
   const [text, setText] = useState(message)
   const [copied, setCopied] = useState(false)
   const [submitting, setSubmitting] = useState<'mark' | 'unmark' | null>(null)
@@ -180,7 +180,7 @@ export default function Announce() {
       )}
 
       {modal && (
-        <AnnounceModal key={service + modal.weekStart} title={`Báo bài ${svcName} · ${modal.label}`} message={buildMessage(school.name, reg, service, modal)} items={modal.items} ann={annOf(modal.weekStart)} school={{ id: school.id, name: school.name, code: school.code }} service={service} program={service === 'stem' ? stemProgramLabels(reg.stem!) : PROGRAM_LABEL[reg.digital!.program]} academicYear={reg.academicYear} week={modal}
+        <AnnounceModal key={service + modal.weekStart} title={`Báo bài ${svcName} · ${modal.label}`} message={buildMessage(school.name, reg, service, modal)} items={modal.items} ann={annOf(modal.weekStart)} school={school} service={service} program={service === 'stem' ? stemProgramLabels(reg.stem!) : PROGRAM_LABEL[reg.digital!.program]} academicYear={reg.academicYear} week={modal}
           onMark={text => announcementActions.mark(reg.id, service, modal.weekStart, text)}
           onUnmark={async () => { if (await announcementActions.unmark(annKey(reg.id, service, modal.weekStart))) setModal(null) }}
           onClose={() => setModal(null)} />

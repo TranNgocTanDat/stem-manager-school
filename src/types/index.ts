@@ -9,7 +9,7 @@ export type ServiceKey = 'stem' | 'digital'
 export type LessonStatus = 'TODO' | 'DOING' | 'DONE'
 
 export interface Region { id: string; name: string }
-export interface School { id: string; name: string; code: string; address: string; contactName: string; phone: string; level: SchoolLevel; regionId: string; createdAt: string }
+export interface School { id: string; name: string; code: string; address: string; contactName: string; phone: string; level: SchoolLevel; regionId: string; createdAt: string; zaloGroupStem?: string; zaloGroupDigital?: string }
 export interface Registration {
   id: string; schoolId: string; academicYear: string
   stem?: { program: StemProgram; programs?: StemProgram[]; grades: number[]; termStarts?: Partial<Record<TermNo, string>>; termWeeks?: Partial<Record<TermNo, TermWeeks>>; studyDay?: string }

@@ -18,6 +18,7 @@ export async function fetchAppData(): Promise<DB> {
   const schools: School[] = (resultOf<Row[]>(schoolRes.data) ?? []).map(x => ({
     id: String(x.id), name: x.name, code: x.code, address: x.address ?? '', contactName: x.contactName ?? '', phone: x.phone ?? '',
     level: x.level, regionId: String(x.regionId), createdAt: x.createdAt,
+    zaloGroupStem: x.zaloGroupStem ?? '', zaloGroupDigital: x.zaloGroupDigital ?? '',
   }))
   const regions: Region[] = (resultOf<Row[]>(regionRes.data) ?? []).map(x => ({ id: String(x.id), name: x.name }))
   const registrations: Registration[] = (resultOf<Row[]>(registrationRes.data) ?? []).map(x => ({
