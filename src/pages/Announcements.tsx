@@ -23,7 +23,7 @@ import { AnnouncementBatchDialog } from '../components/AnnouncementBatchDialog'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
 type DisplayMode = 'SCHOOL' | 'MATCHED' | 'OVERVIEW'
-export type TaskRow = { reg: Registration; school: School; service: ServiceKey; week: WeekRow; announcement?: Announcement }
+export type TaskRow = { reg: Registration; school: Pick<School, 'id' | 'name' | 'code' | 'regionId' | 'zaloGroupStem' | 'zaloGroupDigital'>; service: ServiceKey; week: WeekRow; announcement?: Announcement }
 const taskRowKey = (row: TaskRow) => JSON.stringify([row.reg.id, row.service, row.week.weekStart])
 
 export default function Announcements() {
