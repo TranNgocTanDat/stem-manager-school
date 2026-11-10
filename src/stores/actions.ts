@@ -2,7 +2,7 @@ import { useAppStore } from './useAppStore'
 import type { School, Registration, LessonStatus, Schedule, ServiceKey, SchoolClosure, RegistrationStemEvent } from '../types'
 import { weekStartOf, normTerms, normalizeTermWeeks, todayISO } from '../utils/dates'
 import { buildWeeks, reportableWeeks } from './schedule'
-import { api, resultOf } from '../api/client'
+import { api, apiErrorMessage, resultOf } from '../api/client'
 import { toast } from '../components/ui/toast'
 import { stemEventAssignments } from '../data/catalog'
 
@@ -171,7 +171,7 @@ export const registrationStemEventActions = {
       upd(db => ({ stemEventAssignments: [...db.stemEventAssignments.filter(item => item.registrationId !== registrationId), ...saved] }))
       return true
     } catch (e) {
-      reportApiError(e)
+      toast(apiErrorMessage(e), 'error')
       return false
     }
   },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
 import { registrationActions, registrationStemEventActions } from '../stores/actions'
@@ -28,6 +28,10 @@ export default function RegisterWizard() {
   const { schools, registrations, stemEventAssignments: savedEventAssignments } = useAppStore()
   const school = schools.find(s => s.id === id)
   const existingRegistration = registrations.find(registration => registration.id === editingId && registration.schoolId === id)
+  const savedEventsForRegistration = useMemo(
+    () => savedEventAssignments.filter(item => item.registrationId === existingRegistration?.id),
+    [savedEventAssignments, existingRegistration?.id],
+  )
   const [step, setStep] = useState(0)
   const [year, setYear] = useState(existingRegistration?.academicYear ?? '2026-2027')
   const [useStem, setUseStem] = useState(!!existingRegistration?.stem)
@@ -49,8 +53,10 @@ export default function RegisterWizard() {
     setStemGrades(existingRegistration.stem?.grades ?? [])
     setDigitalGrades(existingRegistration.digital?.grades ?? [])
     setSched({ termStarts: existingRegistration.stem?.termStarts ?? {}, termWeeks: normalizeTermWeeks(existingRegistration.stem?.termWeeks), startDate: existingRegistration.digital?.startDate ?? '', stemStudyDay: existingRegistration.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration.digital?.studyDay ?? 'MONDAY' })
-    setEventAssignments(savedEventAssignments.filter(item => item.registrationId === existingRegistration.id).map(({ eventId, term, eventDate }) => ({ eventId, term, eventDate })))
-  }, [existingRegistration, savedEventAssignments])
+  }, [existingRegistration])
+  useEffect(() => {
+    setEventAssignments(savedEventsForRegistration.map(({ eventId, term, eventDate }) => ({ eventId, term, eventDate })))
+  }, [savedEventsForRegistration])
   if (!school) return <p>Không tìm thấy trường.</p>
   if (editingId && !existingRegistration) return <p>Không tìm thấy đăng ký của năm học này. <button className="text-brand underline" onClick={() => nav('/schools/' + id)}>Quay lại trường</button></p>
   const levelGrades = gradesOfLevel(school.level)
