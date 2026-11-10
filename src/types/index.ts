@@ -19,7 +19,9 @@ export interface Registration {
 // Các kiểu dữ liệu của danh mục chương trình học.
 export interface StemCourse { id: string; code: string; program: StemProgram; subject: StemSubject; grade?: number; module?: number; part: number }
 export interface Lesson { id: string; courseId: string; order: number; title: string; note?: string; driveImageUrl?: string }
-export interface StemEventLesson { id: string; grade: number; title: string; note?: string; driveImageUrl?: string }
+export interface StemEventGradeLesson { id: string; eventId: string; grade: number; title: string; note?: string; driveImageUrl?: string }
+export interface StemEventTemplate { id: string; name: string; gradeLessons: StemEventGradeLesson[] }
+export interface RegistrationStemEvent { id: string; registrationId: string; eventId: string; eventName: string; term: TermNo; eventDate: string }
 export interface DigitalLesson { id: string; program: DigitalProgram; grade: number; order: number; title: string; note?: string; driveImageUrl?: string }
 
 // Kế hoạch & tiến độ của từng trường

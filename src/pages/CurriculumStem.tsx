@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, apiErrorMessage, resultOf } from '../api/client'
 import { hasAccessToken, refreshStemCatalog } from '../api/data'
-import { STEM_PROGRAMS, SUBJECTS, GRADES, PROGRAM_LABEL, stemCourses, lessons as stemLessons, stemEvents } from '../data/catalog'
-import type { StemEventLesson, StemProgram, StemSubject } from '../types'
+import { STEM_PROGRAMS, SUBJECTS, GRADES, PROGRAM_LABEL, stemCourses, lessons as stemLessons } from '../data/catalog'
+import type { StemProgram, StemSubject } from '../types'
 import { Badge } from '../components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Select } from '../components/ui/select'
@@ -14,11 +14,11 @@ import { PageHeader } from '../components/ui/page-header'
 import { SectionLoading } from '../components/ui/loading'
 import { confirmDialog } from '../components/ui/confirm-dialog'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
+import StemEventCatalogManager from '../components/StemEventCatalogManager'
 
 type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
 type LessonDraft = {id?:string;courseId:string;order:string;title:string;note:string;driveImageUrl:string}
-type EventDraft = {grade:number;title:string;note:string;driveImageUrl:string}
 
 export default function CurriculumStem() {
   const [program, setProgram] = useState<StemProgram>('KDI')
@@ -26,14 +26,12 @@ export default function CurriculumStem() {
   const [grade, setGrade] = useState(1)
   const [lessonSearch, setLessonSearch] = useState('')
   const [apiCourses, setApiCourses] = useState<CourseRow[]>(() => stemCourses.map(course => ({ ...course, lessons: stemLessons.filter(lesson => lesson.courseId === course.id) })))
-  const [apiEvents, setApiEvents] = useState<StemEventLesson[]>(() => [...stemEvents])
   const [loaded, setLoaded] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
   const [error, setError] = useState('')
   const [courseDraft, setCourseDraft] = useState<CourseDraft | null>(null)
   const [editingCourse, setEditingCourse] = useState<string | null>(null)
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
-  const [eventDraft, setEventDraft] = useState<EventDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const loadRole = async () => {
@@ -48,7 +46,7 @@ export default function CurriculumStem() {
   useEffect(() => { void loadRole(); window.addEventListener('stem-api-auth', loadRole); return () => window.removeEventListener('stem-api-auth', loadRole) }, [])
   const reloadCatalog = async () => {
     setLoaded(false)
-    try { const catalog = await refreshStemCatalog(); setApiCourses(catalog as CourseRow[]); setApiEvents([...stemEvents]) }
+    try { const catalog = await refreshStemCatalog(); setApiCourses(catalog as CourseRow[]) }
     finally { setLoaded(true) }
   }
   const startCourse = (course?: CourseRow) => {
@@ -82,16 +80,6 @@ export default function CurriculumStem() {
     }
     catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
-  const saveEvent = async (event: FormEvent) => {
-    event.preventDefault(); if (!eventDraft) return
-    setBusy(true); setError('')
-    try {
-      await api.put(`/curriculum/stem/events/${eventDraft.grade}`, { title: eventDraft.title.trim(), note: eventDraft.note.trim(), driveImageUrl: eventDraft.driveImageUrl.trim() })
-      setEventDraft(null); await reloadCatalog(); toast(`Đã cập nhật Event dùng chung cho khối ${eventDraft.grade}.`)
-    } catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') }
-    finally { setBusy(false) }
-  }
-  const startEditEvent = (item: StemEventLesson) => setEventDraft({ grade: item.grade, title: item.title, note: item.note ?? '', driveImageUrl: item.driveImageUrl ?? '' })
   const deleteLesson = async (lesson: {id:string;title:string}) => {
     if (!await confirmDialog({ title: 'Xóa bài học STEM?', description: `“${lesson.title}” sẽ bị xóa khỏi khóa học.`, confirmLabel: 'Xóa bài học' })) return
     setBusy(true); setDeletingId(lesson.id); setError('')
@@ -168,23 +156,7 @@ export default function CurriculumStem() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Event tổng kết dùng chung theo khối</CardTitle>
-          <p className="text-xs text-slate-500">Mỗi khối có một Event dùng cho mọi khóa STEM. Học phần có Event sẽ lấy đúng Event của các khối trường đã đăng ký.</p>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 12 }, (_, index) => index + 1).map(eventGrade => {
-            const item = apiEvents.find(candidate => candidate.grade === eventGrade)
-            return <div key={eventGrade} className="min-w-0 rounded-lg border border-slate-200 p-3">
-              <div className="flex items-center justify-between gap-2"><b className="text-sm">Khối {eventGrade}</b>{isAdmin && hasAccessToken() && <Button size="sm" variant="outline" disabled={busy} onClick={() => startEditEvent(item ?? { id: '', grade: eventGrade, title: 'Event tổng kết học phần' })}>Sửa Event</Button>}</div>
-              <p className="mt-2 text-sm text-slate-700">{item?.title ?? 'Event tổng kết học phần'}</p>
-              {item?.note && <p className="mt-1 whitespace-pre-wrap text-xs text-slate-500">{item.note}</p>}
-              {item?.driveImageUrl && <a className="mt-1 block truncate text-xs text-red-700 hover:underline" href={item.driveImageUrl} target="_blank" rel="noreferrer">Mở hình ảnh Drive</a>}
-            </div>
-          })}
-        </CardContent>
-      </Card>
+      <StemEventCatalogManager isAdmin={isAdmin && hasAccessToken()} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -244,13 +216,6 @@ export default function CurriculumStem() {
         <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} placeholder="Hướng dẫn hoặc lưu ý khi triển khai bài học" value={lessonDraft.note} onChange={e=>setLessonDraft({...lessonDraft,note:e.target.value})}/><span className="mt-1 block text-xs text-slate-500">Mỗi dòng bắt đầu bằng “-” sẽ thành một gạch đầu dòng trong thông báo.</span></label>
         <label className="block text-sm">Link Drive hình ảnh (không bắt buộc)<Input className="mt-1" type="url" maxLength={2048} placeholder="https://drive.google.com/..." value={lessonDraft.driveImageUrl} onChange={e=>setLessonDraft({...lessonDraft,driveImageUrl:e.target.value})}/></label>
         {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setLessonDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">{lessonDraft.id?'Lưu thay đổi':'Thêm bài'}</Button></div>
-      </form></div>}
-      {eventDraft && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={e=>void saveEvent(e)} className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
-        <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">Sửa Event dùng chung</h3><p className="text-sm text-slate-500">Khối {eventDraft.grade} · dùng cho mọi khóa và học phần có Event</p></div><ModalCloseButton onClick={() => setEventDraft(null)} /></div>
-        <label className="block text-sm">Tên Event<Input className="mt-1" required maxLength={500} value={eventDraft.title} onChange={e=>setEventDraft({...eventDraft,title:e.target.value})}/></label>
-        <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} value={eventDraft.note} onChange={e=>setEventDraft({...eventDraft,note:e.target.value})}/></label>
-        <label className="block text-sm">Link Drive hình ảnh (không bắt buộc)<Input className="mt-1" type="url" maxLength={2048} value={eventDraft.driveImageUrl} onChange={e=>setEventDraft({...eventDraft,driveImageUrl:e.target.value})}/></label>
-        {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setEventDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">Lưu Event</Button></div>
       </form></div>}
     </div>
   )

@@ -1,9 +1,10 @@
 import { useAppStore } from './useAppStore'
-import type { School, Registration, LessonStatus, Schedule, ServiceKey, SchoolClosure } from '../types'
+import type { School, Registration, LessonStatus, Schedule, ServiceKey, SchoolClosure, RegistrationStemEvent } from '../types'
 import { weekStartOf, normTerms, normalizeTermWeeks, todayISO } from '../utils/dates'
 import { buildWeeks, reportableWeeks } from './schedule'
 import { api, resultOf } from '../api/client'
 import { toast } from '../components/ui/toast'
+import { stemEventAssignments } from '../data/catalog'
 
 const upd = useAppStore.getState().update
 const reportApiError = (e: unknown) => toast(e instanceof Error ? e.message : 'Thao tác thất bại.', 'error')
@@ -27,12 +28,14 @@ const syncStemPlans = async (registrationId: string) => {
 
 const removeSchoolFromStore = (id: string) => upd(db => {
   const regIds = db.registrations.filter(r => r.schoolId === id).map(r => r.id)
+  stemEventAssignments.splice(0, stemEventAssignments.length, ...stemEventAssignments.filter(item => !regIds.includes(item.registrationId)))
   const planIds = db.stemPlans.filter(p => regIds.includes(p.registrationId)).map(p => p.id)
     .concat(db.digitalPlans.filter(p => regIds.includes(p.registrationId)).map(p => p.id))
   return {
     schools: db.schools.filter(s => s.id !== id),
     schoolClosures: db.schoolClosures.filter(c => c.schoolId !== id),
     announcements: db.announcements.filter(a => !regIds.includes(a.registrationId)),
+    stemEventAssignments: db.stemEventAssignments.filter(item => !regIds.includes(item.registrationId)),
     registrations: db.registrations.filter(r => r.schoolId !== id),
     stemPlans: db.stemPlans.filter(p => !regIds.includes(p.registrationId)),
     digitalPlans: db.digitalPlans.filter(p => !regIds.includes(p.registrationId)),
@@ -40,11 +43,13 @@ const removeSchoolFromStore = (id: string) => upd(db => {
   }
 })
 const removeRegistrationFromStore = (id: string) => upd(db => {
+  stemEventAssignments.splice(0, stemEventAssignments.length, ...stemEventAssignments.filter(item => item.registrationId !== id))
   const planIds = db.stemPlans.filter(p => p.registrationId === id).map(p => p.id)
     .concat(db.digitalPlans.filter(p => p.registrationId === id).map(p => p.id))
   return {
     registrations: db.registrations.filter(r => r.id !== id),
     announcements: db.announcements.filter(a => a.registrationId !== id),
+    stemEventAssignments: db.stemEventAssignments.filter(item => item.registrationId !== id),
     stemPlans: db.stemPlans.filter(p => p.registrationId !== id),
     digitalPlans: db.digitalPlans.filter(p => p.registrationId !== id),
     progress: db.progress.filter(p => !planIds.some(pid => p.key.startsWith(`${pid}:`))),
@@ -154,6 +159,21 @@ export const registrationActions = {
   },
   async remove(id: string) {
     await syncMutation(() => api.delete(`/registrations/${id}`), 'Đã xóa đăng ký chương trình.', () => removeRegistrationFromStore(id))
+  },
+}
+
+export const registrationStemEventActions = {
+  async replace(registrationId: string, assignments: Pick<RegistrationStemEvent, 'eventId' | 'term' | 'eventDate'>[]): Promise<boolean> {
+    try {
+      const response = await api.put(`/registrations/${encodeURIComponent(registrationId)}/stem-event-assignments`, { assignments })
+      const saved = (resultOf<any[]>(response.data) ?? []).map(item => ({ id: String(item.id), registrationId: String(item.registrationId), eventId: String(item.eventId), eventName: item.eventName, term: Number(item.term) as RegistrationStemEvent['term'], eventDate: String(item.eventDate) }))
+      stemEventAssignments.splice(0, stemEventAssignments.length, ...stemEventAssignments.filter(item => item.registrationId !== registrationId), ...saved)
+      upd(db => ({ stemEventAssignments: [...db.stemEventAssignments.filter(item => item.registrationId !== registrationId), ...saved] }))
+      return true
+    } catch (e) {
+      reportApiError(e)
+      return false
+    }
   },
 }
 

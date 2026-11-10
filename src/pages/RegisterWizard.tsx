@@ -1,30 +1,31 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
-import { registrationActions } from '../stores/actions'
-import { STEM_PROGRAMS, DIGITAL_PROGRAMS, PROGRAM_LABEL, gradesOfLevel, levelLabel } from '../data/catalog'
+import { registrationActions, registrationStemEventActions } from '../stores/actions'
+import { STEM_PROGRAMS, DIGITAL_PROGRAMS, PROGRAM_LABEL, gradesOfLevel, levelLabel, stemEventTemplates } from '../data/catalog'
 import GradePicker from '../components/GradePicker'
 import ScheduleForm from '../components/ScheduleForm'
 import { normTerms, normalizeTermWeeks, weekStartOf, fmtDMY } from '../utils/dates'
-import type { StemProgram, DigitalProgram, Schedule } from '../types'
+import type { StemProgram, DigitalProgram, Schedule, RegistrationStemEvent } from '../types'
 import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
 import { PageHeader } from '../components/ui/page-header'
 import { Input } from '../components/ui/input'
 import { Badge } from '../components/ui/badge'
+import { Select } from '../components/ui/select'
 import { Checkbox, Radio } from '../components/ui/checkbox'
 import { confirmDialog } from '../components/ui/confirm-dialog'
 import type { Registration } from '../types'
 
-const steps = ['Chọn dịch vụ', 'Chọn chương trình', 'Chọn khối lớp', 'Lịch học', 'Xác nhận']
+const steps = ['Chọn dịch vụ', 'Chọn chương trình', 'Chọn khối lớp', 'Lịch học', 'Chọn Event', 'Xác nhận']
 
 export default function RegisterWizard() {
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   const editingId = searchParams.get('registrationId')
   const nav = useNavigate()
-  const { schools, registrations } = useAppStore()
+  const { schools, registrations, stemEventAssignments: savedEventAssignments } = useAppStore()
   const school = schools.find(s => s.id === id)
   const existingRegistration = registrations.find(registration => registration.id === editingId && registration.schoolId === id)
   const [step, setStep] = useState(0)
@@ -36,6 +37,7 @@ export default function RegisterWizard() {
   const [stemGrades, setStemGrades] = useState<number[]>(existingRegistration?.stem?.grades ?? [])
   const [digitalGrades, setDigitalGrades] = useState<number[]>(existingRegistration?.digital?.grades ?? [])
   const [sched, setSched] = useState<Schedule>({ termStarts: existingRegistration?.stem?.termStarts ?? {}, termWeeks: normalizeTermWeeks(existingRegistration?.stem?.termWeeks), startDate: existingRegistration?.digital?.startDate ?? '', stemStudyDay: existingRegistration?.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration?.digital?.studyDay ?? 'MONDAY' })
+  const [eventAssignments, setEventAssignments] = useState<Pick<RegistrationStemEvent, 'eventId' | 'term' | 'eventDate'>[]>([])
   const [err, setErr] = useState('')
   useEffect(() => {
     if (!existingRegistration) return
@@ -47,7 +49,8 @@ export default function RegisterWizard() {
     setStemGrades(existingRegistration.stem?.grades ?? [])
     setDigitalGrades(existingRegistration.digital?.grades ?? [])
     setSched({ termStarts: existingRegistration.stem?.termStarts ?? {}, termWeeks: normalizeTermWeeks(existingRegistration.stem?.termWeeks), startDate: existingRegistration.digital?.startDate ?? '', stemStudyDay: existingRegistration.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration.digital?.studyDay ?? 'MONDAY' })
-  }, [existingRegistration])
+    setEventAssignments(savedEventAssignments.filter(item => item.registrationId === existingRegistration.id).map(({ eventId, term, eventDate }) => ({ eventId, term, eventDate })))
+  }, [existingRegistration, savedEventAssignments])
   if (!school) return <p>Không tìm thấy trường.</p>
   if (editingId && !existingRegistration) return <p>Không tìm thấy đăng ký của năm học này. <button className="text-brand underline" onClick={() => nav('/schools/' + id)}>Quay lại trường</button></p>
   const levelGrades = gradesOfLevel(school.level)
@@ -63,6 +66,16 @@ export default function RegisterWizard() {
     if (step === 2) {
       if (useStem && stemGrades.length === 0) return setErr('Chọn ít nhất một khối lớp học STEM.')
       if (useDigital && digitalGrades.length === 0) return setErr('Chọn ít nhất một khối lớp học Công dân số.')
+    }
+    if (step === 4 && useStem) {
+      if (eventAssignments.some(item => !item.eventId || !item.eventDate)) return setErr('Chọn Event và ngày diễn ra cho từng dòng.')
+      for (const item of eventAssignments) {
+        const start = sched.termStarts[item.term]
+        if (!start) return setErr(`Thiết lập ngày bắt đầu Học phần ${item.term} trước khi xếp Event.`)
+        if (item.eventDate < start) return setErr(`Ngày Event phải từ ngày bắt đầu Học phần ${item.term} trở đi.`)
+        const nextStart = item.term < 4 ? sched.termStarts[(item.term + 1) as 2 | 3 | 4] : undefined
+        if (nextStart && item.eventDate >= nextStart) return setErr(`Ngày Event của Học phần ${item.term} phải trước học phần kế tiếp.`)
+      }
     }
     setStep(step + 1)
   }
@@ -99,12 +112,19 @@ export default function RegisterWizard() {
         confirmLabel: 'Tiếp tục cập nhật',
       })) return
       const saved = await registrationActions.update({ ...registrationData, id: editingId })
-      if (saved) nav('/schools/' + school.id)
+      if (!saved) return
+      const eventSave = await registrationStemEventActions.replace(editingId, useStem ? eventAssignments : [])
+      if (!eventSave) { setErr('Đăng ký đã lưu nhưng danh sách Event chưa lưu được. Hãy thử lưu lại.'); return }
+      nav('/schools/' + school.id)
       return
     }
     const registrationId = await registrationActions.add(registrationData)
-    if (registrationId) nav('/schools/' + school.id)
+    if (!registrationId) return
+    const eventSave = eventAssignments.length ? await registrationStemEventActions.replace(registrationId, eventAssignments) : true
+    if (!eventSave) { nav(`/schools/${school.id}/register?registrationId=${encodeURIComponent(registrationId)}`); return }
+    nav('/schools/' + school.id)
   }
+  const addEventAssignment = () => setEventAssignments(current => [...current, { eventId: '', term: 1, eventDate: '' }])
   const radio = (name: string, opts: readonly string[], val: string, set: (v: never) => void) => (
     <div className="flex gap-3">
       {opts.map(o => (
@@ -149,20 +169,35 @@ export default function RegisterWizard() {
             <ScheduleForm stem={useStem} digital={useDigital} value={sched} onChange={setSched} />
           </div>
         )}
-        {step === 4 && (
+        {step === 4 && useStem && (
+          <div className="space-y-4">
+            <div><h3 className="font-medium">Event trong từng học phần</h3><p className="mt-1 text-sm text-slate-600">Chọn dịp Event và ngày diễn ra. Event được đưa vào tuần chứa ngày đó; bài STEM của các khối đăng ký sẽ lùi sang tuần kế tiếp.</p></div>
+            {eventAssignments.map((assignment, index) => <div key={index} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)_auto] sm:items-end">
+              <label className="block text-sm">Event<Select className="mt-1" required value={assignment.eventId} onChange={e => setEventAssignments(current => current.map((item, i) => i === index ? { ...item, eventId: e.target.value } : item))}><option value="">Chọn Event</option>{stemEventTemplates.map(event => <option key={event.id} value={event.id}>{event.name}</option>)}</Select></label>
+              <label className="block text-sm">Học phần<Select className="mt-1" value={assignment.term} onChange={e => setEventAssignments(current => current.map((item, i) => i === index ? { ...item, term: Number(e.target.value) as RegistrationStemEvent['term'] } : item))}>{([1, 2, 3, 4] as const).map(term => <option key={term} value={term}>HP {term}</option>)}</Select></label>
+              <label className="block text-sm">Ngày diễn ra<Input className="mt-1" type="date" required value={assignment.eventDate} onChange={e => setEventAssignments(current => current.map((item, i) => i === index ? { ...item, eventDate: e.target.value } : item))}/></label>
+              <Button type="button" variant="ghost" className="text-red-700" aria-label="Bỏ Event" onClick={() => setEventAssignments(current => current.filter((_, i) => i !== index))}>Bỏ</Button>
+            </div>)}
+            {eventAssignments.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Chưa chọn Event cho học phần nào.</p>}
+            <Button type="button" variant="outline" disabled={!stemEventTemplates.length} onClick={addEventAssignment}>+ Chọn Event cho học phần</Button>
+          </div>
+        )}
+        {step === 4 && !useStem && <p className="text-sm text-slate-600">Đăng ký này không sử dụng STEM nên không có Event theo học phần.</p>}
+        {step === 5 && (
           <ul className="text-sm space-y-1">
             <li>Trường: <b>{school.name}</b> ({levelLabel(school.level)})</li><li>Năm học: <b>{year}</b></li>
             {useStem && <li>STEM: <b>{PROGRAM_LABEL[stem]}</b>, lớp {stemGrades.join(', ')}</li>}
             {useDigital && <li>Công dân số: <b>{PROGRAM_LABEL[digital]}</b>, lớp {digitalGrades.join(', ')}</li>}
             {useStem && <li>Bắt đầu STEM: <b>{sched.termStarts[1] ? fmtDMY(weekStartOf(sched.termStarts[1])) : 'chưa chọn'}</b></li>}
             {useDigital && <li>Bắt đầu Công dân số: <b>{sched.startDate ? fmtDMY(weekStartOf(sched.startDate)) : 'chưa chọn'}</b></li>}
+            {useStem && eventAssignments.length > 0 && <li className="pt-2"><b>Event đã chọn:</b><ul className="ml-5 list-disc">{eventAssignments.map((item, index) => <li key={index}>{stemEventTemplates.find(event => event.id === item.eventId)?.name ?? 'Chưa chọn Event'} · HP {item.term} · {item.eventDate || 'chưa chọn ngày'}</li>)}</ul></li>}
           </ul>
         )}
         {err && <p className="text-sm text-red-600 mt-3" role="alert">{err}</p>}
       </CardContent></Card>
       <div className="mt-4 flex max-w-2xl justify-between">
         <Button variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>Quay lại</Button>
-        {step < 4 ? <Button onClick={next}>Tiếp tục</Button>
+        {step < 5 ? <Button onClick={next}>Tiếp tục</Button>
           : <Button onClick={() => void save()}>{editingId ? "Lưu thay đổi" : "Lưu đăng ký"}</Button>}
       </div>
     </div>

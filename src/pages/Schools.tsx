@@ -2,11 +2,10 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
 import { schoolActions } from '../stores/actions'
-import { digitalLessonsOf, lessonsOfCourse, stemEvents, stemProgramLabels, levelLabel } from '../data/catalog'
+import { digitalLessonsOf, lessonsOfCourse, stemProgramLabels, levelLabel } from '../data/catalog'
 import SchoolForm from '../components/SchoolForm'
-import type { LessonProgress, School, StemPlanItem, TermNo } from '../types'
+import type { LessonProgress, Registration, School, StemPlanItem, TermNo } from '../types'
 import { assignedLessonsForTerm } from '../stores/stats'
-import { weeksForTerm } from '../utils/dates'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Progress } from '../components/ui/progress'
 import { Button } from '../components/ui/button'
@@ -20,9 +19,9 @@ type LessonCount = { done: number; total: number }
 const TERMS: TermNo[] = [1, 2, 3, 4]
 const PAGE_SIZE = 12
 
-function countStemTerm(plans: StemPlanItem[], term: TermNo, progress: LessonProgress[], termLength = 9): LessonCount {
+function countStemTerm(reg: Registration, plans: StemPlanItem[], term: TermNo, progress: LessonProgress[]): LessonCount {
   let done = 0, total = 0
-  for (const assignment of assignedLessonsForTerm(plans, term, termLength, stemEvents)) {
+  for (const assignment of assignedLessonsForTerm(reg, plans, term)) {
     for (const lesson of assignment.lessons) {
       total++
       if (progress.some(item => item.key === assignment.plan.id + ':' + lesson.id && item.status === 'DONE')) done++
@@ -165,7 +164,7 @@ export default function Schools() {
           const plans = stemReg && representativeGrade !== undefined
             ? stemPlans.filter(plan => plan.registrationId === stemReg.id && plan.grade === representativeGrade)
             : []
-          const stemTerms = TERMS.map(term => countStemTerm(plans, term, progress, weeksForTerm(term, stemReg?.stem?.termWeeks)))
+          const stemTerms = TERMS.map(term => stemReg ? countStemTerm(stemReg, plans, term, progress) : { done: 0, total: 0 })
           const totalStem = stemTerms.reduce((total, count) => ({ done: total.done + count.done, total: total.total + count.total }), { done: 0, total: 0 })
           const digitalGrade = digitalReg?.digital?.grades[0]
           const digitalTotal = digitalReg?.digital && digitalGrade !== undefined

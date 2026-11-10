@@ -1,20 +1,23 @@
 import { api, resultOf } from './client'
 import { useAppStore, type DB } from '../stores/useAppStore'
-import type { Announcement, DigitalPlanItem, Holiday, LessonProgress, Registration, Region, School, SchoolClosure, StemPlanItem } from '../types'
-import { digitalLessons, lessons as stemLessons, stemCourses, stemEvents } from '../data/catalog'
+import type { Announcement, DigitalPlanItem, Holiday, LessonProgress, Registration, Region, School, SchoolClosure, StemPlanItem, StemEventTemplate, RegistrationStemEvent } from '../types'
+import { digitalLessons, lessons as stemLessons, stemCourses, stemEventAssignments, stemEventTemplates } from '../data/catalog'
 import { normalizeTermWeeks } from '../utils/dates'
 
 type Row = Record<string, any>
 
 export async function fetchAppData(): Promise<DB> {
-  const [schoolRes, regionRes, registrationRes, announcementRes, closureRes, holidayRes, stemCatalogRes, stemEventsRes, digitalCatalogRes, stemPlansRes, digitalPlansRes, progressRes] = await Promise.all([
+  const [schoolRes, regionRes, registrationRes, announcementRes, closureRes, holidayRes, stemCatalogRes, eventTemplateRes, eventAssignmentsRes, digitalCatalogRes, stemPlansRes, digitalPlansRes, progressRes] = await Promise.all([
     api.get('/schools'), api.get('/regions'), api.get('/registrations'), api.get('/announcements'), api.get('/school-closures'), api.get('/holidays'),
-    api.get('/curriculum/stem'), api.get('/curriculum/stem/events'), api.get('/curriculum/digital'), api.get('/stem-plans'), api.get('/digital-plans'), api.get('/lesson-progress'),
+    api.get('/curriculum/stem'), api.get('/curriculum/stem/event-catalog'), api.get('/stem-event-assignments'), api.get('/curriculum/digital'), api.get('/stem-plans'), api.get('/digital-plans'), api.get('/lesson-progress'),
   ])
   const remoteStem = resultOf<Row[]>(stemCatalogRes.data) ?? []
   stemCourses.splice(0, stemCourses.length, ...remoteStem.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
   stemLessons.splice(0, stemLessons.length, ...remoteStem.flatMap(x => (x.lessons ?? []).map((l:Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined }))))
-  stemEvents.splice(0, stemEvents.length, ...(resultOf<Row[]>(stemEventsRes.data) ?? []).map(event => ({ id: String(event.id), grade: Number(event.grade), title: event.title, note: event.note ?? undefined, driveImageUrl: event.driveImageUrl ?? undefined })))
+  const eventTemplates: StemEventTemplate[] = (resultOf<Row[]>(eventTemplateRes.data) ?? []).map(event => ({ id: String(event.id), name: event.name, gradeLessons: (event.gradeLessons ?? []).map((lesson: Row) => ({ id: String(lesson.id), eventId: String(lesson.eventId), grade: Number(lesson.grade), title: lesson.title, note: lesson.note ?? undefined, driveImageUrl: lesson.driveImageUrl ?? undefined })) }))
+  stemEventTemplates.splice(0, stemEventTemplates.length, ...eventTemplates)
+  const eventAssignments: RegistrationStemEvent[] = (resultOf<Row[]>(eventAssignmentsRes.data) ?? []).map(event => ({ id: String(event.id), registrationId: String(event.registrationId), eventId: String(event.eventId), eventName: event.eventName, term: Number(event.term) as RegistrationStemEvent['term'], eventDate: String(event.eventDate) }))
+  stemEventAssignments.splice(0, stemEventAssignments.length, ...eventAssignments)
   digitalLessons.splice(0, digitalLessons.length, ...(resultOf<Row[]>(digitalCatalogRes.data) ?? []).map(x => ({ id: x.id, program: x.program, grade: x.grade, order: x.order, title: x.title, note: x.note ?? undefined, driveImageUrl: x.driveImageUrl ?? undefined })))
   const schools: School[] = (resultOf<Row[]>(schoolRes.data) ?? []).map(x => ({
     id: String(x.id), name: x.name, code: x.code, address: x.address ?? '', contactName: x.contactName ?? '', phone: x.phone ?? '',
@@ -35,7 +38,7 @@ export async function fetchAppData(): Promise<DB> {
   }))
   const schoolClosures: SchoolClosure[] = (resultOf<Row[]>(closureRes.data) ?? []).map(x => ({ id: String(x.id), schoolId: String(x.schoolId), weekStart: x.weekStart, reason: x.reason }))
   const holidays: Holiday[] = (resultOf<Row[]>(holidayRes.data) ?? []).map(x => ({ id: String(x.id), name: x.name, startDate: x.startDate, endDate: x.endDate }))
-  return { schools, regions, registrations, stemPlans, digitalPlans, progress, announcements, schoolClosures, holidays }
+  return { schools, regions, registrations, stemPlans, digitalPlans, progress, announcements, schoolClosures, holidays, stemEventAssignments }
 }
 
 export async function refreshAppData() {
@@ -43,13 +46,18 @@ export async function refreshAppData() {
 }
 
 export async function refreshStemCatalog() {
-  const [response, eventsResponse] = await Promise.all([api.get('/curriculum/stem'), api.get('/curriculum/stem/events')])
+  const response = await api.get('/curriculum/stem')
   const remote = resultOf<Row[]>(response.data) ?? []
-  const remoteEvents = resultOf<Row[]>(eventsResponse.data) ?? []
   stemCourses.splice(0, stemCourses.length, ...remote.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
   stemLessons.splice(0, stemLessons.length, ...remote.flatMap(x => (x.lessons ?? []).map((l: Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined }))))
-  stemEvents.splice(0, stemEvents.length, ...remoteEvents.map(event => ({ id: String(event.id), grade: Number(event.grade), title: event.title, note: event.note ?? undefined, driveImageUrl: event.driveImageUrl ?? undefined })))
   return remote
+}
+
+export async function refreshStemEventCatalog() {
+  const response = await api.get('/curriculum/stem/event-catalog')
+  const remote = resultOf<Row[]>(response.data) ?? []
+  stemEventTemplates.splice(0, stemEventTemplates.length, ...remote.map(event => ({ id: String(event.id), name: event.name, gradeLessons: (event.gradeLessons ?? []).map((lesson: Row) => ({ id: String(lesson.id), eventId: String(lesson.eventId), grade: Number(lesson.grade), title: lesson.title, note: lesson.note ?? undefined, driveImageUrl: lesson.driveImageUrl ?? undefined })) })))
+  return stemEventTemplates
 }
 
 export async function refreshDigitalCatalog() {
