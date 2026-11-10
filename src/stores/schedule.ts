@@ -1,4 +1,4 @@
-import { stemCourses, lessonsOfCourse, digitalLessonsOf, isStemEventLesson, PROGRAM_LABEL } from '../data/catalog'
+import { stemCourses, lessonsOfCourse, digitalLessonsOf, isStemEventLesson, stemEventForGrade, PROGRAM_LABEL } from '../data/catalog'
 import { addDays, weekStartOf, fmtDM, fmtDMY, weeksForTerm } from '../utils/dates'
 import type { Registration, ServiceKey, StemPlanItem, DigitalPlanItem, TermNo, Announcement, SchoolClosure, Holiday } from '../types'
 
@@ -21,7 +21,7 @@ function periodLabelFor(lessons: ReturnType<typeof lessonsOfCourse>, index: numb
 export const annKey = (regId: string, service: ServiceKey, weekStart: string) => `${regId}:${service}:${weekStart}`
 
 export function orderedStemLessons(plan: StemPlanItem) {
-  const canonical = lessonsOfCourse(plan.courseId)
+  const canonical = lessonsOfCourse(plan.courseId).filter(lesson => !isStemEventLesson(lesson))
   if (!plan.lessonOrder?.length) return canonical
   const byId = new Map(canonical.map(lesson => [lesson.id, lesson]))
   const ordered: typeof canonical = []
@@ -41,8 +41,7 @@ export function orderedStemLessons(plan: StemPlanItem) {
 
 export function scheduledStemLessonsForTerm(plan: StemPlanItem, termWeeks: number) {
   const ordered = orderedStemLessons(plan)
-  const withoutEvent = termWeeks === 8 ? ordered.filter(lesson => !isStemEventLesson(lesson)) : ordered
-  return withoutEvent.slice(0, termWeeks)
+  return ordered.slice(0, Math.min(8, termWeeks))
 }
 
 // Dựng danh sách các tuần (thứ 2 - thứ 6) và bài học của từng khối trong tuần đó
@@ -92,8 +91,9 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
           const course = stemCourses.find(c => c.id === p.courseId)
           const lessonIndex = i + 1 - (p.effectiveFromWeek ?? 1)
           const lessons = scheduledStemLessonsForTerm(p, termLength)
-          const lesson = lessons[lessonIndex]
-          if (course && lesson) r.items.push({ grade, code: course.code, title: lesson.title, lessonNo: lesson.order, termWeekNo: i + 1, periodLabel: periodLabelFor(lessons, lessonIndex), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl, planItemId: p.id, lessonId: lesson.id })
+          const eventWeek = termLength === 9 && i + 1 === 9
+          const lesson = eventWeek ? stemEventForGrade(grade) : lessons[lessonIndex]
+          if (course && lesson) r.items.push({ grade, code: eventWeek ? undefined : course.code, title: lesson.title, lessonNo: eventWeek ? 9 : ('order' in lesson ? lesson.order : i + 1), termWeekNo: i + 1, periodLabel: eventWeek ? undefined : periodLabelFor(lessons, lessonIndex), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl, planItemId: p.id, lessonId: lesson.id })
         }
         scheduledWeek = addDays(scheduledWeek, 7)
       }

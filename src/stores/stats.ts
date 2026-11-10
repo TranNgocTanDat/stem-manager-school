@@ -1,19 +1,27 @@
-import { digitalLessonsOf } from '../data/catalog'
+import { digitalLessonsOf, stemEvents } from '../data/catalog'
 import { scheduledStemLessonsForTerm } from './schedule'
-import type { Registration, StemPlanItem, DigitalPlanItem, LessonProgress, TermNo } from '../types'
+import type { Registration, StemPlanItem, DigitalPlanItem, LessonProgress, StemEventLesson, TermNo } from '../types'
 import { weeksForTerm } from '../utils/dates'
 
 export interface Count { done: number; doing: number; total: number }
 const empty = (): Count => ({ done: 0, doing: 0, total: 0 })
 
-export function assignedLessonsForTerm(plans: StemPlanItem[], term: TermNo, termLength = 9) {
-  const assignments = plans.filter(plan => plan.term === term)
-    .sort((a, b) => (a.effectiveFromWeek ?? 1) - (b.effectiveFromWeek ?? 1) || Number(!!a.isVersion) - Number(!!b.isVersion))
-  return assignments.map((plan, index) => {
-    const startWeek = plan.effectiveFromWeek ?? 1
-    const nextStart = assignments[index + 1]?.effectiveFromWeek ?? termLength + 1
-    const assignedCount = Math.max(0, Math.min(termLength, nextStart - 1) - startWeek + 1)
-    return { plan, lessons: scheduledStemLessonsForTerm(plan, termLength).slice(0, assignedCount), startWeek, endWeek: Math.min(termLength, nextStart - 1) }
+export function assignedLessonsForTerm(plans: StemPlanItem[], term: TermNo, termLength = 9, events: StemEventLesson[] = stemEvents) {
+  const byGrade = new Map<number, StemPlanItem[]>()
+  plans.filter(plan => plan.term === term).forEach(plan => byGrade.set(plan.grade, [...(byGrade.get(plan.grade) ?? []), plan]))
+  return [...byGrade.entries()].flatMap(([grade, gradePlans]) => {
+    const assignments = gradePlans.sort((a, b) => (a.effectiveFromWeek ?? 1) - (b.effectiveFromWeek ?? 1) || Number(!!a.isVersion) - Number(!!b.isVersion))
+    return assignments.map((plan, index) => {
+      const startWeek = plan.effectiveFromWeek ?? 1
+      const nextStart = assignments[index + 1]?.effectiveFromWeek ?? termLength + 1
+      const endWeek = Math.min(termLength, nextStart - 1)
+      const regularEnd = Math.min(8, termLength, nextStart - 1)
+      const assignedCount = Math.max(0, regularEnd - startWeek + 1)
+      const lessons = scheduledStemLessonsForTerm(plan, termLength).slice(0, assignedCount)
+      const event = events.find(item => item.grade === grade)
+      if (termLength === 9 && endWeek === 9 && event) lessons.push({ ...event, courseId: '', order: 9 })
+      return { plan, lessons, startWeek, endWeek }
+    })
   })
 }
 
@@ -29,9 +37,8 @@ export function registrationStats(reg: Registration, stemPlans: StemPlanItem[], 
     }
   }
   if (reg.stem) {
-    const registrationPlans = stemPlans.filter(p => p.registrationId === reg.id)
     for (const term of [1, 2, 3, 4] as TermNo[])
-      for (const assignment of assignedLessonsForTerm(registrationPlans, term, weeksForTerm(term, reg.stem?.termWeeks)))
+      for (const assignment of assignedLessonsForTerm(stemPlans.filter(p => p.registrationId === reg.id), term, weeksForTerm(term, reg.stem?.termWeeks), stemEvents))
         add(stem, assignment.plan.id, assignment.lessons.map(lesson => lesson.id))
   }
   if (reg.digital) for (const p of digitalPlans.filter(p => p.registrationId === reg.id))

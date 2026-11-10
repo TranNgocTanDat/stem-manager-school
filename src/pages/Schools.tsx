@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
 import { schoolActions } from '../stores/actions'
-import { digitalLessonsOf, lessonsOfCourse, stemProgramLabels, levelLabel } from '../data/catalog'
+import { digitalLessonsOf, lessonsOfCourse, stemEvents, stemProgramLabels, levelLabel } from '../data/catalog'
 import SchoolForm from '../components/SchoolForm'
 import type { LessonProgress, School, StemPlanItem, TermNo } from '../types'
 import { assignedLessonsForTerm } from '../stores/stats'
@@ -22,7 +22,7 @@ const PAGE_SIZE = 12
 
 function countStemTerm(plans: StemPlanItem[], term: TermNo, progress: LessonProgress[], termLength = 9): LessonCount {
   let done = 0, total = 0
-  for (const assignment of assignedLessonsForTerm(plans, term, termLength)) {
+  for (const assignment of assignedLessonsForTerm(plans, term, termLength, stemEvents)) {
     for (const lesson of assignment.lessons) {
       total++
       if (progress.some(item => item.key === assignment.plan.id + ':' + lesson.id && item.status === 'DONE')) done++

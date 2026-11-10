@@ -1,5 +1,5 @@
 // Dữ liệu STEM dùng chung (tạm thời cho cả KDI và ETech).
-// Mỗi dòng có 8 bài học; bài Event tổng kết học phần được thêm tự động thành bài 9 khi đọc bảng.
+// Mỗi dòng chứa bài học của khóa; Event tổng kết được quản lý riêng theo khối.
 // Có thể dán trực tiếp từ Excel (cột cách nhau bằng Tab) hoặc dùng dấu |.
 // Mã khóa: Tink-G<khối>.<n> (theo khối), Rover-M<n>.<m>, Straw-M<n>.<m> (theo module), Rio-... (chưa có dữ liệu)
 export const STEM_BASE = `

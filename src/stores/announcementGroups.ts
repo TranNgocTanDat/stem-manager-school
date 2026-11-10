@@ -1,4 +1,4 @@
-import { digitalLessonsOf, lessonsOfCourse, stemCourses } from '../data/catalog'
+import { digitalLessonsOf, isStemEventLesson, lessonsOfCourse, stemCourses } from '../data/catalog'
 import type { DigitalPlanItem, Registration, ServiceKey, StemPlanItem } from '../types'
 import type { WeekRow } from './schedule'
 import { weeksForTerm } from '../utils/dates'
@@ -29,7 +29,7 @@ function completePlanSignature(registration: Registration, service: ServiceKey, 
     const plans = stemPlans.filter(plan => plan.registrationId === registration.id)
       .map(plan => {
         const course = stemCourses.find(item => item.id === plan.courseId)
-        const canonical = lessonsOfCourse(plan.courseId)
+        const canonical = lessonsOfCourse(plan.courseId).filter(lesson => !isStemEventLesson(lesson))
         const canonicalIds = canonical.map(lesson => lesson.id)
         const order = plan.lessonOrder?.length ? plan.lessonOrder : canonicalIds
         const byId = new Map(canonical.map(lesson => [lesson.id, lesson]))

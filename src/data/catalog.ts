@@ -1,4 +1,4 @@
-import type { StemCourse, Lesson, DigitalLesson, StemProgram, DigitalProgram, StemSubject, SchoolLevel } from '../types'
+import type { StemCourse, Lesson, StemEventLesson, DigitalLesson, StemProgram, DigitalProgram, StemSubject, SchoolLevel } from '../types'
 
 export const STEM_PROGRAMS: StemProgram[] = ['KDI', 'ETECH']
 export const DIGITAL_PROGRAMS: DigitalProgram[] = ['KDC', 'ETECH']
@@ -29,12 +29,14 @@ export const levelLabel = (k?: SchoolLevel) => LEVELS.find(l => l.key === k)?.la
 // Danh mục nội dung được nạp từ API sau khi đăng nhập; không khởi tạo bằng dữ liệu mẫu.
 export const stemCourses: StemCourse[] = []
 export const lessons: Lesson[] = []
+export const stemEvents: StemEventLesson[] = []
 export const digitalLessons: DigitalLesson[] = []
 
 // Khóa của môn theo khối chỉ trả về đúng khối; khóa theo module (Rover, Strawbees) dùng được cho mọi khối.
 export const coursesOf = (p: StemProgram, subject?: StemSubject, grade?: number) =>
   stemCourses.filter(c => c.program === p && (!subject || c.subject === subject) && (grade === undefined || c.grade === undefined || c.grade === grade))
 export const lessonsOfCourse = (courseId: string) => lessons.filter(l => l.courseId === courseId)
+export const stemEventForGrade = (grade: number) => stemEvents.find(event => event.grade === grade)
 export const isStemEventLesson = (lesson: Pick<Lesson, 'title'>) =>
   lesson.title.trim().toLocaleLowerCase('vi') === 'event tổng kết học phần'
 export const digitalLessonsOf = (p: DigitalProgram, grade: number) => digitalLessons.filter(l => l.program === p && l.grade === grade)

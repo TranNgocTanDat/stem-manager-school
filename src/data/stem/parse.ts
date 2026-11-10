@@ -12,7 +12,7 @@ export function parseStemTable(text: string): RawCourse[] {
       grade: m[2] === 'G' ? +m[3] : undefined,
       module: m[2] === 'M' ? +m[3] : undefined,
       part: +m[4],
-      lessons: [...cells.slice(1).filter(Boolean), 'Event tổng kết học phần'],
+      lessons: cells.slice(1).filter(Boolean),
     })
   }
   return out
