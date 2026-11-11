@@ -12,7 +12,7 @@ import { Textarea } from './ui/textarea'
 import { ModalCloseButton } from './ui/modal-close-button'
 import { toast } from './ui/toast'
 
-type Draft = { id?: string; name: string; gradeLessons: StemEventGradeLesson[] }
+type Draft = { id?: string; name: string; announcementIntro: string; announcementGreeting: string; gradeLessons: StemEventGradeLesson[] }
 const blankGrade = (eventId: string, grade: number, title = ''): StemEventGradeLesson => ({ id: '', eventId, grade, title, note: '', driveImageUrl: '' })
 
 export default function StemEventCatalogManager({ isAdmin }: { isAdmin: boolean }) {
@@ -28,6 +28,8 @@ export default function StemEventCatalogManager({ isAdmin }: { isAdmin: boolean 
     setDraft({
       id: event?.id,
       name: event?.name ?? '',
+      announcementIntro: event?.announcementIntro ?? '',
+      announcementGreeting: event?.announcementGreeting ?? '',
       gradeLessons: GRADES.map(item => event?.gradeLessons.find(lesson => lesson.grade === item)
         ?? blankGrade(id, item, event?.name ?? '')),
     })
@@ -44,6 +46,8 @@ export default function StemEventCatalogManager({ isAdmin }: { isAdmin: boolean 
     setBusy(true); setError('')
     const payload = {
       name: draft.name.trim(),
+      announcementIntro: draft.announcementIntro.trim(),
+      announcementGreeting: draft.announcementGreeting.trim(),
       gradeLessons: draft.gradeLessons.map(item => ({ grade: item.grade, title: item.title.trim() || draft.name.trim(), note: item.note?.trim() ?? '', driveImageUrl: item.driveImageUrl?.trim() ?? '' })),
     }
     try {
@@ -80,6 +84,8 @@ export default function StemEventCatalogManager({ isAdmin }: { isAdmin: boolean 
     {draft && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={e => void save(e)} className="modal-scrollbar-hidden my-auto max-h-[92vh] w-full max-w-xl space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
       <div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">{draft.id ? 'Sửa Event' : 'Thêm Event'}</h3><p className="text-sm text-slate-500">Tên và nội dung Event dùng chung trong danh mục. Việc chọn ngày/học phần lưu riêng ở đăng ký.</p></div><ModalCloseButton onClick={() => setDraft(null)} /></div>
       <label className="block text-sm">Tên dịp Event<Input className="mt-1" required maxLength={200} placeholder="Ví dụ: 20/10 - Ngày Phụ nữ Việt Nam" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label>
+      <label className="block text-sm">Lời mở đầu thông báo Event (không bắt buộc)<Textarea className="mt-1 min-h-24" maxLength={2000} placeholder="Nhân dịp ... trong tuần này, Quý Thầy/Cô sẽ triển khai..." value={draft.announcementIntro} onChange={e => setDraft({ ...draft, announcementIntro: e.target.value })}/></label>
+      <label className="block text-sm">Lời chúc cuối thông báo (không bắt buộc)<Textarea className="mt-1 min-h-24" maxLength={3000} placeholder="Nhân dịp ..., kính chúc Quý Thầy/Cô..." value={draft.announcementGreeting} onChange={e => setDraft({ ...draft, announcementGreeting: e.target.value })}/></label>
       <div className="grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
         <label className="block text-sm">Nội dung cho<Select className="mt-1" value={grade} onChange={e => setGrade(Number(e.target.value))}>{GRADES.map(item => <option key={item} value={item}>Khối {item}</option>)}</Select></label>
         {currentGradeLesson && <div className="space-y-3 rounded-lg border border-slate-200 p-3">

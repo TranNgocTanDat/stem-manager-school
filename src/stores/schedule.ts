@@ -1,4 +1,4 @@
-import { stemCourses, lessonsOfCourse, digitalLessonsOf, isStemEventLesson, stemEventAssignments, stemEventLessonForGrade, PROGRAM_LABEL } from '../data/catalog'
+import { stemCourses, lessonsOfCourse, digitalLessonsOf, isStemEventLesson, stemEventAssignments, stemEventTemplates, stemEventLessonForGrade, PROGRAM_LABEL } from '../data/catalog'
 import { addDays, weekStartOf, fmtDM, fmtDMY, weeksForTerm } from '../utils/dates'
 import type { Registration, ServiceKey, StemPlanItem, DigitalPlanItem, TermNo, Announcement, SchoolClosure, Holiday } from '../types'
 
@@ -205,11 +205,49 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
     const lesson = service === 'stem' ? `Khối ${i.grade}: ${i.title} (${i.periodLabel ?? '1 tiết'})` : `Khối ${i.grade}: ${i.title}`
     const noteLines = (i.note ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
       .map(line => line.replace(/^-\s*/, match => match ? '- ' : ''))
-    return [lesson, ...(noteLines.length ? ['', 'Lưu ý:', ...noteLines, ''] : [])]
+    return [lesson, ...(noteLines.length ? ['Lưu ý:', ...noteLines, ''] : [])]
   })
   const weekNo = row.items.find(item => item.termWeekNo)?.termWeekNo
     ?? Number(/Tuần\s+(\d+)/i.exec(row.label)?.[1] ?? 0)
   const weekHeader = `📋 Tuần ${weekNo || 1}, ${fmtDMY(row.weekStart)} - ${fmtDMY(row.weekEnd)} 📋`
+  const eventItems = service === 'stem' ? row.items.filter(item => item.isEvent) : []
+  if (eventItems.length) {
+    const eventIds = [...new Set(eventItems.map(item => item.eventId).filter((id): id is string => !!id))]
+    const templates = eventIds.flatMap(id => {
+      const template = stemEventTemplates.find(event => event.id === id)
+      return template ? [template] : []
+    })
+    const eventIntros = [...new Set(eventIds.map(id => {
+      const template = stemEventTemplates.find(event => event.id === id)
+      return template?.announcementIntro?.trim()
+        || `Nhân dịp ${template?.name ?? stemEventAssignments.find(assignment => assignment.eventId === id)?.eventName ?? 'Event'}, trong tuần này, Quý Thầy/Cô sẽ triển khai giảng dạy các bài học Event theo nội dung thông báo báo bài như sau:`
+    }))]
+    const eventGreetings = [...new Set(templates.map(event => event.announcementGreeting?.trim()).filter((text): text is string => !!text))]
+    const formatItems = (items: WeekItem[]) => items.flatMap(item => {
+      const lesson = `Khối ${item.grade}: ${item.title} (${item.periodLabel ?? '1 tiết'})`
+      const noteLines = (item.note ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+        .map(line => line.replace(/^-\s*/, match => match ? '- ' : ''))
+      return [lesson, ...(noteLines.length ? ['Lưu ý:', ...noteLines, ''] : [])]
+    })
+    const regularItems = row.items.filter(item => !item.isEvent)
+    return [
+      '🔔 BÁO BÀI MÔN STEM 🔔',
+      `📋 Tuần ${weekNo || 1}: ${fmtDMY(row.weekStart)} - ${fmtDMY(row.weekEnd)} 📋`,
+      '',
+      'Kính chào Quý Thầy/Cô! @All',
+      '',
+      ...eventIntros.flatMap((intro, index) => [...(index ? [''] : []), ...intro.split(/\r?\n/)]),
+      '',
+      ...(movedFrom.length ? [`Lịch đã điều chỉnh từ tuần ${movedFrom.map(fmtDMY).join(', ')} do ${row.movedReason ?? 'trường nghỉ'}.`, ''] : []),
+      ...formatItems(eventItems),
+      ...(regularItems.length ? ['', 'Các bài STEM thường trong tuần:', '', ...formatItems(regularItems)] : []),
+      '',
+      '⚙️ Nếu Quý Thầy/Cô có thắc mắc hoặc trong quá trình triển khai tiết dạy gặp khó khăn, vui lòng nhắn tin trực tiếp vào group trường để công ty kịp thời hỗ trợ ạ.',
+      ...eventGreetings.flatMap(greeting => ['', greeting]),
+      '',
+      'Xin trân trọng cảm ơn Quý Thầy/Cô!',
+    ].join('\n')
+  }
   if (service === 'stem') return [
     '🔔 BÁO BÀI MÔN STEM 🔔',
     weekHeader,

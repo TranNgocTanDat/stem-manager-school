@@ -79,8 +79,6 @@ export default function RegisterWizard() {
         const start = sched.termStarts[item.term]
         if (!start) return setErr(`Thiết lập ngày bắt đầu Học phần ${item.term} trước khi xếp Event.`)
         if (item.eventDate < start) return setErr(`Ngày Event phải từ ngày bắt đầu Học phần ${item.term} trở đi.`)
-        const nextStart = item.term < 4 ? sched.termStarts[(item.term + 1) as 2 | 3 | 4] : undefined
-        if (nextStart && item.eventDate >= nextStart) return setErr(`Ngày Event của Học phần ${item.term} phải trước học phần kế tiếp.`)
       }
     }
     setStep(step + 1)
@@ -177,7 +175,7 @@ export default function RegisterWizard() {
         )}
         {step === 4 && useStem && (
           <div className="space-y-4">
-            <div><h3 className="font-medium">Event trong từng học phần</h3><p className="mt-1 text-sm text-slate-600">Chọn dịp Event và ngày diễn ra. Event được đưa vào tuần chứa ngày đó; bài STEM của các khối đăng ký sẽ lùi sang tuần kế tiếp.</p></div>
+            <div><h3 className="font-medium">Event trong từng học phần</h3><p className="mt-1 text-sm text-slate-600">Chọn dịp Event và ngày diễn ra. Event được đưa vào tuần chứa ngày đó; bài STEM được lùi và các học phần sau tự dời theo nếu lịch nghỉ hoặc Event làm học phần kéo dài.</p></div>
             {eventAssignments.map((assignment, index) => <div key={index} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)_auto] sm:items-end">
               <label className="block text-sm">Event<Select className="mt-1" required value={assignment.eventId} onChange={e => setEventAssignments(current => current.map((item, i) => i === index ? { ...item, eventId: e.target.value } : item))}><option value="">Chọn Event</option>{stemEventTemplates.map(event => <option key={event.id} value={event.id}>{event.name}</option>)}</Select></label>
               <label className="block text-sm">Học phần<Select className="mt-1" value={assignment.term} onChange={e => setEventAssignments(current => current.map((item, i) => i === index ? { ...item, term: Number(e.target.value) as RegistrationStemEvent['term'] } : item))}>{([1, 2, 3, 4] as const).map(term => <option key={term} value={term}>HP {term}</option>)}</Select></label>

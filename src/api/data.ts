@@ -14,7 +14,7 @@ export async function fetchAppData(): Promise<DB> {
   const remoteStem = resultOf<Row[]>(stemCatalogRes.data) ?? []
   stemCourses.splice(0, stemCourses.length, ...remoteStem.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
   stemLessons.splice(0, stemLessons.length, ...remoteStem.flatMap(x => (x.lessons ?? []).map((l:Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined }))))
-  const eventTemplates: StemEventTemplate[] = (resultOf<Row[]>(eventTemplateRes.data) ?? []).map(event => ({ id: String(event.id), name: event.name, gradeLessons: (event.gradeLessons ?? []).map((lesson: Row) => ({ id: String(lesson.id), eventId: String(lesson.eventId), grade: Number(lesson.grade), title: lesson.title, note: lesson.note ?? undefined, driveImageUrl: lesson.driveImageUrl ?? undefined })) }))
+  const eventTemplates: StemEventTemplate[] = (resultOf<Row[]>(eventTemplateRes.data) ?? []).map(event => ({ id: String(event.id), name: event.name, announcementIntro: event.announcementIntro ?? undefined, announcementGreeting: event.announcementGreeting ?? undefined, gradeLessons: (event.gradeLessons ?? []).map((lesson: Row) => ({ id: String(lesson.id), eventId: String(lesson.eventId), grade: Number(lesson.grade), title: lesson.title, note: lesson.note ?? undefined, driveImageUrl: lesson.driveImageUrl ?? undefined })) }))
   stemEventTemplates.splice(0, stemEventTemplates.length, ...eventTemplates)
   const eventAssignments: RegistrationStemEvent[] = (resultOf<Row[]>(eventAssignmentsRes.data) ?? []).map(event => ({ id: String(event.id), registrationId: String(event.registrationId), eventId: String(event.eventId), eventName: event.eventName, term: Number(event.term) as RegistrationStemEvent['term'], eventDate: String(event.eventDate) }))
   stemEventAssignments.splice(0, stemEventAssignments.length, ...eventAssignments)
@@ -56,7 +56,7 @@ export async function refreshStemCatalog() {
 export async function refreshStemEventCatalog() {
   const response = await api.get('/curriculum/stem/event-catalog')
   const remote = resultOf<Row[]>(response.data) ?? []
-  stemEventTemplates.splice(0, stemEventTemplates.length, ...remote.map(event => ({ id: String(event.id), name: event.name, gradeLessons: (event.gradeLessons ?? []).map((lesson: Row) => ({ id: String(lesson.id), eventId: String(lesson.eventId), grade: Number(lesson.grade), title: lesson.title, note: lesson.note ?? undefined, driveImageUrl: lesson.driveImageUrl ?? undefined })) })))
+  stemEventTemplates.splice(0, stemEventTemplates.length, ...remote.map(event => ({ id: String(event.id), name: event.name, announcementIntro: event.announcementIntro ?? undefined, announcementGreeting: event.announcementGreeting ?? undefined, gradeLessons: (event.gradeLessons ?? []).map((lesson: Row) => ({ id: String(lesson.id), eventId: String(lesson.eventId), grade: Number(lesson.grade), title: lesson.title, note: lesson.note ?? undefined, driveImageUrl: lesson.driveImageUrl ?? undefined })) })))
   return stemEventTemplates
 }
 
