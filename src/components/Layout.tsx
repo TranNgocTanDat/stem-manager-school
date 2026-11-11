@@ -22,6 +22,7 @@ const groups = [
   { label: 'Chương trình học', links: [
     { to: '/curriculum/stem', label: 'Danh mục STEM' },
     { to: '/curriculum/digital', label: 'Danh mục Công dân số' },
+    { to: '/curriculum/events', label: 'Danh mục Event' },
   ] },
   { label: 'Hệ thống', links: [{ to: '/users', label: 'Người dùng' }] },
 ]
@@ -33,6 +34,7 @@ const navIcons: Record<string, LucideIcon> = {
   'Ngày nghỉ lễ': CalendarDays,
   'Danh mục STEM': BookOpen,
   'Danh mục Công dân số': Cpu,
+  'Danh mục Event': CalendarDays,
   'Người dùng': Users,
   'Tổng quan báo cáo': FileBarChart2,
   'Nhân sự': Users,

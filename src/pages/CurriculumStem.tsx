@@ -14,7 +14,6 @@ import { PageHeader } from '../components/ui/page-header'
 import { SectionLoading } from '../components/ui/loading'
 import { confirmDialog } from '../components/ui/confirm-dialog'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
-import StemEventCatalogManager from '../components/StemEventCatalogManager'
 
 type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
@@ -155,8 +154,6 @@ export default function CurriculumStem() {
           </div>
         </CardContent>
       </Card>
-
-      <StemEventCatalogManager isAdmin={isAdmin && hasAccessToken()} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>

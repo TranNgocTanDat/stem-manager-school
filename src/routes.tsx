@@ -4,6 +4,7 @@ import Dashboard from './pages/Dashboard'
 import Schools from './pages/Schools'
 import CurriculumStem from './pages/CurriculumStem'
 import CurriculumDigital from './pages/CurriculumDigital'
+import CurriculumEvents from './pages/CurriculumEvents'
 import Settings from './pages/Settings'
 import StemPlan from './pages/StemPlan'
 import DigitalPlan from './pages/DigitalPlan'
@@ -39,6 +40,7 @@ export const router = createBrowserRouter([
     { path: 'schools/:id/register', element: <RegisterWizard /> },
     { path: 'curriculum/stem', element: <CurriculumStem /> },
     { path: 'curriculum/digital', element: <CurriculumDigital /> },
+    { path: 'curriculum/events', element: <CurriculumEvents /> },
     { path: 'settings', element: <Settings /> },
     { path: 'my-work', element: <MyReportWorkPage /> },
     { path: 'reports', element: <ReportWorkspace />, children: [
