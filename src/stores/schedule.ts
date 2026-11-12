@@ -205,7 +205,7 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
     const lesson = service === 'stem' ? `Khối ${i.grade}: ${i.title} (${i.periodLabel ?? '1 tiết'})` : `Khối ${i.grade}: ${i.title}`
     const noteLines = (i.note ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
       .map(line => line.replace(/^-\s*/, match => match ? '- ' : ''))
-    return [lesson, ...(noteLines.length ? ['* Lưu ý:', ...noteLines, ''] : [])]
+    return [lesson, ...(noteLines.length ? ['Lưu ý:', ...noteLines, ''] : [])]
   })
   const weekNo = row.items.find(item => item.termWeekNo)?.termWeekNo
     ?? Number(/Tuần\s+(\d+)/i.exec(row.label)?.[1] ?? 0)
@@ -238,7 +238,7 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
       const lesson = `Khối ${item.grade}: ${item.title} (${item.periodLabel ?? '1 tiết'})`
       const noteLines = (item.note ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
         .map(line => line.replace(/^-\s*/, match => match ? '- ' : ''))
-      return [lesson, ...(noteLines.length ? ['* Lưu ý:', ...noteLines, ''] : [])]
+      return [lesson, ...(noteLines.length ? ['Lưu ý:', ...noteLines, ''] : [])]
     })
     const regularItems = row.items.filter(item => !item.isEvent)
     return [
