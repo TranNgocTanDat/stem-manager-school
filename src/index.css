@@ -24,7 +24,7 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 }
-@media (prefers-color-scheme: light) {
+:root[data-report-theme="light"] {
   .report-theme {
     --primary: 224 76% 48%;
     --primary-foreground: 0 0% 100%;
@@ -145,7 +145,7 @@
 @media (prefers-reduced-motion: reduce) {
   .report-theme [data-slot="card"] { transition: none; }
 }
-@media (prefers-color-scheme: dark) {
+:root[data-report-theme="dark"] {
   .report-shell {
     color-scheme: dark;
     background-color: #0b1120;
@@ -153,6 +153,19 @@
       radial-gradient(ellipse at 84% 0%, rgb(99 102 241 / 18%), transparent 36rem),
       radial-gradient(ellipse at 0% 42%, rgb(14 116 144 / 13%), transparent 32rem),
       linear-gradient(145deg, #0b1120 0%, #111827 54%, #111827 100%);
+  }
+  .report-sidebar {
+    border-right: 1px solid rgb(148 163 184 / 14%);
+    background: linear-gradient(165deg, #111827, #172554 58%, #0f172a);
+  }
+  .report-theme {
+    --foreground: 210 40% 98%;
+    --card-foreground: 210 40% 98%;
+    --popover-foreground: 210 40% 98%;
+    --muted-foreground: 215 20% 72%;
+    --secondary-foreground: 210 40% 96%;
+    --accent-foreground: 210 40% 96%;
+    color: #e2e8f0;
   }
   .report-mobile-header {
     border-color: rgb(148 163 184 / 18%);

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigation } from 'react-router-dom'
-import { AlertTriangle, BookOpen, CalendarDays, ChevronLeft, Cpu, FileBarChart2, Gauge, House, Layers, ListChecks, MapPin, Menu, MoreHorizontal, School, Target, Users, X, ClipboardList, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BookOpen, CalendarDays, ChevronLeft, Cpu, FileBarChart2, Gauge, House, Layers, ListChecks, MapPin, Menu, MoreHorizontal, Moon, School, Sun, Target, Users, X, ClipboardList, type LucideIcon } from 'lucide-react'
 import { hasAccessToken, refreshAppData } from '../api/data'
 import { api, apiErrorMessage, clearTokens, resultOf, saveTokens } from '../api/client'
 import { useAppStore } from '../stores/useAppStore'
@@ -51,6 +51,14 @@ function NavIcon({ label }: { label: string }) {
   return <Icon aria-hidden="true" className="h-[18px] w-[18px] shrink-0" strokeWidth={1.8} />
 }
 type CurrentUser = { username?: string; email?: string; firstName?: string; lastName?: string }
+type ReportTheme = 'light' | 'dark'
+const getInitialReportTheme = (): ReportTheme => {
+  try {
+    const saved = localStorage.getItem('stem-manager-report-theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch { /* Use the device preference if storage is unavailable. */ }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
 const normalizedRoles = (user: { roles?: string[] } | null) => (user?.roles ?? []).map(role => role.replace(/^ROLE_/i, '').trim().toUpperCase())
 const hasRole = (user: { roles?: string[] } | null, role: string) => normalizedRoles(user).includes(role)
 const reportWorkOnly = (user: { roles?: string[] } | null) => hasRole(user, 'REPORT_WORK') && !hasRole(user, 'ADMIN') && !hasRole(user, 'ADMIN_SCHOOL')
@@ -76,8 +84,13 @@ export default function Layout() {
   const [busy, setBusy] = useState(false)
   const [currentUser, setCurrentUser] = useState<(CurrentUser & { roles?: string[] }) | null>(null)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [reportTheme, setReportTheme] = useState<ReportTheme>(getInitialReportTheme)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  useLayoutEffect(() => {
+    document.documentElement.dataset.reportTheme = reportTheme
+    try { localStorage.setItem('stem-manager-report-theme', reportTheme) } catch { /* Keep the in-memory choice. */ }
+  }, [reportTheme])
   const loadCurrentUser = async (): Promise<(CurrentUser & { roles?: string[] }) | null> => {
     try {
       const response = await api.get('/users/myInfo')
@@ -184,6 +197,12 @@ export default function Layout() {
             </NavLink>)}
           </div>)}
         </nav>
+        {inReportArea && <div className={`px-3 pb-2 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
+          <button type="button" title={`Chuyển sang giao diện ${reportTheme === 'dark' ? 'sáng' : 'tối'}`} aria-label={`Chuyển sang giao diện ${reportTheme === 'dark' ? 'sáng' : 'tối'}`} onClick={() => setReportTheme(theme => theme === 'dark' ? 'light' : 'dark')} className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-indigo-100 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white ${sidebarCollapsed ? 'md:justify-center md:px-0' : ''}`}>
+            {reportTheme === 'dark' ? <Sun aria-hidden="true" className="h-[18px] w-[18px] shrink-0"/> : <Moon aria-hidden="true" className="h-[18px] w-[18px] shrink-0"/>}
+            <span className={sidebarCollapsed ? 'md:hidden' : ''}>{reportTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}</span>
+          </button>
+        </div>}
         <div className={`relative border-t border-white/15 px-3 py-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
           {accountMenuOpen && <div className={`absolute bottom-full left-4 right-4 mb-2 rounded-xl border border-slate-200 bg-white p-1.5 text-slate-700 shadow-xl md:left-0 md:right-0 ${inReportArea ? 'report-account-popover' : ''}`}>
             <NavLink to="/settings" onClick={() => setAccountMenuOpen(false)} className={({ isActive }) => `block rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-red-50 font-semibold text-red-800' : 'hover:bg-slate-100'}`}>
