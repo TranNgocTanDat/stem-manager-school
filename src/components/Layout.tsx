@@ -198,9 +198,8 @@ export default function Layout() {
           </div>)}
         </nav>
         {inReportArea && <div className={`px-3 pb-2 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
-          <button type="button" title={`Chuyển sang giao diện ${reportTheme === 'dark' ? 'sáng' : 'tối'}`} aria-label={`Chuyển sang giao diện ${reportTheme === 'dark' ? 'sáng' : 'tối'}`} onClick={() => setReportTheme(theme => theme === 'dark' ? 'light' : 'dark')} className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-indigo-100 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white ${sidebarCollapsed ? 'md:justify-center md:px-0' : ''}`}>
+          <button type="button" title={`Chuyển sang giao diện ${reportTheme === 'dark' ? 'sáng' : 'tối'}`} aria-label={`Chuyển sang giao diện ${reportTheme === 'dark' ? 'sáng' : 'tối'}`} onClick={() => setReportTheme(theme => theme === 'dark' ? 'light' : 'dark')} className="flex min-h-10 w-full items-center justify-center rounded-lg px-3 py-2 text-indigo-100 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white">
             {reportTheme === 'dark' ? <Sun aria-hidden="true" className="h-[18px] w-[18px] shrink-0"/> : <Moon aria-hidden="true" className="h-[18px] w-[18px] shrink-0"/>}
-            <span className={sidebarCollapsed ? 'md:hidden' : ''}>{reportTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}</span>
           </button>
         </div>}
         <div className={`relative border-t border-white/15 px-3 py-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
