@@ -1,5 +1,6 @@
 export type ServiceType = 'STEM' | 'DIGITAL'
 export type StemProgram = 'KDI' | 'ETECH'
+export type StemBrandIdentity = 'AIG' | 'ETECH'
 export type DigitalProgram = 'KDC' | 'ETECH'
 export type StemSubject = 'TINKERING' | 'ROVER' | 'STRAWBEES' | 'ME' | 'THREE_D' | 'AI' | 'UNCODRIO' | 'RIO'
 export type SchoolLevel = 'PRIMARY' | 'MIDDLE' | 'HIGH'
@@ -12,13 +13,13 @@ export interface Region { id: string; name: string }
 export interface School { id: string; name: string; code: string; address: string; contactName: string; phone: string; level: SchoolLevel; regionId: string; createdAt: string; zaloGroupStem?: string; zaloGroupDigital?: string }
 export interface Registration {
   id: string; schoolId: string; academicYear: string
-  stem?: { program: StemProgram; programs?: StemProgram[]; grades: number[]; termStarts?: Partial<Record<TermNo, string>>; termWeeks?: Partial<Record<TermNo, TermWeeks>>; studyDay?: string }
+  stem?: { program: StemProgram; programs?: StemProgram[]; brandIdentity?: StemBrandIdentity; grades: number[]; termStarts?: Partial<Record<TermNo, string>>; termWeeks?: Partial<Record<TermNo, TermWeeks>>; studyDay?: string }
   digital?: { program: DigitalProgram; grades: number[]; startDate?: string; studyDay?: string }
 }
 
 // Các kiểu dữ liệu của danh mục chương trình học.
 export interface StemCourse { id: string; code: string; program: StemProgram; subject: StemSubject; grade?: number; module?: number; part: number }
-export interface Lesson { id: string; courseId: string; order: number; title: string; note?: string; driveImageUrl?: string }
+export interface Lesson { id: string; courseId: string; order: number; title: string; note?: string; driveImageUrl?: string; driveImageUrlAig?: string; driveImageUrlEtech?: string }
 export interface StemEventGradeLesson { id: string; eventId: string; grade: number; title: string; note?: string; driveImageUrl?: string }
 export interface StemEventTemplate { id: string; name: string; announcementIntro?: string; announcementGreeting?: string; gradeLessons: StemEventGradeLesson[] }
 export interface RegistrationStemEvent { id: string; registrationId: string; eventId: string; eventName: string; term: TermNo; eventDate: string }

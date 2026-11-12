@@ -15,12 +15,14 @@ export interface AnnouncementMatchGroup<T> {
   rows: T[]
 }
 
-const lessonSignature = (lesson: { id: string; order: number; title: string; note?: string; driveImageUrl?: string }) => ({
+const lessonSignature = (lesson: { id: string; order: number; title: string; note?: string; driveImageUrl?: string; driveImageUrlAig?: string; driveImageUrlEtech?: string }) => ({
   id: lesson.id,
   order: lesson.order,
   title: lesson.title,
   note: lesson.note?.trim() ?? '',
   driveImageUrl: lesson.driveImageUrl?.trim() ?? '',
+  driveImageUrlAig: lesson.driveImageUrlAig?.trim() ?? '',
+  driveImageUrlEtech: lesson.driveImageUrlEtech?.trim() ?? '',
 })
 
 function completePlanSignature(registration: Registration, service: ServiceKey, stemPlans: StemPlanItem[], digitalPlans: DigitalPlanItem[]) {
@@ -50,6 +52,7 @@ function completePlanSignature(registration: Registration, service: ServiceKey, 
       service,
       academicYear: registration.academicYear,
       programs: [...new Set(registration.stem.programs?.length ? registration.stem.programs : [registration.stem.program])].sort(),
+      brandIdentity: registration.stem.brandIdentity ?? 'AIG',
       grades,
       termWeeks: [1, 2, 3, 4].map(term => weeksForTerm(term as 1 | 2 | 3 | 4, registration.stem?.termWeeks)),
       plans,

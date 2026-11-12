@@ -6,7 +6,7 @@ import { STEM_PROGRAMS, DIGITAL_PROGRAMS, PROGRAM_LABEL, gradesOfLevel, levelLab
 import GradePicker from '../components/GradePicker'
 import ScheduleForm from '../components/ScheduleForm'
 import { normTerms, normalizeTermWeeks, weekStartOf, fmtDMY } from '../utils/dates'
-import type { StemProgram, DigitalProgram, Schedule, RegistrationStemEvent } from '../types'
+import type { StemProgram, StemBrandIdentity, DigitalProgram, Schedule, RegistrationStemEvent } from '../types'
 import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
@@ -37,6 +37,7 @@ export default function RegisterWizard() {
   const [useStem, setUseStem] = useState(!!existingRegistration?.stem)
   const [useDigital, setUseDigital] = useState(!!existingRegistration?.digital)
   const [stem, setStem] = useState<StemProgram>(existingRegistration?.stem?.program ?? 'KDI')
+  const [stemBrandIdentity, setStemBrandIdentity] = useState<StemBrandIdentity>(existingRegistration?.stem?.brandIdentity ?? 'AIG')
   const [digital, setDigital] = useState<DigitalProgram>(existingRegistration?.digital?.program ?? 'KDC')
   const [stemGrades, setStemGrades] = useState<number[]>(existingRegistration?.stem?.grades ?? [])
   const [digitalGrades, setDigitalGrades] = useState<number[]>(existingRegistration?.digital?.grades ?? [])
@@ -49,6 +50,7 @@ export default function RegisterWizard() {
     setUseStem(!!existingRegistration.stem)
     setUseDigital(!!existingRegistration.digital)
     setStem(existingRegistration.stem?.program ?? 'KDI')
+    setStemBrandIdentity(existingRegistration.stem?.brandIdentity ?? 'AIG')
     setDigital(existingRegistration.digital?.program ?? 'KDC')
     setStemGrades(existingRegistration.stem?.grades ?? [])
     setDigitalGrades(existingRegistration.digital?.grades ?? [])
@@ -89,7 +91,7 @@ export default function RegisterWizard() {
     const registrationData: Omit<Registration, 'id'> = {
       schoolId: school.id,
       academicYear: year.trim(),
-      ...(useStem && { stem: { program: stem, grades: stemGrades, termStarts: normTerms(sched.termStarts), termWeeks: normalizeTermWeeks(sched.termWeeks), studyDay: sched.stemStudyDay ?? 'MONDAY' } }),
+      ...(useStem && { stem: { program: stem, ...(stem === 'ETECH' && { brandIdentity: stemBrandIdentity }), grades: stemGrades, termStarts: normTerms(sched.termStarts), termWeeks: normalizeTermWeeks(sched.termWeeks), studyDay: sched.stemStudyDay ?? 'MONDAY' } }),
       ...(useDigital && { digital: { program: digital, grades: digitalGrades, startDate: sched.startDate ? weekStartOf(sched.startDate) : undefined, studyDay: sched.digitalStudyDay ?? 'MONDAY' } }),
     }
     if (editingId && existingRegistration) {
@@ -156,7 +158,9 @@ export default function RegisterWizard() {
         )}
         {step === 1 && (
           <div className="space-y-5">
-            {useStem && <div><div className="font-medium mb-2">Chương trình STEM</div>{radio('stem', STEM_PROGRAMS, stem, setStem as (v: never) => void)}</div>}
+            {useStem && <div><div className="font-medium mb-2">Chương trình STEM</div>{radio('stem', STEM_PROGRAMS, stem, setStem as (v: never) => void)}
+              {stem === 'ETECH' && <label className="mt-4 block text-sm">Bộ nhận diện thương hiệu STEM<Select className="mt-1" value={stemBrandIdentity} onChange={e => setStemBrandIdentity(e.target.value as StemBrandIdentity)}><option value="AIG">AIG</option><option value="ETECH">ETech</option></Select><span className="mt-1 block text-xs text-slate-500">Ảnh bài học trong báo bài sẽ lấy theo bộ nhận diện đã chọn.</span></label>}
+            </div>}
             {useDigital && <div><div className="font-medium mb-2">Chương trình Công dân số</div>{radio('digital', DIGITAL_PROGRAMS, digital, setDigital as (v: never) => void)}</div>}
           </div>
         )}
@@ -190,7 +194,7 @@ export default function RegisterWizard() {
         {step === 5 && (
           <ul className="text-sm space-y-1">
             <li>Trường: <b>{school.name}</b> ({levelLabel(school.level)})</li><li>Năm học: <b>{year}</b></li>
-            {useStem && <li>STEM: <b>{PROGRAM_LABEL[stem]}</b>, lớp {stemGrades.join(', ')}</li>}
+            {useStem && <li>STEM: <b>{PROGRAM_LABEL[stem]}</b>{stem === 'ETECH' && <> · Bộ nhận diện: <b>{stemBrandIdentity === 'ETECH' ? 'ETech' : 'AIG'}</b></>}, lớp {stemGrades.join(', ')}</li>}
             {useDigital && <li>Công dân số: <b>{PROGRAM_LABEL[digital]}</b>, lớp {digitalGrades.join(', ')}</li>}
             {useStem && <li>Bắt đầu STEM: <b>{sched.termStarts[1] ? fmtDMY(weekStartOf(sched.termStarts[1])) : 'chưa chọn'}</b></li>}
             {useDigital && <li>Bắt đầu Công dân số: <b>{sched.startDate ? fmtDMY(weekStartOf(sched.startDate)) : 'chưa chọn'}</b></li>}

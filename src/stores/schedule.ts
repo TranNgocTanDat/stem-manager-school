@@ -113,7 +113,7 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
             const lessonIndex = lessonWeekNo - (plan.effectiveFromWeek ?? 1)
             const lessons = scheduledStemLessonsForTerm(plan, regularSlots)
             const lesson = lessons[lessonIndex]
-            if (course && lesson) r.items.push({ grade, code: course.code, title: lesson.title, lessonNo: lesson.order, termWeekNo: calendarWeekNo, lessonWeekNo, periodLabel: periodLabelFor(lessons, lessonIndex), term: t, originalWeekStart, note: lesson.note, driveImageUrl: lesson.driveImageUrl, planItemId: plan.id, lessonId: lesson.id })
+            if (course && lesson) r.items.push({ grade, code: course.code, title: lesson.title, lessonNo: lesson.order, termWeekNo: calendarWeekNo, lessonWeekNo, periodLabel: periodLabelFor(lessons, lessonIndex), term: t, originalWeekStart, note: lesson.note, driveImageUrl: reg.stem?.brandIdentity === 'ETECH' ? (lesson.driveImageUrlEtech || lesson.driveImageUrl || lesson.driveImageUrlAig) : (lesson.driveImageUrlAig || lesson.driveImageUrl), planItemId: plan.id, lessonId: lesson.id })
           }
           lessonWeekNo++
         }

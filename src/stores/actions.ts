@@ -69,7 +69,7 @@ const syncLessonProgress = async (planType: 'STEM' | 'DIGITAL', planItemId: stri
 }
 const registrationPayload = (r: Registration) => ({
   schoolId: r.schoolId, academicYear: r.academicYear,
-  stem: r.stem ? { program: r.stem.program, grades: r.stem.grades, term1Start: r.stem.termStarts?.[1], term2Start: r.stem.termStarts?.[2], term3Start: r.stem.termStarts?.[3], term4Start: r.stem.termStarts?.[4], termWeeks: normalizeTermWeeks(r.stem.termWeeks), studyDay: r.stem.studyDay } : null,
+  stem: r.stem ? { program: r.stem.program, brandIdentity: r.stem.program === 'ETECH' ? (r.stem.brandIdentity ?? 'AIG') : undefined, grades: r.stem.grades, term1Start: r.stem.termStarts?.[1], term2Start: r.stem.termStarts?.[2], term3Start: r.stem.termStarts?.[3], term4Start: r.stem.termStarts?.[4], termWeeks: normalizeTermWeeks(r.stem.termWeeks), studyDay: r.stem.studyDay } : null,
   digital: r.digital ? { program: r.digital.program, grades: r.digital.grades, startDate: r.digital.startDate, studyDay: r.digital.studyDay } : null,
 })
 

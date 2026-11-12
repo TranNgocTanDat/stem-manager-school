@@ -13,7 +13,7 @@ export async function fetchAppData(): Promise<DB> {
   ])
   const remoteStem = resultOf<Row[]>(stemCatalogRes.data) ?? []
   stemCourses.splice(0, stemCourses.length, ...remoteStem.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
-  stemLessons.splice(0, stemLessons.length, ...remoteStem.flatMap(x => (x.lessons ?? []).map((l:Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined }))))
+  stemLessons.splice(0, stemLessons.length, ...remoteStem.flatMap(x => (x.lessons ?? []).map((l:Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined, driveImageUrlAig: l.driveImageUrlAig ?? undefined, driveImageUrlEtech: l.driveImageUrlEtech ?? undefined }))))
   const eventTemplates: StemEventTemplate[] = (resultOf<Row[]>(eventTemplateRes.data) ?? []).map(event => ({ id: String(event.id), name: event.name, announcementIntro: event.announcementIntro ?? undefined, announcementGreeting: event.announcementGreeting ?? undefined, gradeLessons: (event.gradeLessons ?? []).map((lesson: Row) => ({ id: String(lesson.id), eventId: String(lesson.eventId), grade: Number(lesson.grade), title: lesson.title, note: lesson.note ?? undefined, driveImageUrl: lesson.driveImageUrl ?? undefined })) }))
   stemEventTemplates.splice(0, stemEventTemplates.length, ...eventTemplates)
   const eventAssignments: RegistrationStemEvent[] = (resultOf<Row[]>(eventAssignmentsRes.data) ?? []).map(event => ({ id: String(event.id), registrationId: String(event.registrationId), eventId: String(event.eventId), eventName: event.eventName, term: Number(event.term) as RegistrationStemEvent['term'], eventDate: String(event.eventDate) }))
@@ -27,7 +27,7 @@ export async function fetchAppData(): Promise<DB> {
   const regions: Region[] = (resultOf<Row[]>(regionRes.data) ?? []).map(x => ({ id: String(x.id), name: x.name }))
   const registrations: Registration[] = (resultOf<Row[]>(registrationRes.data) ?? []).map(x => ({
     id: String(x.id), schoolId: String(x.schoolId), academicYear: x.academicYear,
-    stem: x.stem ? { program: x.stem.program, grades: x.stem.grades ?? [], studyDay: x.stem.studyDay, termStarts: x.stem.termStarts ?? {}, termWeeks: normalizeTermWeeks(x.stem.termWeeks) } : undefined,
+    stem: x.stem ? { program: x.stem.program, brandIdentity: x.stem.brandIdentity ?? (x.stem.program === 'ETECH' ? 'AIG' : undefined), grades: x.stem.grades ?? [], studyDay: x.stem.studyDay, termStarts: x.stem.termStarts ?? {}, termWeeks: normalizeTermWeeks(x.stem.termWeeks) } : undefined,
     digital: x.digital ? { program: x.digital.program, grades: x.digital.grades ?? [], studyDay: x.digital.studyDay, startDate: x.digital.startDate } : undefined,
   }))
   const stemPlans: StemPlanItem[] = (resultOf<Row[]>(stemPlansRes.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId, effectiveFromWeek: Number(p.effectiveFromWeek ?? 1), changeNote: p.changeNote ?? undefined, isVersion: !!p.version, lessonOrder: Array.isArray(p.lessonOrder) ? p.lessonOrder.map(String) : [] }))
@@ -49,7 +49,7 @@ export async function refreshStemCatalog() {
   const response = await api.get('/curriculum/stem')
   const remote = resultOf<Row[]>(response.data) ?? []
   stemCourses.splice(0, stemCourses.length, ...remote.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
-  stemLessons.splice(0, stemLessons.length, ...remote.flatMap(x => (x.lessons ?? []).map((l: Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined }))))
+  stemLessons.splice(0, stemLessons.length, ...remote.flatMap(x => (x.lessons ?? []).map((l: Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined, driveImageUrlAig: l.driveImageUrlAig ?? undefined, driveImageUrlEtech: l.driveImageUrlEtech ?? undefined }))))
   return remote
 }
 

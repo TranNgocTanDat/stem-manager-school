@@ -15,9 +15,9 @@ import { SectionLoading } from '../components/ui/loading'
 import { confirmDialog } from '../components/ui/confirm-dialog'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
 
-type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string}[]}
+type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string;driveImageUrlAig?:string;driveImageUrlEtech?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
-type LessonDraft = {id?:string;courseId:string;order:string;title:string;note:string;driveImageUrl:string}
+type LessonDraft = {id?:string;courseId:string;order:string;title:string;note:string;driveImageUrlAig:string;driveImageUrlEtech:string}
 
 export default function CurriculumStem() {
   const [program, setProgram] = useState<StemProgram>('KDI')
@@ -71,7 +71,8 @@ export default function CurriculumStem() {
   const saveLesson = async (event: FormEvent) => {
     event.preventDefault(); if (!lessonDraft) return
     setBusy(true); setError('')
-    const payload = { order: Number(lessonDraft.order), title: lessonDraft.title.trim(), note: lessonDraft.note.trim(), driveImageUrl: lessonDraft.driveImageUrl.trim() }
+    const aigImageUrl = lessonDraft.driveImageUrlAig.trim()
+    const payload = { order: Number(lessonDraft.order), title: lessonDraft.title.trim(), note: lessonDraft.note.trim(), driveImageUrl: aigImageUrl, driveImageUrlAig: aigImageUrl, driveImageUrlEtech: lessonDraft.driveImageUrlEtech.trim() }
     try {
       if (lessonDraft.id) await api.patch(`/curriculum/stem/lessons/${lessonDraft.id}`, payload)
       else await api.post(`/curriculum/stem/courses/${lessonDraft.courseId}/lessons`, [payload])
@@ -112,8 +113,8 @@ export default function CurriculumStem() {
       })()
     : apiCourses.filter(c => c.program === program && c.subject === subject && (grade === undefined || c.grade == null || c.grade === grade))
   const lessonCount = visibleCourses.reduce((total, course) => total + course.lessons.length, 0)
-  const startAddLesson = (course:CourseRow) => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...course.lessons.map(l => l.order)) + 1), title: '', note: '', driveImageUrl: '' })
-  const startEditLesson = (courseId:string, lesson:CourseRow['lessons'][number]) => setLessonDraft({ id: lesson.id, courseId, order: String(lesson.order), title: lesson.title, note: lesson.note ?? '', driveImageUrl: lesson.driveImageUrl ?? '' })
+  const startAddLesson = (course:CourseRow) => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...course.lessons.map(l => l.order)) + 1), title: '', note: '', driveImageUrlAig: '', driveImageUrlEtech: '' })
+  const startEditLesson = (courseId:string, lesson:CourseRow['lessons'][number]) => setLessonDraft({ id: lesson.id, courseId, order: String(lesson.order), title: lesson.title, note: lesson.note ?? '', driveImageUrlAig: lesson.driveImageUrlAig ?? lesson.driveImageUrl ?? '', driveImageUrlEtech: lesson.driveImageUrlEtech ?? '' })
 
   return (
     <div className="space-y-5">
@@ -185,9 +186,10 @@ export default function CurriculumStem() {
                   <span className="row-span-2 shrink-0 font-semibold tabular-nums text-red-700">{lesson.order}.</span>
                   <span className="min-w-0 text-slate-700">{lesson.title}</span>
                   {isAdmin && hasAccessToken() && <span className="flex items-center gap-1"> <Button size="sm" variant="ghost" disabled={busy} onClick={() => startEditLesson(course.id, lesson)}>Sửa</Button><Button size="sm" variant="ghost" className="text-red-700" loading={deletingId === lesson.id} loadingText="Đang xóa…" onClick={() => void deleteLesson(lesson)}>Xóa</Button></span>}
-                  {(lesson.note || lesson.driveImageUrl) && <span className="col-start-2 min-w-0 space-y-1 text-xs text-slate-500">
+                  {(lesson.note || lesson.driveImageUrlAig || lesson.driveImageUrlEtech || lesson.driveImageUrl) && <span className="col-start-2 min-w-0 space-y-1 text-xs text-slate-500">
                     {lesson.note && <span className="block">Lưu ý: {lesson.note}</span>}
-                    {lesson.driveImageUrl && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrl} target="_blank" rel="noreferrer">Mở hình ảnh Drive</a>}
+                    {(lesson.driveImageUrlAig || lesson.driveImageUrl) && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrlAig || lesson.driveImageUrl} target="_blank" rel="noreferrer">Mở ảnh AIG</a>}
+                    {lesson.driveImageUrlEtech && <a className="block truncate text-red-700 hover:underline" href={lesson.driveImageUrlEtech} target="_blank" rel="noreferrer">Mở ảnh ETECH</a>}
                   </span>}
                 </li>)}
               </ol>
@@ -211,7 +213,8 @@ export default function CurriculumStem() {
         <label className="block text-sm">Thứ tự bài<Input className="mt-1" type="number" min={1} required disabled={!!lessonDraft.id} value={lessonDraft.order} onChange={e=>setLessonDraft({...lessonDraft,order:e.target.value})}/></label>
         <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={lessonDraft.title} onChange={e=>setLessonDraft({...lessonDraft,title:e.target.value})}/></label>
         <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} placeholder="Hướng dẫn hoặc lưu ý khi triển khai bài học" value={lessonDraft.note} onChange={e=>setLessonDraft({...lessonDraft,note:e.target.value})}/><span className="mt-1 block text-xs text-slate-500">Mỗi dòng bắt đầu bằng “-” sẽ thành một gạch đầu dòng trong thông báo.</span></label>
-        <label className="block text-sm">Link Drive hình ảnh (không bắt buộc)<Input className="mt-1" type="url" maxLength={2048} placeholder="https://drive.google.com/..." value={lessonDraft.driveImageUrl} onChange={e=>setLessonDraft({...lessonDraft,driveImageUrl:e.target.value})}/></label>
+        <label className="block text-sm">Link Drive hình ảnh bộ nhận diện AIG<Input className="mt-1" type="url" maxLength={2048} placeholder="https://drive.google.com/..." value={lessonDraft.driveImageUrlAig} onChange={e=>setLessonDraft({...lessonDraft,driveImageUrlAig:e.target.value})}/><span className="mt-1 block text-xs text-slate-500">Link ảnh cũ đã được chuyển sang ô AIG.</span></label>
+        <label className="block text-sm">Link Drive hình ảnh bộ nhận diện ETECH<Input className="mt-1" type="url" maxLength={2048} placeholder="https://drive.google.com/..." value={lessonDraft.driveImageUrlEtech} onChange={e=>setLessonDraft({...lessonDraft,driveImageUrlEtech:e.target.value})}/></label>
         {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setLessonDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">{lessonDraft.id?'Lưu thay đổi':'Thêm bài'}</Button></div>
       </form></div>}
     </div>
