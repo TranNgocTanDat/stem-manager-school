@@ -25,7 +25,7 @@ type QueueEntry = {
 
 const entryKey = (row: TaskRow) => JSON.stringify([row.reg.id, row.service, row.week.weekStart])
 const statusLabel: Record<QueueStatus, string> = {
-  queued: 'Chờ xử lý', processing: 'Đang chạy', awaitingGroup: 'Chờ chọn đúng nhóm', pasted: 'Đã dán · chưa gửi', partial: 'Đã dán một phần',
+  queued: 'Chờ xử lý', processing: 'Đang chạy', awaitingGroup: 'Cần chọn nhóm thủ công', pasted: 'Đã dán · chưa gửi', partial: 'Đã dán một phần',
   reported: 'Đã gửi · đã ghi nhận', failed: 'Lỗi', unknown: 'Cần kiểm tra Zalo', stopped: 'Chưa chạy',
 }
 const statusClass: Record<QueueStatus, string> = {
@@ -147,7 +147,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
           break
         }
         const item = pending[index]
-        updateEntry(item.key, { status: 'processing', detail: 'Tool đang tìm nhóm Zalo. Bạn sẽ chọn đúng cuộc trò chuyện trước khi nội dung được dán.' })
+        updateEntry(item.key, { status: 'processing', detail: 'Tool đang dò tên nhóm đã lưu; nếu tìm được đúng một kết quả và xác minh được cuộc trò chuyện, tool sẽ tự mở nhóm rồi dán.' })
         let handoff: ZaloDraftHandoff
         try {
           // Use item.message (frozen at queue-build time) so payload is consistent with confirmReported.
@@ -243,7 +243,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
   >
     <div className="space-y-4">
       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm leading-5 text-amber-900">
-        Giữ trang này mở trong khi chạy. Với mỗi lượt, hãy chọn đúng cuộc trò chuyện theo tên trường trong Zalo rồi xác nhận dán; tool sẽ chỉ dán, không gửi. Tự kiểm tra và gửi từng tin trong Zalo trước khi chọn "Đã gửi · ghi nhận".
+        Giữ trang này mở trong khi chạy. Tool tự mở và dán khi tìm được một nhóm trùng tên chính xác; nếu kết quả mơ hồ hoặc không xác minh được tên cuộc trò chuyện, lượt đó sẽ dừng để bạn chọn thủ công. Tool chỉ dán, không gửi. Tự kiểm tra và gửi từng tin trong Zalo trước khi chọn "Đã gửi · ghi nhận".
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

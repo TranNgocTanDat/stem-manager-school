@@ -4,7 +4,7 @@
 
 Người dùng cài STEM Manager Tool Zalo, mở ứng dụng, bấm Chạy tool và để ứng dụng chạy trong lúc dùng website. Python được đóng gói bên trong bản cài; người dùng không cần cài Python. Zalo PC vẫn cần được cài và đăng nhập riêng.
 
-Ứng dụng mở dịch vụ local tại http://127.0.0.1:17381. Website STEM Manager trên cùng máy gửi bản nháp đến dịch vụ này. Tool tìm nhóm đã ghép với trường, mở nhóm và dán thông báo cùng ảnh vào ô soạn tin. Người dùng tự kiểm tra và nhấn gửi.
+Ứng dụng mở dịch vụ local tại http://127.0.0.1:17381. Website STEM Manager trên cùng máy gửi bản nháp đến dịch vụ này. Trên Windows, tool tìm tên nhóm đã lưu, đọc kết quả qua Windows UI Automation và tự mở/dán khi có đúng một nhóm trùng tên, đồng thời xác minh tên ở phần tiêu đề cuộc trò chuyện. Nếu không đọc được, không có kết quả chính xác hoặc có nhiều kết quả trùng tên, tool dừng trước khi dán và yêu cầu chọn thủ công. Tool không bao giờ tự gửi tin; người dùng kiểm tra nội dung/ảnh rồi tự nhấn gửi.
 
 ## Chạy trực tiếp khi phát triển
 

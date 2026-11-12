@@ -155,7 +155,7 @@ export default function Announcements() {
       setToolDraftUrl(handoff.url)
       if (handoff.needsGroupSelection && handoff.draftId) {
         setPendingGroup({ draftId: handoff.draftId, groupName: handoff.groupName || '' })
-        setToolStatus(`Zalo đang tìm “${handoff.groupName || 'nhóm đã cấu hình'}”. Hãy chọn đúng tên trường trong Zalo, kiểm tra tiêu đề cuộc trò chuyện rồi xác nhận để dán.`)
+        setToolStatus(handoff.message)
       } else if (handoff.prepared) setToolStatus(`${handoff.message} Kiểm tra đúng nhóm và nội dung rồi tự nhấn gửi.`)
       else setToolError(handoff.message)
     } catch (error) {
@@ -504,7 +504,7 @@ export default function Announcements() {
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={async () => { if (await announcementActions.unmark(selected.announcement!.key)) setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}
             {!selected.announcement && pendingGroup && <Button loading={sendingToTool} loadingText="Đang dán…" disabled={sendingToTool} onClick={() => void confirmSelectedGroup()}>Đã chọn đúng nhóm · dán nội dung</Button>}
-            {!selected.announcement && !pendingGroup && <Button variant="outline" loading={sendingToTool} loadingText="Đang chuẩn bị Zalo…" disabled={sendingToTool} onClick={() => void prepareZaloDraft()}>Mở Zalo để chọn nhóm</Button>}
+            {!selected.announcement && !pendingGroup && <Button variant="outline" loading={sendingToTool} loadingText="Đang tìm nhóm và dán…" disabled={sendingToTool} onClick={() => void prepareZaloDraft()}>Tự tìm nhóm và dán vào Zalo</Button>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>
             {!selected.announcement && <Button loading={marking} loadingText="Đang báo…" onClick={() => void mark()}>Đã báo</Button>}
             <Button variant="outline" onClick={() => setSelected(null)}>Đóng</Button>

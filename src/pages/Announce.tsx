@@ -44,7 +44,7 @@ function AnnounceModal({ title, message, items, ann, school, service, program, a
       setToolDraftUrl(handoff.url)
       if (handoff.needsGroupSelection && handoff.draftId) {
         setPendingGroup({ draftId: handoff.draftId, groupName: handoff.groupName || '' })
-        setToolStatus(`Zalo đang tìm “${handoff.groupName || 'nhóm đã cấu hình'}”. Hãy chọn đúng tên trường trong Zalo, kiểm tra tiêu đề cuộc trò chuyện rồi xác nhận để dán.`)
+        setToolStatus(handoff.message)
       } else if (handoff.prepared) setToolStatus(`${handoff.message} Kiểm tra đúng nhóm và nội dung rồi tự nhấn gửi.`)
       else setToolError(handoff.message)
     } catch (error) {
@@ -101,7 +101,7 @@ function AnnounceModal({ title, message, items, ann, school, service, program, a
           <div className="flex gap-2 items-center">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             {!ann && pendingGroup && <Button loading={sendingToTool} loadingText="Đang dán…" disabled={sendingToTool || submitting !== null} onClick={() => void confirmSelectedGroup()}>Đã chọn đúng nhóm · dán nội dung</Button>}
-            {!ann && !pendingGroup && <Button variant="outline" loading={sendingToTool} loadingText="Đang chuẩn bị Zalo…" disabled={sendingToTool || submitting !== null} onClick={() => void prepareZaloDraft()}>Mở Zalo để chọn nhóm</Button>}
+            {!ann && !pendingGroup && <Button variant="outline" loading={sendingToTool} loadingText="Đang tìm nhóm và dán…" disabled={sendingToTool || submitting !== null} onClick={() => void prepareZaloDraft()}>Tự tìm nhóm và dán vào Zalo</Button>}
             <Button variant="outline" onClick={copy}>Sao chép</Button>
             {!ann && <Button loading={submitting === 'mark'} loadingText="Đang báo…" disabled={submitting !== null} onClick={() => void mark()}>Đã báo</Button>}
             <Button variant="outline" onClick={onClose}>Đóng</Button>

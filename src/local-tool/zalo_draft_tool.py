@@ -577,8 +577,255 @@ def _click_zalo_search(hwnd):
     user32.mouse_event(0x0004, 0, 0, 0, 0)
 
 
-def _search_zalo_windows(group_name: str) -> None:
-    """Search for a group and leave its results visible for the user to choose."""
+def _run_zalo_uia_script(script: str, timeout: float = 8) -> dict:
+    """Run a small Windows UI Automation query without adding Python dependencies."""
+    powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+    if not powershell.is_file():
+        return {"state": "unavailable", "detail": "Không tìm thấy Windows PowerShell để đọc giao diện Zalo."}
+    encoded_script = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    try:
+        result = subprocess.run(
+            [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.TimeoutExpired:
+        return {"state": "unavailable", "detail": "Đọc danh sách nhóm trong Zalo quá thời gian."}
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip().splitlines()
+        return {"state": "unavailable", "detail": detail[-1] if detail else "Windows không đọc được danh sách nhóm Zalo."}
+    try:
+        return json.loads(result.stdout.strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError):
+        return {"state": "unavailable", "detail": "Zalo không trả về dữ liệu giao diện có thể kiểm tra."}
+
+
+def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
+    """Open only one exact, actionable group result exposed by Zalo's UIA tree."""
+    target = base64.b64encode(group_name.encode("utf-8")).decode("ascii")
+    script = f"""
+$ErrorActionPreference = 'Stop'
+try {{
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{target}'))
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{int(hwnd)})
+    if ($null -eq $window) {{ throw 'Không truy cập được cửa sổ Zalo.' }}
+    $root = $window.Current.BoundingRectangle
+    $condition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::NameProperty, $target)
+    $previousSignature = $null
+    $stableReads = 0
+    $unique = @()
+    for ($attempt = 0; $attempt -lt 4; $attempt++) {{
+        $elements = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        $candidates = @()
+        foreach ($element in $elements) {{
+            try {{
+                $current = $element.Current
+                if ($current.IsOffscreen) {{ continue }}
+                $rect = $current.BoundingRectangle
+                if ($rect.IsEmpty -or $rect.Width -lt 12 -or $rect.Height -lt 12) {{ continue }}
+                $centerX = $rect.X + ($rect.Width / 2)
+                $centerY = $rect.Y + ($rect.Height / 2)
+                if ($centerX -gt ($root.X + $root.Width * 0.55) -or $centerY -lt ($root.Y + $root.Height * 0.07) -or $centerY -gt ($root.Y + $root.Height * 0.92)) {{ continue }}
+                $invoke = $null
+                $canInvoke = $element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)
+                $selection = $null
+                $canSelect = $element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)
+                if (-not $canInvoke -and -not $canSelect) {{ continue }}
+                $candidates += [pscustomobject]@{{ Element = $element; Invoke = $invoke; CanInvoke = $canInvoke; X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height }}
+            }} catch {{ }}
+        }}
+        $unique = @()
+        foreach ($candidate in ($candidates | Sort-Object @{{ Expression = {{ $_.Width * $_.Height }}; Descending = $true }})) {{
+            $sameRow = $false
+            foreach ($existing in $unique) {{
+                $overlapX = [Math]::Max(0, [Math]::Min($candidate.X + $candidate.Width, $existing.X + $existing.Width) - [Math]::Max($candidate.X, $existing.X))
+                $overlapY = [Math]::Max(0, [Math]::Min($candidate.Y + $candidate.Height, $existing.Y + $existing.Height) - [Math]::Max($candidate.Y, $existing.Y))
+                $smallerArea = [Math]::Min($candidate.Width * $candidate.Height, $existing.Width * $existing.Height)
+                if ($smallerArea -gt 0 -and ($overlapX * $overlapY / $smallerArea) -ge 0.8) {{ $sameRow = $true; break }}
+            }}
+            if (-not $sameRow) {{ $unique += $candidate }}
+        }}
+        if ($unique.Count -eq 0) {{
+            # Some Zalo builds expose the whole search panel as one Document rather than separate row controls.
+            $textCondition = New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                [System.Windows.Automation.ControlType]::Document)
+            $documents = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition)
+            $textCandidates = @()
+            foreach ($document in $documents) {{
+                try {{
+                    $textPattern = $null
+                    if (-not $document.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$textPattern)) {{ continue }}
+                    $searchRange = $textPattern.DocumentRange.Clone()
+                    for ($textAttempt = 0; $textAttempt -lt 30; $textAttempt++) {{
+                        $found = $searchRange.FindText($target, $false, $false)
+                        if ($null -eq $found) {{ break }}
+                        $beforeRange = $textPattern.DocumentRange.Clone()
+                        $beforeRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::End, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::Start)
+                        $afterRange = $textPattern.DocumentRange.Clone()
+                        $afterRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
+                        $linePrefix = [regex]::Split($beforeRange.GetText(-1), '[\r\n]')[-1]
+                        $lineSuffix = [regex]::Split($afterRange.GetText(-1), '[\r\n]')[0]
+                        $lineText = (($linePrefix + $target + $lineSuffix) -replace [char]0x00A0, ' ').Trim()
+                        $normalizedTarget = ($target -replace [char]0x00A0, ' ').Trim()
+                        if ($lineText -ceq $normalizedTarget) {{
+                            $rectangles = $found.GetBoundingRectangles()
+                            for ($rectIndex = 0; $rectIndex + 3 -lt $rectangles.Length; $rectIndex += 4) {{
+                                $x = [double]$rectangles[$rectIndex]
+                                $y = [double]$rectangles[$rectIndex + 1]
+                                $width = [double]$rectangles[$rectIndex + 2]
+                                $height = [double]$rectangles[$rectIndex + 3]
+                                $centerX = $x + ($width / 2)
+                                $centerY = $y + ($height / 2)
+                                # Ignore the search query at the top and matches in the open conversation pane.
+                                if ($width -lt 12 -or $height -lt 8 -or $centerX -gt ($root.X + $root.Width * 0.55) -or $centerY -lt ($root.Y + $root.Height * 0.18) -or $centerY -gt ($root.Y + $root.Height * 0.92)) {{ continue }}
+                                $textCandidates += [pscustomobject]@{{ Element = $null; Invoke = $null; CanInvoke = $false; X = $x; Y = $y; Width = $width; Height = $height }}
+                            }}
+                        }}
+                        $searchRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
+                    }}
+                }} catch {{ }}
+            }}
+            $unique = @()
+            foreach ($candidate in $textCandidates) {{
+                $sameRow = $false
+                foreach ($existing in $unique) {{
+                    $overlapX = [Math]::Max(0, [Math]::Min($candidate.X + $candidate.Width, $existing.X + $existing.Width) - [Math]::Max($candidate.X, $existing.X))
+                    $overlapY = [Math]::Max(0, [Math]::Min($candidate.Y + $candidate.Height, $existing.Y + $existing.Height) - [Math]::Max($candidate.Y, $existing.Y))
+                    $smallerArea = [Math]::Min($candidate.Width * $candidate.Height, $existing.Width * $existing.Height)
+                    if ($smallerArea -gt 0 -and ($overlapX * $overlapY / $smallerArea) -ge 0.8) {{ $sameRow = $true; break }}
+                }}
+                if (-not $sameRow) {{ $unique += $candidate }}
+            }}
+        }}
+        $signature = (@($unique | Sort-Object Y,X | ForEach-Object {{ '{{0:F0}},{{1:F0}},{{2:F0}},{{3:F0}}' -f $_.X,$_.Y,$_.Width,$_.Height }}) -join ';')
+        if ($signature -and $signature -eq $previousSignature) {{ $stableReads++ }} else {{ $stableReads = 1 }}
+        $previousSignature = $signature
+        if ($stableReads -ge 2) {{ break }}
+        Start-Sleep -Milliseconds 250
+    }}
+    if ($unique.Count -ne 1) {{
+        $state = if ($unique.Count -eq 0) {{ 'no-exact-result' }} else {{ 'ambiguous' }}
+        [pscustomobject]@{{ state = $state; count = $unique.Count }} | ConvertTo-Json -Compress
+        exit 0
+    }}
+    $match = $unique[0]
+    if ($match.CanInvoke) {{
+        $match.Invoke.Invoke()
+        $action = 'invoked'
+    }} else {{
+        $action = 'click'
+    }}
+    [pscustomobject]@{{ state = 'opened'; action = $action; x = $match.X; y = $match.Y; width = $match.Width; height = $match.Height; count = 1 }} | ConvertTo-Json -Compress
+}} catch {{
+    [pscustomobject]@{{ state = 'unavailable'; detail = $_.Exception.Message }} | ConvertTo-Json -Compress
+}}
+"""
+    return _run_zalo_uia_script(script)
+
+
+def _zalo_chat_header_matches(hwnd, group_name: str) -> bool:
+    """Confirm the opened conversation shows the full expected name in its header area."""
+    target = base64.b64encode(group_name.encode("utf-8")).decode("ascii")
+    script = f"""
+$ErrorActionPreference = 'Stop'
+try {{
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{target}'))
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{int(hwnd)})
+    if ($null -eq $window) {{ throw 'Không truy cập được cửa sổ Zalo.' }}
+    $root = $window.Current.BoundingRectangle
+    $condition = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::NameProperty, $target)
+    $elements = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    $verified = $false
+    foreach ($element in $elements) {{
+        try {{
+            $current = $element.Current
+            $rect = $current.BoundingRectangle
+            if (-not $current.IsOffscreen -and -not $rect.IsEmpty -and $rect.X -gt ($root.X + $root.Width * 0.25) -and $rect.Y -lt ($root.Y + $root.Height * 0.24)) {{ $verified = $true; break }}
+        }} catch {{ }}
+    }}
+    if (-not $verified) {{
+        $textCondition = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+            [System.Windows.Automation.ControlType]::Document)
+        $documents = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition)
+        $headerTargets = @($target)
+        $characters = $target.ToCharArray()
+        for ($charIndex = 0; $charIndex -lt $characters.Length; $charIndex++) {{
+            if ($characters[$charIndex] -eq ' ') {{
+                $variant = $target.ToCharArray()
+                $variant[$charIndex] = [char]0x00A0
+                $headerTargets += -join $variant
+            }}
+        }}
+        $headerTargets += $target.Replace(' ', [string][char]0x00A0)
+        foreach ($document in $documents) {{
+            try {{
+                $textPattern = $null
+                if (-not $document.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$textPattern)) {{ continue }}
+                foreach ($headerTarget in ($headerTargets | Select-Object -Unique)) {{
+                    $searchRange = $textPattern.DocumentRange.Clone()
+                    for ($textAttempt = 0; $textAttempt -lt 30; $textAttempt++) {{
+                        $found = $searchRange.FindText($headerTarget, $false, $false)
+                        if ($null -eq $found) {{ break }}
+                        $beforeRange = $textPattern.DocumentRange.Clone()
+                        $beforeRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::End, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::Start)
+                        $afterRange = $textPattern.DocumentRange.Clone()
+                        $afterRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
+                        $linePrefix = [regex]::Split($beforeRange.GetText(-1), '[\r\n]')[-1]
+                        $lineSuffix = [regex]::Split($afterRange.GetText(-1), '[\r\n]')[0]
+                        $lineText = (($linePrefix + $headerTarget + $lineSuffix) -replace [char]0x00A0, ' ').Trim()
+                        $normalizedTarget = ($target -replace [char]0x00A0, ' ').Trim()
+                        if ($lineText -ceq $normalizedTarget) {{
+                            $rectangles = $found.GetBoundingRectangles()
+                            for ($rectIndex = 0; $rectIndex + 3 -lt $rectangles.Length; $rectIndex += 4) {{
+                                $x = [double]$rectangles[$rectIndex]
+                                $y = [double]$rectangles[$rectIndex + 1]
+                                if ($x -gt ($root.X + $root.Width * 0.25) -and $y -lt ($root.Y + $root.Height * 0.24)) {{ $verified = $true; break }}
+                            }}
+                        }}
+                        if ($verified) {{ break }}
+                        $searchRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
+                    }}
+                    if ($verified) {{ break }}
+                }}
+                if ($verified) {{ break }}
+            }} catch {{ }}
+        }}
+    }}
+    $state = if ($verified) {{ 'verified' }} else {{ 'unverified' }}
+    [pscustomobject]@{{ state = $state }} | ConvertTo-Json -Compress
+}} catch {{
+    [pscustomobject]@{{ state = 'unverified'; detail = $_.Exception.Message }} | ConvertTo-Json -Compress
+}}
+"""
+    return _run_zalo_uia_script(script).get("state") == "verified"
+
+
+def _click_zalo_search_result(hwnd, result: dict) -> None:
+    """Open the sole exact result at its UI Automation bounds when it has no Invoke pattern."""
+    user32 = _windows_user32()
+    _ensure_zalo_foreground(hwnd)
+    x = int(float(result["x"]) + float(result["width"]) / 2)
+    y = int(float(result["y"]) + float(result["height"]) / 2)
+    if not user32.SetCursorPos(x, y):
+        raise RuntimeError("Không thể đưa con trỏ vào kết quả nhóm Zalo đã khớp.")
+    user32.mouse_event(0x0002, 0, 0, 0, 0)
+    user32.mouse_event(0x0004, 0, 0, 0, 0)
+
+
+def _search_zalo_windows(group_name: str):
+    """Search for the saved group name without opening an unverified result."""
     hwnd = _find_zalo_window()
     _activate_zalo_window(hwnd)
     time.sleep(0.25)
@@ -587,14 +834,14 @@ def _search_zalo_windows(group_name: str) -> None:
     _press_combo(0x11, 0x41, target_hwnd=hwnd)  # Ctrl+A in the search field
     _paste_unicode(group_name, target_hwnd=hwnd)
     time.sleep(0.9)
-    # Do not press Enter: Zalo may rank a similarly named group first.
+    return hwnd
 
 
-def _paste_windows_draft_to_current_chat(draft: dict) -> tuple[int, int, list[str]]:
+def _paste_windows_draft_to_current_chat(draft: dict, target_hwnd=None) -> tuple[int, int, list[str]]:
     """Paste into the currently selected Zalo chat; never sends the message."""
     with tempfile.TemporaryDirectory(prefix="stem-zalo-images-") as temp_directory:
         image_files, image_failures, total_images = _download_draft_images(draft, Path(temp_directory))
-        hwnd = _find_zalo_window()
+        hwnd = target_hwnd or _find_zalo_window()
         user32 = _windows_user32()
         _activate_zalo_window(hwnd)
         time.sleep(0.2)
@@ -686,9 +933,9 @@ PAGE = r'''<!doctype html>
 <main class="wrap"><div class="grid"><aside class="panel"><h2 style="margin-top:0">Bản nháp đã nhận</h2><div id="queue" class="queue"></div><p id="queue-empty" class="muted">Chưa có bản nháp nào trên máy này.</p><p class="muted" style="margin-top:14px">Tool lưu tối đa 100 bản nháp gần nhất trên máy này, kể cả khi khởi động lại.</p></aside>
 <section class="panel"><div id="draft-empty" class="empty">Chọn một bản nháp để xem nội dung. Hãy gửi bản nháp từ màn hình báo bài trên website.</div><div id="draft" hidden>
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><h1 id="school"></h1><div id="meta" class="muted"></div></div><span id="service" class="tag"></span></div>
-<h2>Nhóm Zalo nhận thông báo</h2><label id="group-label" for="group">Tên nhóm chính xác cho chương trình</label><input id="group" placeholder="Nhập đúng tên nhóm Zalo của chương trình"><div id="legacy-group-note" class="muted"></div><div class="actions"><button id="save-group" class="secondary">Lưu nhóm cho chương trình</button><button id="open-zalo">Tìm nhóm trong Zalo</button><button id="confirm-group" class="secondary" hidden>Tôi đã chọn đúng nhóm · dán nội dung</button></div>
+<h2>Nhóm Zalo nhận thông báo</h2><label id="group-label" for="group">Tên nhóm chính xác cho chương trình</label><input id="group" placeholder="Nhập đúng tên nhóm Zalo của chương trình"><div id="legacy-group-note" class="muted"></div><div class="actions"><button id="save-group" class="secondary">Lưu nhóm cho chương trình</button><button id="open-zalo">Tự tìm nhóm và dán</button><button id="confirm-group" class="secondary" hidden>Tôi đã chọn đúng nhóm · dán nội dung</button></div>
 <label for="message">Nội dung bản nháp · có thể chỉnh trước khi sao chép</label><textarea id="message"></textarea><div class="actions"><button id="copy-message">Sao chép nội dung</button><button id="copy-group" class="secondary">Sao chép tên nhóm</button></div>
-<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Tool tải ảnh từ link Drive có quyền xem công khai, dán nội dung và ảnh vào ô tin nhắn rồi dừng lại. Hãy kiểm tra đúng nhóm, nội dung và ảnh trong Zalo Desktop rồi tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
+<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Tool tự mở nhóm nếu tìm được duy nhất một kết quả trùng tên chính xác và xác minh được tiêu đề; nếu không chắc, tool dừng để bạn chọn thủ công. Sau khi xác định nhóm, tool tải ảnh Drive có quyền xem công khai, dán nội dung và ảnh rồi dừng lại. Hãy kiểm tra đúng nhóm, nội dung và ảnh trong Zalo Desktop rồi tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
 <script>
 const $=id=>document.getElementById(id);let current=null;let queueItems=[];fetch('/api/health').then(r=>r.json()).then(info=>{if(info.platform==='darwin')$('tool-hint').textContent='Trên Mac, hãy cấp quyền Trợ năng và Automation cho ứng dụng. Tool tìm nhóm, hỏi bạn xác nhận khi không đọc được tên cửa sổ, rồi dán nội dung và ảnh; không tự gửi.'}).catch(()=>{});
 function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'?u.href:null}catch{return null}}
@@ -701,7 +948,7 @@ async function saveGroup(){if(!current){setStatus('Chưa có bản nháp đượ
 $('save-group').onclick=async()=>{await saveGroup()};
 $('copy-message').onclick=async()=>{try{await navigator.clipboard.writeText($('message').value);setStatus('Đã sao chép nội dung. Dán vào ô chat Zalo sau khi kiểm tra nhóm.')}catch{setStatus('Trình duyệt chặn sao chép. Hãy chọn nội dung rồi sao chép thủ công.')}};
 $('copy-group').onclick=async()=>{try{await navigator.clipboard.writeText($('group').value);setStatus('Đã sao chép tên nhóm.')}catch{setStatus('Không sao chép được tên nhóm.')}};
-$('open-zalo').onclick=async()=>{if(!current){setStatus('Không còn bản nháp để xử lý. Hãy tạo lại từ màn hình báo bài trên website.');return}if(!await saveGroup())return;try{const r=await fetch('/api/prepare-in-zalo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:current.id,message:$('message').value,zaloGroupName:$('group').value.trim()})});const result=await r.json().catch(()=>({}));if(r.ok&&result.needsGroupSelection){$('confirm-group').hidden=false;setStatus(result.message||'Zalo đang hiển thị kết quả tìm kiếm. Hãy tự chọn đúng nhóm rồi xác nhận để dán.')}else setStatus(r.ok?(result.message||'Đã dán nội dung vào Zalo; chưa gửi.'):(result.error||`Không thể tìm nhóm trong Zalo Desktop (HTTP ${r.status}).`))}catch(error){setStatus(`Không kết nối được tool Zalo Desktop: ${error.message||error}`)}};
+$('open-zalo').onclick=async()=>{if(!current){setStatus('Không còn bản nháp để xử lý. Hãy tạo lại từ màn hình báo bài trên website.');return}if(!await saveGroup())return;try{const r=await fetch('/api/prepare-in-zalo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:current.id,message:$('message').value,zaloGroupName:$('group').value.trim()})});const result=await r.json().catch(()=>({}));if(r.ok&&result.needsGroupSelection){$('confirm-group').hidden=false;setStatus(result.message||'Không thể xác minh duy nhất nhóm trùng tên. Hãy chọn đúng nhóm rồi xác nhận để dán.')}else setStatus(r.ok?(result.message||'Đã dán nội dung vào Zalo; chưa gửi.'):(result.error||`Không thể tìm nhóm trong Zalo Desktop (HTTP ${r.status}).`))}catch(error){setStatus(`Không kết nối được tool Zalo Desktop: ${error.message||error}`)}};
 $('confirm-group').onclick=async()=>{if(!current)return;$('confirm-group').disabled=true;try{const r=await fetch('/api/confirm-group-selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:current.id})});const result=await r.json().catch(()=>({}));setStatus(r.ok?(result.message||'Đã dán nội dung vào Zalo; chưa gửi.'):(result.error||`Không thể dán nội dung (HTTP ${r.status}).`));if(r.ok)$('confirm-group').hidden=true}catch(error){setStatus(`Không kết nối được tool Zalo Desktop: ${error.message||error}`)}finally{$('confirm-group').disabled=false}};
 load().catch(error=>setStatus(`Không tải được bản nháp: ${error.message||error}`));
 </script></body></html>'''
@@ -857,19 +1104,45 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(409, {"code": "GROUP_NOT_MAPPED", "error": f"Trường này chưa được cấu hình nhóm Zalo riêng cho {service_label}. Hãy mở cấu hình từ lượt báo bài này và lưu đúng nhóm trước."})
                     return
                 if os.name == "nt":
-                    _search_zalo_windows(group_name)
+                    hwnd = _search_zalo_windows(group_name)
+                    match_result = {"state": "unavailable"}
+                    for _ in range(5):
+                        match_result = _open_exact_zalo_search_result(hwnd, group_name)
+                        if match_result.get("state") != "no-exact-result":
+                            break
+                        time.sleep(0.4)
+
+                    auto_opened = match_result.get("state") == "opened"
+                    if auto_opened and match_result.get("action") == "click":
+                        _click_zalo_search_result(hwnd, match_result)
+                    if auto_opened:
+                        for _ in range(6):
+                            if _zalo_chat_header_matches(hwnd, group_name):
+                                pasted_images, total_images, image_failures = _paste_windows_draft_to_current_chat(draft, target_hwnd=hwnd)
+                                self._json(200, _paste_result_payload(group_name, pasted_images, total_images, image_failures))
+                                return
+                            time.sleep(0.35)
+
                     now = time.time()
                     with pending_group_selections_lock:
                         expired = [key for key, value in pending_group_selections.items() if now - value.get("createdAt", now) > GROUP_SELECTION_TTL_SECONDS]
                         for key in expired:
                             pending_group_selections.pop(key, None)
                         pending_group_selections[draft_id] = {"groupName": group_name, "createdAt": now}
+                    if match_result.get("state") == "ambiguous":
+                        fallback_message = f"Có {match_result.get('count')} kết quả cùng tên “{group_name}”; tool chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
+                    elif auto_opened:
+                        fallback_message = f"Tool đã mở kết quả “{group_name}” nhưng chưa xác minh được tên ở tiêu đề cuộc trò chuyện, nên chưa dán. Hãy kiểm tra nhóm đang mở rồi xác nhận để dán."
+                    elif match_result.get("state") == "unavailable":
+                        fallback_message = f"Tool không đọc được danh sách kết quả Zalo ({match_result.get('detail', 'UI Automation không khả dụng')}); chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
+                    else:
+                        fallback_message = f"Không tìm thấy một kết quả có tên chính xác “{group_name}”; tool chưa mở hay dán gì. Hãy kiểm tra tên nhóm hoặc chọn đúng kết quả thủ công."
                     self._json(200, {
                         "ok": True,
                         "needsGroupSelection": True,
                         "draftId": draft_id,
                         "groupName": group_name,
-                        "message": f"Zalo đang hiển thị kết quả tìm kiếm cho “{group_name}”. Hãy tự bấm đúng nhóm trong danh sách, kiểm tra tên cuộc trò chuyện đã mở, rồi quay lại xác nhận để dán. Tool chưa dán và không gửi tin.",
+                        "message": fallback_message,
                     })
                     return
 
@@ -905,8 +1178,11 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 school_id = str(draft.get("school", {}).get("id", ""))
                 service = str(draft.get("service", "")).strip().lower()
-                with groups_lock:
-                    current_group = get_service_group_name(load_groups(), school_id, service)
+                current_group = str(draft.get("zaloGroupName", "")).strip()
+                if not current_group:
+                    # Legacy drafts from older website builds used the per-machine mapping.
+                    with groups_lock:
+                        current_group = get_service_group_name(load_groups(), school_id, service)
                 if not current_group or current_group != pending.get("groupName"):
                     self._json(409, {"error": "Tên nhóm đã cấu hình thay đổi sau khi mở kết quả tìm kiếm. Hãy tạo lại lượt dán để tránh dùng nhầm nhóm."})
                     return
