@@ -213,6 +213,12 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
   const eventItems = service === 'stem' ? row.items.filter(item => item.isEvent) : []
   if (eventItems.length) {
     const eventIds = [...new Set(eventItems.map(item => item.eventId).filter((id): id is string => !!id))]
+    const isTeachersDayEvent = eventIds.some(id => {
+      const template = stemEventTemplates.find(event => event.id === id)
+      const assignment = stemEventAssignments.find(item => item.eventId === id)
+      const label = `${id} ${template?.name ?? assignment?.eventName ?? ''}`
+      return id === 'stem-event-20-11' || /20\s*[/.\-]\s*11|ngày nhà giáo việt nam/i.test(label)
+    })
     const templates = eventIds.flatMap(id => {
       const template = stemEventTemplates.find(event => event.id === id)
       return template ? [template] : []
@@ -238,7 +244,7 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
       const lesson = `Khối ${item.grade}: ${item.title} (${item.periodLabel ?? '1 tiết'})`
       const noteLines = (item.note ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
         .map(line => line.replace(/^-\s*/, match => match ? '- ' : ''))
-      return [lesson, ...(noteLines.length ? ['Lưu ý:', ...noteLines, ''] : [])]
+      return [lesson, ...(noteLines.length ? ['* Lưu ý:', ...noteLines, ''] : [])]
     })
     const regularItems = row.items.filter(item => !item.isEvent)
     return [
@@ -250,6 +256,7 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
       ...eventIntros.flatMap((intro, index) => [...(index ? [''] : []), ...intro.split(/\r?\n/)]),
       '',
       ...(movedFrom.length ? [`Lịch đã điều chỉnh từ tuần ${movedFrom.map(fmtDMY).join(', ')} do ${row.movedReason ?? 'trường nghỉ'}.`, ''] : []),
+      ...(isTeachersDayEvent ? ['Các khối lớp'] : []),
       ...formatItems(eventItems),
       ...(regularItems.length ? ['', 'Các bài STEM thường trong tuần:', '', ...formatItems(regularItems)] : []),
       '',

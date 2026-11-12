@@ -1,7 +1,7 @@
 {
   "name": "stem-manager",
   "private": true,
-  "version": "0.1.8",
+  "version": "0.1.9",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -37,7 +37,7 @@
     "appId": "vn.ltgedu.stemmanager.zalo",
     "productName": "STEM Manager Tool Zalo",
     "directories": {
-      "output": "release/zalo-desktop-0.1.8"
+      "output": "release/zalo-desktop-0.1.9"
     },
     "files": [
       "electron/**/*",

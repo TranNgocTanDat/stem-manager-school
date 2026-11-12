@@ -5,13 +5,28 @@ function escapeHtml(value: string) {
 }
 
 function formatMessageHtml(value: string) {
+  const isTeachersDayEvent = /ngày nhà giáo việt nam/i.test(value)
   let inNotes = false
   return value.split('\n').map(line => {
     if (!line) { inNotes = false; return '&nbsp;' }
     const escaped = escapeHtml(line)
-    if (/^Lưu ý:/i.test(line.trim())) inNotes = true
-    if (inNotes) return `<em style="color:#b91c1c;font-style:italic">${escaped}</em>`
-    return escaped
+    if (/^\*?\s*Lưu ý:/i.test(line.trim())) inNotes = true
+
+    let formatted = escaped
+    if (isTeachersDayEvent) {
+      if (line === '🔔 BÁO BÀI MÔN STEM 🔔') {
+        formatted = '🔔 <strong>BÁO BÀI MÔN STEM</strong> 🔔'
+      } else {
+        const weekHeader = /^(📋 )(Tuần .+)( 📋)$/.exec(line)
+        if (weekHeader) formatted = `${weekHeader[1]}<strong>${escapeHtml(weekHeader[2])}</strong>${weekHeader[3]}`
+        formatted = formatted.replace(/Ngày Nhà giáo Việt Nam 20\/11/gi, match => `<strong>${match}</strong>`)
+        if (line === 'Các khối lớp') formatted = '<strong>Các khối lớp</strong>'
+        if (line.startsWith('💐 ')) formatted = `💐 <strong>${escapeHtml(line.slice(2).trimStart())}</strong>`
+      }
+    }
+
+    if (inNotes) return `<em style="color:#b91c1c;font-style:italic">${formatted}</em>`
+    return formatted
   }).join('<br>')
 }
 

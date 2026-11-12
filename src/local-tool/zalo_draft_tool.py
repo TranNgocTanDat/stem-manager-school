@@ -6,6 +6,7 @@ import errno
 import html
 import json
 import os
+import re
 import secrets
 import socket
 import ctypes
@@ -310,15 +311,34 @@ if os.name == "nt":
 
 
     def _html_clipboard_payload(text: str) -> bytes:
+        is_teachers_day_event = "ngày nhà giáo việt nam" in text.lower()
         in_notes = False
         lines = []
         for line in text.split("\n"):
-            if line.strip().lower().startswith("lưu ý:"):
+            if re.match(r"^\*?\s*lưu ý:", line.strip(), re.IGNORECASE):
                 in_notes = True
             elif not line.strip():
                 in_notes = False
             escaped = html.escape(line, quote=True) or "&nbsp;"
-            lines.append(f'<em style="color:#b91c1c;font-style:italic">{escaped}</em>' if in_notes else escaped)
+            formatted = escaped
+            if is_teachers_day_event:
+                if line == "🔔 BÁO BÀI MÔN STEM 🔔":
+                    formatted = "🔔 <strong>BÁO BÀI MÔN STEM</strong> 🔔"
+                else:
+                    week_header = re.match(r"^(📋 )(Tuần .+)( 📋)$", line)
+                    if week_header:
+                        formatted = f"{week_header.group(1)}<strong>{html.escape(week_header.group(2), quote=True)}</strong>{week_header.group(3)}"
+                    formatted = re.sub(
+                        r"Ngày Nhà giáo Việt Nam 20/11",
+                        lambda match: f"<strong>{match.group(0)}</strong>",
+                        formatted,
+                        flags=re.IGNORECASE,
+                    )
+                    if line == "Các khối lớp":
+                        formatted = "<strong>Các khối lớp</strong>"
+                    if line.startswith("💐 "):
+                        formatted = f"💐 <strong>{html.escape(line[2:].lstrip(), quote=True)}</strong>"
+            lines.append(f'<em style="color:#b91c1c;font-style:italic">{formatted}</em>' if in_notes else formatted)
         fragment = '<div style="font-family:Arial,sans-serif;white-space:pre-wrap">' + "<br>".join(lines) + "</div>"
         prefix = b"<html><body><!--StartFragment-->"
         suffix = b"<!--EndFragment--></body></html>"
