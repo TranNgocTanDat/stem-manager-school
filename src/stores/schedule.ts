@@ -205,7 +205,7 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
     const lesson = service === 'stem' ? `Khối ${i.grade}: ${i.title} (${i.periodLabel ?? '1 tiết'})` : `Khối ${i.grade}: ${i.title}`
     const noteLines = (i.note ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
       .map(line => line.replace(/^-\s*/, match => match ? '- ' : ''))
-    return [lesson, ...(noteLines.length ? ['Lưu ý:', ...noteLines, ''] : [])]
+    return [lesson, ...(noteLines.length ? ['* Lưu ý:', ...noteLines, ''] : [])]
   })
   const weekNo = row.items.find(item => item.termWeekNo)?.termWeekNo
     ?? Number(/Tuần\s+(\d+)/i.exec(row.label)?.[1] ?? 0)
@@ -222,12 +222,23 @@ export function buildMessage(schoolName: string, reg: Registration, service: Ser
       return template?.announcementIntro?.trim()
         || `Nhân dịp ${template?.name ?? stemEventAssignments.find(assignment => assignment.eventId === id)?.eventName ?? 'Event'}, trong tuần này, Quý Thầy/Cô sẽ triển khai giảng dạy các bài học Event theo nội dung thông báo báo bài như sau:`
     }))]
-    const eventGreetings = [...new Set(templates.map(event => event.announcementGreeting?.trim()).filter((text): text is string => !!text))]
+    const eventGreetings = [...new Set(eventIds.map(id => {
+      const template = stemEventTemplates.find(event => event.id === id)
+      const greeting = template?.announcementGreeting?.trim()
+      if (greeting) return greeting
+
+      const assignment = stemEventAssignments.find(item => item.eventId === id)
+      const eventLabel = `${id} ${template?.name ?? assignment?.eventName ?? ''}`
+      if (id === 'stem-event-20-11' || /20\s*[/.\-]\s*11|ngày nhà giáo việt nam/i.test(eventLabel)) {
+        return '💐 Nhân dịp Ngày Nhà giáo Việt Nam 20/11, kính chúc Quý Thầy/Cô luôn mạnh khỏe, hạnh phúc, tràn đầy nhiệt huyết và thành công trong sự nghiệp trồng người. Chúc Quý Thầy/Cô có một ngày lễ thật ý nghĩa, nhiều niềm vui và nhận được thật nhiều tình cảm yêu thương từ các thế hệ học sinh!'
+      }
+      return undefined
+    }).filter((text): text is string => !!text))]
     const formatItems = (items: WeekItem[]) => items.flatMap(item => {
       const lesson = `Khối ${item.grade}: ${item.title} (${item.periodLabel ?? '1 tiết'})`
       const noteLines = (item.note ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean)
         .map(line => line.replace(/^-\s*/, match => match ? '- ' : ''))
-      return [lesson, ...(noteLines.length ? ['Lưu ý:', ...noteLines, ''] : [])]
+      return [lesson, ...(noteLines.length ? ['* Lưu ý:', ...noteLines, ''] : [])]
     })
     const regularItems = row.items.filter(item => !item.isEvent)
     return [
