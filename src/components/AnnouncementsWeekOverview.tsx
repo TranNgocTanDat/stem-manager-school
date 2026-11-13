@@ -4,7 +4,7 @@ import { PROGRAM_LABEL, stemCourses, stemProgramLabels } from '../data/catalog'
 import type { Announcement, DigitalPlanItem, Holiday, Registration, School, SchoolClosure, ServiceKey, StemPlanItem } from '../types'
 import type { WeekRow } from '../stores/schedule'
 import { annKey, buildWeeks } from '../stores/schedule'
-import { fmtDMY, mondayOf, todayISO } from '../utils/dates'
+import { fmtDM, fmtDMY, mondayOf, todayISO } from '../utils/dates'
 import { Button } from './ui/button'
 import { Select } from './ui/select'
 
@@ -18,6 +18,7 @@ type ScheduleRow = {
 type CellEntry = {
   title: string
   weekStart: string
+  weekEnd: string
   periodLabel?: string
   announced: boolean
   movedFrom?: string
@@ -133,6 +134,7 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
             const entry: CellEntry = {
               title: item.title,
               weekStart: week.weekStart,
+              weekEnd: week.weekEnd,
               periodLabel: item.periodLabel ?? (service === 'stem' ? '1 tiết' : undefined),
               announced: announcedKeys.has(key),
               movedFrom: item.originalWeekStart && item.originalWeekStart !== week.weekStart ? item.originalWeekStart : undefined,
@@ -230,8 +232,8 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
               {weekColumns.map(week => <th key={week} className="w-32 border-b border-r border-emerald-200 bg-emerald-700 px-3 py-3 text-center text-white">TUẦN {week}</th>)}
             </tr>
           </thead>
-          {visibleGroups.map(group => <tbody key={group.school.id} className="border-b-2 border-slate-200">
-            {group.lines.map((line, index) => <tr key={line.key} className="align-top hover:bg-slate-50/70">
+          {visibleGroups.map(group => <tbody key={group.school.id} className="border-b-2 border-slate-300">
+            {group.lines.map((line, index) => <tr key={line.key} className="align-top hover:bg-slate-50/70 [&>td]:border-b [&>td]:border-slate-300">
               {index === 0 && <td rowSpan={group.lines.length} className="sticky left-0 z-10 w-44 border-r border-slate-200 bg-white px-3 py-3 align-top">
                 <Link to={'/schools/' + group.school.id} className="font-semibold text-brand hover:underline">{group.school.name}</Link>
                 <span className="mt-0.5 block text-xs text-slate-500">{group.school.code}</span>
@@ -254,7 +256,9 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
                   : isDue ? 'bg-red-100/90' : 'bg-white'
                 const statusLabel = !entries.length ? 'Không có bài' : announced ? 'Đã báo' : isDue ? 'Chưa báo, đến hạn' : 'Chưa báo, tuần sau'
                 return <td key={weekNumber} aria-label={`Tuần ${weekNumber}: ${statusLabel}`} title={statusLabel} className={`w-32 border-r border-slate-100 p-2 align-top ${cellClass}`}>
-                  {entries.length ? <div className="space-y-2">{entries.map((entry, entryIndex) => <div key={entry.title + '-' + entryIndex} className="min-w-0">
+                  {entries.length ? <div className="space-y-2">
+                    <p className="text-[10px] font-medium text-slate-500">{fmtDM(entries[0].weekStart)} – {fmtDMY(entries[0].weekEnd)}</p>
+                    {entries.map((entry, entryIndex) => <div key={entry.title + '-' + entryIndex} className="min-w-0">
                     <p className="break-words text-xs font-semibold leading-5 text-slate-800">{entry.title}</p>
                     {entry.periodLabel && <p className="mt-0.5 text-[10px] font-medium text-slate-600">{entry.periodLabel}</p>}
                     {entry.isEvent && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Event</span>}
