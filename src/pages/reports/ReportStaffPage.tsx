@@ -57,6 +57,7 @@ export default function ReportStaffPage() {
       description="Quản lý vai trò, phạm vi phụ trách và đầu ra kỳ vọng. Bấm vào tên để xem hồ sơ đầy đủ."
       fields={fields}
       columns={columns}
+      responsiveCards
     />
     <Dialog
       open={!!selectedStaff}

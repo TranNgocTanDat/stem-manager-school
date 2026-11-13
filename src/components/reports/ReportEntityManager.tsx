@@ -22,7 +22,7 @@ export type Column = { label: string; render: (item: ReportItem, state: ReportSt
 
 const periodKey = (value: Pick<ReportPeriod, 'type' | 'year' | 'index'>) => createReportPeriod(value.type, value.year, value.index).key
 
-export function ReportEntityManager({ collection, title, noun, description, fields, columns, periodFiltered = false }: { collection: ReportCollection; title: string; noun: string; description: string; fields: Field[]; columns: Column[]; periodFiltered?: boolean }) {
+export function ReportEntityManager({ collection, title, noun, description, fields, columns, periodFiltered = false, responsiveCards = false }: { collection: ReportCollection; title: string; noun: string; description: string; fields: Field[]; columns: Column[]; periodFiltered?: boolean; responsiveCards?: boolean }) {
   const data = useReportWork()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -112,13 +112,33 @@ export function ReportEntityManager({ collection, title, noun, description, fiel
       </CardContent>
     </Card>
     {data.loading ? <TableSkeleton rows={5} columns={columns.length + 1} /> : <Card className="overflow-hidden">
-      {rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[740px] text-left text-sm">
+      {rows.length ? <>
+        <div className={responsiveCards ? 'hidden xl:block' : ''}>
+        <div className="overflow-x-auto"><table className="w-full min-w-[740px] text-left text-sm">
         <thead className="bg-slate-50 text-slate-600"><tr>{columns.map(column => <th key={column.label} className="px-4 py-3">{column.label}</th>)}<th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
         <tbody className="divide-y divide-slate-100">{rows.map(item => <tr key={item.id} className="align-top hover:bg-indigo-50/60">
           {columns.map(column => <td key={column.label} className="px-4 py-3">{column.render(item, data)}</td>)}
           <td className="whitespace-nowrap px-4 py-3 text-right"><Button size="sm" variant="outline" onClick={() => openForm(item)}>Sửa</Button><Button size="sm" variant="ghost" className="ml-1 text-red-700" onClick={() => void remove(item)}>Xóa</Button></td>
         </tr>)}</tbody>
-      </table></div> : <div className="p-10 text-center"><b>{query ? 'Không có kết quả phù hợp' : 'Chưa có ' + noun + ' nào'}</b><p className="mt-1 text-sm text-slate-500">Dữ liệu sẽ được tải từ API backend khi có.</p></div>}
+      </table></div>
+        </div>
+        {responsiveCards && <div className="divide-y divide-slate-100 xl:hidden">{rows.map(item => <article key={item.id} className="space-y-3 p-4">
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">{columns[0]?.render(item, data)}</div>
+            {columns.length > 1 && <div className="shrink-0">{columns[columns.length - 1].render(item, data)}</div>}
+          </div>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+            {columns.slice(1, -1).map(column => <div key={column.label} className="min-w-0">
+              <p className="text-xs font-medium text-slate-500">{column.label}</p>
+              <div className="mt-1 min-w-0 break-words text-sm">{column.render(item, data)}</div>
+            </div>)}
+          </div>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+            <Button size="sm" variant="outline" onClick={() => openForm(item)}>Sửa</Button>
+            <Button size="sm" variant="ghost" className="text-red-700" onClick={() => void remove(item)}>Xóa</Button>
+          </div>
+        </article>)}</div>}
+      </> : <div className="p-10 text-center"><b>{query ? 'Không có kết quả phù hợp' : 'Chưa có ' + noun + ' nào'}</b><p className="mt-1 text-sm text-slate-500">Dữ liệu sẽ được tải từ API backend khi có.</p></div>}
     </Card>}
     <Dialog open={open} title={(editing ? 'Sửa' : 'Thêm') + ' ' + noun} description="Thông tin được lưu qua API báo cáo." onOpenChange={value => { if (!saving) setOpen(value) }}>
       <form className="space-y-4" onSubmit={event => void onSave(event)}>

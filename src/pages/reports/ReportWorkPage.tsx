@@ -230,7 +230,8 @@ export default function ReportWorkPage() {
 
     {data.loading ? <TableSkeleton rows={6} columns={futurePeriod ? 5 : 6}/> : <Card className="overflow-hidden">
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3"><div><h2 className="text-sm font-semibold text-slate-900">Danh sách công việc</h2><p className="mt-0.5 text-xs text-slate-500">{futurePeriod ? 'Kế hoạch dự kiến' : `Trạng thái và hạn được tính đến ${formatDate(snapshotDate)}`}</p></div><Badge variant="outline">{rows.length} việc</Badge></div>
-      {rows.length ? <div className="overflow-x-auto"><table className={`w-full text-left text-sm ${futurePeriod ? 'min-w-[760px]' : 'min-w-[900px]'}`}>
+      {rows.length ? <>
+      <div className="hidden overflow-x-auto xl:block"><table className={`w-full text-left text-sm ${futurePeriod ? 'min-w-[760px]' : 'min-w-[900px]'}`}>
         <thead className="bg-slate-50 text-xs text-slate-600"><tr>{(futurePeriod ? ['Công việc', 'Phụ trách', 'Thời gian dự kiến', 'Tình trạng', 'Thao tác'] : ['Công việc', 'Phụ trách', 'Thời gian', 'Tiến độ & trạng thái', 'Kết quả thời hạn', 'Thao tác']).map(label => <th key={label} className="px-3 py-2.5 font-medium sm:px-4">{label}</th>)}</tr></thead>
         <tbody className="divide-y divide-slate-100">{rows.map(({ work, snapshot }) => {
           const dueDate = futurePeriod ? effectiveWorkDueDate(work, todayDate) : snapshot?.effectiveDueDate
@@ -256,7 +257,46 @@ export default function ReportWorkPage() {
             </div></td>
           </tr>
         })}</tbody>
-      </table></div> : <div className="p-10 text-center"><p className="font-medium text-slate-900">Không có công việc phù hợp</p><p className="mt-1 text-sm text-slate-500">Thử đổi kỳ hoặc xóa bộ lọc để xem thêm kết quả.</p>{hasFilters && <Button className="mt-3" size="sm" variant="outline" onClick={clearFilters}>Xóa bộ lọc</Button>}</div>}
+      </table></div>
+      <div className="space-y-3 p-3 xl:hidden">{rows.map(({ work, snapshot }) => {
+        const dueDate = futurePeriod ? effectiveWorkDueDate(work, todayDate) : snapshot?.effectiveDueDate
+        const hasRevisedDueDate = !!dueDate && dueDate !== work.originalDueDate
+        const visibleDeadlineChanges = futurePeriod ? [] : (work.extensions ?? []).filter(item => item.changeType === 'ADMIN_CORRECTION' || item.createdAt.slice(0, 10) <= snapshotDate)
+        const deadlineChangeSummary = [
+          visibleDeadlineChanges.filter(item => item.changeType === undefined || item.changeType === 'EXTENSION').length ? visibleDeadlineChanges.filter(item => item.changeType === undefined || item.changeType === 'EXTENSION').length + ' gia hạn' : '',
+          visibleDeadlineChanges.filter(item => item.changeType === 'SHORTENING').length ? visibleDeadlineChanges.filter(item => item.changeType === 'SHORTENING').length + ' rút ngắn' : '',
+          visibleDeadlineChanges.filter(item => item.changeType === 'RESET').length ? visibleDeadlineChanges.filter(item => item.changeType === 'RESET').length + ' khôi phục' : '',
+          visibleDeadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length ? visibleDeadlineChanges.filter(item => item.changeType === 'ADMIN_CORRECTION').length + ' điều chỉnh ADMIN' : '',
+        ].filter(Boolean).join(' · ')
+        return <article key={work.id} className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <div className="min-w-0">
+            <p className="break-words font-semibold text-slate-900">{work.title}</p>
+            {!futurePeriod && isCarryoverWork(work, range.startDate) && <span className="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">Tồn từ kỳ trước</span>}
+            <p className="mt-1 break-words text-xs text-slate-500">{work.group}{!futurePeriod && work.impact ? ` · ${work.impact}` : ''}</p>
+          </div>
+          <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-sm">
+            <div className="min-w-0"><p className="text-xs text-slate-500">Phụ trách</p><p className="break-words">{data.staff.find(person => person.id === work.ownerId)?.name ?? 'Không rõ'}</p></div>
+            <div className="min-w-0"><p className="text-xs text-slate-500">Thời gian{futurePeriod ? ' dự kiến' : ''}</p><p className="break-words">{formatDate(work.startDate)} → {formatDate(dueDate)}</p>
+              {hasRevisedDueDate && <p className="mt-0.5 text-xs text-slate-500">Hạn ban đầu {formatDate(work.originalDueDate)}</p>}
+            </div>
+          </div>
+          {futurePeriod ? <div><Badge variant="outline">Kế hoạch</Badge></div> : <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-xs"><span className="text-slate-500">Tiến độ · {snapshot?.progress ?? 0}%</span>{snapshot && statusBadge(snapshot.status)}</div>
+            <Progress value={snapshot?.progress ?? 0}/>
+            <p className="break-words text-xs font-medium text-slate-700">{snapshot?.deadlineResult}{(snapshot?.deadlineResult === 'Hoàn thành trễ' || snapshot?.status === 'Trễ hạn') && snapshot.effectiveDueDate ? ` · Hạn thuộc ${workWeekLabel(snapshot.effectiveDueDate)}` : ''}</p>
+            {snapshot?.completedDate && <p className="text-xs text-slate-500">Hoàn thành {formatDate(snapshot.completedDate)}</p>}
+          </div>}
+          {deadlineChangeSummary && <p className="break-words text-xs text-amber-700">{deadlineChangeSummary}</p>}
+          <div className="flex flex-wrap justify-end gap-1 border-t border-slate-100 pt-2">
+            {!futurePeriod && <Button size="icon" className="h-8 w-8" variant="ghost" title="Chi tiết và lịch sử" aria-label={`Chi tiết và lịch sử: ${work.title}`} onClick={() => setDetails(work)}><History className="h-4 w-4"/></Button>}
+            {isAdmin && !futurePeriod && snapshot?.status === 'Hoàn thành' && snapshot.deadlineResult === 'Hoàn thành trễ' && <Button size="icon" className="h-8 w-8 text-red-700" variant="outline" title="Điều chỉnh hạn bởi ADMIN" aria-label={`Điều chỉnh hạn đã hoàn thành: ${work.title}`} onClick={() => { setAdjustingDeadline({ ...work, completedDate: snapshot.completedDate ?? work.completedDate }); setAdjustmentDueDate(snapshot.completedDate ?? work.completedDate ?? ''); setAdjustmentReason(''); setError('') }}><ShieldCheck className="h-4 w-4"/></Button>}
+            <Button size="icon" className="h-8 w-8" variant="outline" title={futurePeriod ? 'Sửa kế hoạch' : 'Cập nhật công việc'} aria-label={futurePeriod ? `Sửa kế hoạch: ${work.title}` : `Cập nhật công việc: ${work.title}`} onClick={() => startEdit(work)}><Pencil className="h-4 w-4"/></Button>
+            {(futurePeriod || snapshot?.status !== 'Hoàn thành') && <Button size="icon" className="h-8 w-8" variant="outline" title={futurePeriod ? 'Điều chỉnh thời hạn' : 'Đổi hạn công việc'} aria-label={futurePeriod ? `Điều chỉnh thời hạn: ${work.title}` : `Đổi hạn công việc: ${work.title}`} onClick={() => { setExtending(work); setNewDueDate(work.currentDueDate); setExtensionReason(''); setError('') }}><CalendarClock className="h-4 w-4"/></Button>}
+            <Button size="icon" className="h-8 w-8 text-red-700" variant="ghost" title="Xóa công việc" aria-label={`Xóa công việc: ${work.title}`} onClick={() => void remove(work)}><Trash2 className="h-4 w-4"/></Button>
+          </div>
+        </article>
+      })}</div>
+      </> : <div className="p-10 text-center"><p className="font-medium text-slate-900">Không có công việc phù hợp</p><p className="mt-1 text-sm text-slate-500">Thử đổi kỳ hoặc xóa bộ lọc để xem thêm kết quả.</p>{hasFilters && <Button className="mt-3" size="sm" variant="outline" onClick={clearFilters}>Xóa bộ lọc</Button>}</div>}
     </Card>}
 
     <Dialog open={open} title={futurePeriod ? (editing ? 'Sửa kế hoạch' : 'Thêm kế hoạch') : (editing ? 'Cập nhật công việc' : 'Thêm công việc')} description={futurePeriod ? "Chỉnh nội dung và thời hạn dự kiến của công việc." : "Các thay đổi tiến độ sẽ được lưu vào lịch sử để đối chiếu từng kỳ."} onOpenChange={value => { if (!saving) setOpen(value) }}><form className="space-y-4" onSubmit={event => void save(event)}><div className="grid gap-3 sm:grid-cols-2">
