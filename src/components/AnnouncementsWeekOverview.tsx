@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { PROGRAM_LABEL, SUBJECTS, levelLabel, stemCourses, stemProgramLabels } from '../data/catalog'
-import type { Announcement, Registration, Region, School, ServiceKey, StemPlanItem } from '../types'
+import { PROGRAM_LABEL, stemCourses, stemProgramLabels } from '../data/catalog'
+import type { Announcement, DigitalPlanItem, Holiday, Registration, School, SchoolClosure, ServiceKey, StemPlanItem } from '../types'
 import type { WeekRow } from '../stores/schedule'
-import { addDays, fmtDM, fmtDMY } from '../utils/dates'
+import { annKey, buildWeeks } from '../stores/schedule'
+import { fmtDMY, mondayOf, todayISO } from '../utils/dates'
 import { Button } from './ui/button'
 import { Select } from './ui/select'
 
@@ -15,182 +16,193 @@ type ScheduleRow = {
   announcement?: Announcement
 }
 type CellEntry = {
-  service: ServiceKey
-  program: string
-  subject?: string
-  courseCode?: string
   title: string
+  weekStart: string
   periodLabel?: string
-  scheduleLabel: string
   announced: boolean
   movedFrom?: string
+  isEvent?: boolean
 }
-type MoveNotice = { service: ServiceKey; program: string; title: string; targetWeek: string; reason?: string }
-type GradeRow = {
+type ScheduleRange = { term: number; start: string; end: string }
+type OverviewLine = {
+  key: string
+  reg: Registration
+  school: School
+  service: ServiceKey
+  program: string
   grade: number
-  registrations: Map<string, Registration>
-  entries: Map<string, CellEntry[]>
-  moved: Map<string, MoveNotice[]>
+  startDate?: string
+  currentTerm?: number
+  nextTerm?: number
+  currentCourse?: string
+  nextCourse?: string
+  cells: Map<number, CellEntry[]>
 }
-type SchoolGroup = { school: School; regionName: string; grades: GradeRow[] }
+type SchoolGroup = { school: School; lines: OverviewLine[] }
 type StatusFilter = 'ALL' | 'PENDING' | 'ANNOUNCED'
 
 type Props = {
   rows: ScheduleRow[]
-  regions: Region[]
   stemPlans: StemPlanItem[]
+  digitalPlans: DigitalPlanItem[]
+  announcements: Announcement[]
+  schoolClosures: SchoolClosure[]
+  holidays: Holiday[]
   weekStart: string
 }
 
 const PAGE_SIZE = 10
-const TERMS = [1, 2, 3, 4] as const
 const getGrades = (reg: Registration, service: ServiceKey) => service === 'stem'
   ? reg.stem?.grades ?? []
   : reg.digital?.grades ?? []
 
-export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart }: Props) {
+function rangesFromSchedule(weeks: WeekRow[]): ScheduleRange[] {
+  const ranges = new Map<number, { start: string; end: string }>()
+  weeks.forEach(week => week.label.split(' + ').forEach(label => {
+    const match = /^Học phần (\d+) · Tuần \d+$/i.exec(label)
+    if (!match) return
+    const term = Number(match[1])
+    const range = ranges.get(term)
+    if (!range) ranges.set(term, { start: week.weekStart, end: week.weekStart })
+    else {
+      if (week.weekStart < range.start) range.start = week.weekStart
+      if (week.weekStart > range.end) range.end = week.weekStart
+    }
+  }))
+  return [...ranges].map(([term, range]) => ({ term, ...range })).sort((a, b) => a.start.localeCompare(b.start) || a.term - b.term)
+}
+
+function courseForTerm(registrationId: string, grade: number, term: number, lessonWeekNo: number, plans: StemPlanItem[]) {
+  const candidates = plans.filter(plan => plan.registrationId === registrationId && plan.grade === grade && plan.term === term)
+    .sort((a, b) => (a.effectiveFromWeek ?? 1) - (b.effectiveFromWeek ?? 1) || Number(!!a.isVersion) - Number(!!b.isVersion))
+  const active = candidates.filter(plan => (plan.effectiveFromWeek ?? 1) <= lessonWeekNo)
+  const plan = active[active.length - 1] ?? candidates[0]
+  return plan ? stemCourses.find(course => course.id === plan.courseId)?.code ?? 'Đã chọn khóa' : undefined
+}
+
+export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, announcements, schoolClosures, holidays, weekStart }: Props) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
   const [page, setPage] = useState(1)
-  const weekColumns = useMemo(() => weekStart ? [0, 1, 2].map(offset => addDays(weekStart, offset * 7)) : [], [weekStart])
-  const columnSet = useMemo(() => new Set(weekColumns), [weekColumns])
-  const activeRows = useMemo(() => rows.filter(row =>
-    columnSet.has(row.week.weekStart) ||
-    row.week.items.some(item => !!item.originalWeekStart && columnSet.has(item.originalWeekStart) && item.originalWeekStart !== row.week.weekStart)
-  ), [rows, columnSet])
+  const referenceWeek = weekStart || mondayOf(todayISO())
+  const announcedKeys = useMemo(() => new Set(announcements.map(announcement => announcement.key)), [announcements])
 
-  const schoolGroups = useMemo(() => {
-    const schools = new Map<string, { school: School; grades: Map<number, GradeRow> }>()
-    const ensureSchool = (row: ScheduleRow) => {
-      let group = schools.get(row.school.id)
-      if (!group) {
-        group = { school: row.school, grades: new Map() }
-        schools.set(row.school.id, group)
-      }
+  const scheduleLines = useMemo(() => {
+    const registrations = new Map<string, ScheduleRow>()
+    rows.forEach(row => registrations.set(`${row.reg.id}:${row.service}`, row))
+    const result: OverviewLine[] = []
 
-      return group
-    }
-    const ensureGrade = (group: { grades: Map<number, GradeRow> }, grade: number) => {
-      let gradeRow = group.grades.get(grade)
-      if (!gradeRow) {
-        gradeRow = { grade, registrations: new Map(), entries: new Map(), moved: new Map() }
-        group.grades.set(grade, gradeRow)
-      }
-      return gradeRow
-    }
-    const addEntry = (gradeRow: GradeRow, date: string, entry: CellEntry) => {
-      const cell = gradeRow.entries.get(date) ?? []
-      cell.push(entry)
-      gradeRow.entries.set(date, cell)
-    }
-    const addMove = (gradeRow: GradeRow, date: string, notice: MoveNotice) => {
-      const cell = gradeRow.moved.get(date) ?? []
-      if (!cell.some(item => item.service === notice.service && item.title === notice.title && item.targetWeek === notice.targetWeek))
-        cell.push(notice)
-      gradeRow.moved.set(date, cell)
-    }
+    registrations.forEach(({ reg, school, service }) => {
+      const weeks = buildWeeks(reg, service, stemPlans, digitalPlans, schoolClosures, holidays)
+      const termRanges = service === 'stem' ? rangesFromSchedule(weeks) : []
+      const activeRange = termRanges.find(range => range.start <= referenceWeek && range.end >= referenceWeek)
+        ?? termRanges.find(range => range.start > referenceWeek)
+        ?? termRanges[termRanges.length - 1]
+      const currentTerm = activeRange?.term
+      const nextTerm = currentTerm == null ? undefined : termRanges.find(range => range.term > currentTerm)?.term
+      const startDate = service === 'stem'
+        ? activeRange?.start
+        : weeks.map(week => week.weekStart).sort()[0]
+      const grades = getGrades(reg, service)
+      const program = service === 'stem'
+        ? `STEM · ${reg.stem ? stemProgramLabels(reg.stem) : '—'}`
+        : `Công dân số · ${reg.digital ? PROGRAM_LABEL[reg.digital.program] : '—'}`
 
-    activeRows.forEach(row => {
-      const group = ensureSchool(row)
-      const grades = getGrades(row.reg, row.service)
       grades.forEach(grade => {
-        const gradeRow = ensureGrade(group, grade)
-        gradeRow.registrations.set(row.reg.id, row.reg)
-      })
-      const program = row.service === 'stem' && row.reg.stem
-        ? stemProgramLabels(row.reg.stem)
-        : row.reg.digital ? PROGRAM_LABEL[row.reg.digital.program] : ''
+        const cells = new Map<number, CellEntry[]>()
+        const currentLessonWeek = weeks.filter(week => week.weekStart <= referenceWeek)
+          .flatMap(week => week.items.filter(item => item.grade === grade && item.term === currentTerm && item.lessonWeekNo != null)
+            .map(item => ({ date: week.weekStart, weekNo: item.lessonWeekNo! })))
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map(item => item.weekNo)
+          .pop() ?? 1
+        const currentCourse = service === 'stem' && currentTerm != null
+          ? courseForTerm(reg.id, grade, currentTerm, currentLessonWeek, stemPlans)
+          : undefined
+        const nextCourse = service === 'stem' && nextTerm != null
+          ? courseForTerm(reg.id, grade, nextTerm, 1, stemPlans)
+          : undefined
 
-      if (columnSet.has(row.week.weekStart)) {
-        row.week.items.forEach(item => {
-          const gradeRow = ensureGrade(group, item.grade)
-          gradeRow.registrations.set(row.reg.id, row.reg)
-          const course = item.code ? stemCourses.find(candidate =>
-            candidate.code === item.code &&
-            (row.reg.stem?.program === candidate.program || row.reg.stem?.programs?.includes(candidate.program))
-          ) : undefined
-          const subject = course ? SUBJECTS.find(option => option.key === course.subject)?.label : undefined
-          addEntry(gradeRow, row.week.weekStart, {
-            service: row.service,
-            program,
-            subject,
-            courseCode: item.code,
-            title: item.title,
-            periodLabel: item.periodLabel,
-            scheduleLabel: row.week.label,
-            announced: !!row.announcement,
-            movedFrom: item.originalWeekStart && item.originalWeekStart !== row.week.weekStart ? item.originalWeekStart : undefined,
+        weeks.forEach(week => {
+          const weekNumber = service === 'stem'
+            ? undefined
+            : Number(/^Tuần (\d+)/i.exec(week.label)?.[1] ?? 0)
+          week.items.filter(item => item.grade === grade && (service !== 'stem' || item.term === currentTerm)).forEach(item => {
+            const number = service === 'stem' ? item.termWeekNo ?? 0 : weekNumber ?? 0
+            if (!number) return
+            const key = annKey(reg.id, service, week.weekStart)
+            const entry: CellEntry = {
+              title: item.title,
+              weekStart: week.weekStart,
+              periodLabel: item.periodLabel ?? (service === 'stem' ? '1 tiết' : undefined),
+              announced: announcedKeys.has(key),
+              movedFrom: item.originalWeekStart && item.originalWeekStart !== week.weekStart ? item.originalWeekStart : undefined,
+              isEvent: item.isEvent,
+            }
+            cells.set(number, [...(cells.get(number) ?? []), entry])
           })
         })
-      }
 
-      row.week.items.forEach(item => {
-        if (!item.originalWeekStart || item.originalWeekStart === row.week.weekStart || !columnSet.has(item.originalWeekStart)) return
-        const gradeRow = ensureGrade(group, item.grade)
-        gradeRow.registrations.set(row.reg.id, row.reg)
-        addMove(gradeRow, item.originalWeekStart, {
-          service: row.service,
-          program,
-          title: item.title,
-          targetWeek: row.week.weekStart,
-          reason: row.week.movedReason,
+        result.push({
+          key: `${reg.id}:${service}:${grade}`,
+          reg, school, service, program, grade, startDate, currentTerm, nextTerm,
+          currentCourse, nextCourse, cells,
         })
       })
     })
 
-    return [...schools.values()].map(group => ({
-      school: group.school,
-      regionName: regions.find(region => region.id === group.school.regionId)?.name ?? 'Chưa phân khu vực',
-      grades: [...group.grades.values()].sort((a, b) => a.grade - b.grade),
-    })).sort((a, b) => a.regionName.localeCompare(b.regionName, 'vi') || a.school.name.localeCompare(b.school.name, 'vi'))
-  }, [activeRows, columnSet, regions])
+    return result.sort((a, b) => a.school.name.localeCompare(b.school.name, 'vi')
+      || a.program.localeCompare(b.program, 'vi') || a.grade - b.grade)
+  }, [rows, stemPlans, digitalPlans, schoolClosures, holidays, referenceWeek, announcedKeys])
 
-  const filteredGroups = useMemo(() => schoolGroups.map(group => ({
-    ...group,
-    grades: group.grades.filter(grade => {
-      const entries = weekColumns.flatMap(date => grade.entries.get(date) ?? [])
-      const hasPending = entries.some(entry => !entry.announced) || weekColumns.some(date => (grade.moved.get(date)?.length ?? 0) > 0)
-      const hasAnnounced = entries.some(entry => entry.announced)
-      return statusFilter === 'ALL' || (statusFilter === 'PENDING' ? hasPending : hasAnnounced)
-    }),
-  })).filter(group => group.grades.length > 0), [schoolGroups, statusFilter, weekColumns])
+  const filteredLines = useMemo(() => scheduleLines.filter(line => {
+    const entries = [...line.cells.values()].flat()
+    const hasPending = entries.some(entry => !entry.announced)
+    const hasAnnounced = entries.some(entry => entry.announced)
+    return statusFilter === 'ALL' || (statusFilter === 'PENDING' ? hasPending : hasAnnounced)
+  }), [scheduleLines, statusFilter])
+
+  const schoolGroups = useMemo(() => {
+    const grouped = new Map<string, SchoolGroup>()
+    filteredLines.forEach(line => {
+      let group = grouped.get(line.school.id)
+      if (!group) {
+        group = { school: line.school, lines: [] }
+        grouped.set(line.school.id, group)
+      }
+      group.lines.push(line)
+    })
+    return [...grouped.values()]
+  }, [filteredLines])
 
   const counts = useMemo(() => {
     let announced = 0
     let pending = 0
     let moved = 0
-    filteredGroups.forEach(group => group.grades.forEach(grade => weekColumns.forEach(date => {
-      const entries = grade.entries.get(date) ?? []
-      announced += entries.filter(entry => entry.announced).length
-      pending += entries.filter(entry => !entry.announced).length
-      moved += grade.moved.get(date)?.length ?? 0
-    })))
-    return { schools: filteredGroups.length, announced, pending, moved }
-  }, [filteredGroups, weekColumns])
+    filteredLines.forEach(line => [...line.cells.values()].flat().forEach(entry => {
+      if (entry.announced) announced++
+      else pending++
+      if (entry.movedFrom) moved++
+    }))
+    return { schools: schoolGroups.length, announced, pending, moved }
+  }, [filteredLines, schoolGroups.length])
 
-  const pageCount = Math.max(1, Math.ceil(filteredGroups.length / PAGE_SIZE))
+  const pageCount = Math.max(1, Math.ceil(schoolGroups.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
-  const visibleGroups = filteredGroups.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-  const startLabel = weekStart ? fmtDM(weekStart) : '—'
-  const endLabel = weekStart ? fmtDMY(addDays(weekStart, 4)) : '—'
-
-  const termCoursesFor = (grade: GradeRow, term: number) => {
-    const plans = stemPlans
-      .filter(plan => grade.registrations.has(plan.registrationId) && plan.grade === grade.grade && plan.term === term)
-      .sort((a, b) => (a.effectiveFromWeek ?? 1) - (b.effectiveFromWeek ?? 1))
-    const codes = [...new Set(plans.map(plan => stemCourses.find(course => course.id === plan.courseId)?.code ?? 'Đã chọn khóa'))]
-    return codes
-  }
+  const visibleGroups = schoolGroups.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const weekColumnCount = scheduleLines.reduce((maximum, line) => [...line.cells.keys()].reduce((max, number) => Math.max(max, number), maximum), 8)
+  const weekColumns = Array.from({ length: weekColumnCount }, (_, index) => index + 1)
+  const startLabel = weekStart ? fmtDMY(weekStart) : 'tuần hiện tại'
 
   return <section aria-label="Tổng quan báo bài theo tuần" className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
       <div>
-        <h3 className="font-semibold text-slate-900">Tổng quan theo trường và khối</h3>
-        <p className="mt-0.5 text-xs text-slate-500">Ba tuần theo lịch từ {startLabel} · mỗi trường hiển thị tuần học theo lịch riêng; bài đã báo được đánh dấu xanh.</p>
+        <h3 className="font-semibold text-slate-900">Tổng quan theo trường, chương trình và khối</h3>
+        <p className="mt-0.5 text-xs text-slate-500">Tuần tham chiếu {startLabel}; tuần 1–8 tính từ lịch bắt đầu riêng của từng trường. Học phần tiếp theo được hiển thị để theo dõi trước.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{counts.schools} trường</span>
         <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">{counts.announced} bài đã báo</span>
-        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{counts.pending} bài chưa báo</span>
+        <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700">{counts.pending} bài chưa báo</span>
         {counts.moved > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">{counts.moved} bài dời lịch</span>}
         <label className="flex items-center gap-2 text-xs font-medium text-slate-600">Trạng thái
           <Select className="h-9 min-w-36" value={statusFilter} onChange={event => { setStatusFilter(event.target.value as StatusFilter); setPage(1) }}>
@@ -202,64 +214,52 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
       </div>
     </div>
 
-    {filteredGroups.length === 0 ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-      Không có lịch bài học phù hợp trong khoảng tuần đang xem.
+    {schoolGroups.length === 0 ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+      Không có lịch bài học phù hợp trong phạm vi chương trình đã chọn.
     </div> : <>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-[1900px] border-collapse text-left text-sm">
+        <table className="min-w-[1760px] border-collapse text-left text-sm">
           <thead className="sticky top-0 z-20 text-xs">
             <tr>
-              <th rowSpan={2} className="sticky left-0 z-30 w-36 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">KHU VỰC</th>
-              <th rowSpan={2} className="sticky left-36 z-30 w-48 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">TRƯỜNG</th>
-              <th rowSpan={2} className="sticky left-[21rem] z-30 w-24 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">CẤP</th>
-              <th rowSpan={2} className="sticky left-[27rem] z-30 w-16 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">KHỐI</th>
-              <th colSpan={4} className="border-b border-r border-white/20 bg-red-700 px-3 py-2 text-center text-white">KHÓA STEM THEO HỌC PHẦN</th>
-              <th colSpan={3} className="border-b border-emerald-200 bg-emerald-700 px-3 py-2 text-center text-white">BÀI THEO TUẦN · {startLabel} – {endLabel}</th>
-            </tr>
-            <tr>
-              {TERMS.map(term => <th key={'term-' + term} className="w-36 border-b border-r border-red-200 bg-red-50 px-3 py-2 text-center font-semibold text-red-900">Học phần {term}</th>)}
-              {weekColumns.map(date => <th key={date} className="w-72 border-b border-r border-emerald-200 bg-emerald-50 px-3 py-2 text-center font-semibold text-emerald-900">Tuần lịch<span className="mt-0.5 block text-[10px] font-normal">{fmtDM(date)} – {fmtDMY(addDays(date, 4))}</span></th>)}
+              <th className="sticky left-0 z-30 w-44 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">TRƯỜNG</th>
+              <th className="w-32 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">CHƯƠNG TRÌNH</th>
+              <th className="w-28 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">BẮT ĐẦU</th>
+              <th className="w-16 border-b border-r border-white/20 bg-brand px-3 py-3 text-center text-white">KHỐI</th>
+              <th className="w-32 border-b border-r border-red-200 bg-red-700 px-3 py-3 text-center text-white">HỌC PHẦN HIỆN TẠI</th>
+              <th className="w-32 border-b border-r border-red-200 bg-red-700 px-3 py-3 text-center text-white">HỌC PHẦN KẾ TIẾP</th>
+              {weekColumns.map(week => <th key={week} className="w-32 border-b border-r border-emerald-200 bg-emerald-700 px-3 py-3 text-center text-white">TUẦN {week}</th>)}
             </tr>
           </thead>
           {visibleGroups.map(group => <tbody key={group.school.id} className="border-b-2 border-slate-200">
-            {group.grades.map((grade, index) => <tr key={grade.grade} className="align-middle hover:bg-slate-50">
-              {index === 0 && <>
-                <td rowSpan={group.grades.length} className="sticky left-0 z-10 w-36 border-r border-slate-200 bg-slate-50 px-3 py-3 text-xs font-medium text-slate-600">{group.regionName}</td>
-                <td rowSpan={group.grades.length} className="sticky left-36 z-10 w-48 border-r border-slate-200 bg-white px-3 py-3">
-                  <Link to={'/schools/' + group.school.id} className="font-semibold text-brand hover:underline">{group.school.name}</Link>
-                  <span className="mt-0.5 block text-xs text-slate-500">{group.school.code}</span>
-                </td>
-                <td rowSpan={group.grades.length} className="sticky left-[21rem] z-10 w-24 border-r border-slate-200 bg-slate-50 px-3 py-3 text-xs text-slate-600">{levelLabel(group.school.level)}</td>
-              </>}
-              <td className="sticky left-[27rem] z-10 w-16 border-r border-slate-200 bg-white px-3 py-3 text-center font-semibold text-slate-700">K{grade.grade}</td>
-              {TERMS.map(term => {
-                const courses = termCoursesFor(grade, term)
-                return <td key={'term-' + term} className="border-r border-slate-100 px-3 py-2 align-top">
-                  {courses.length ? <div className="space-y-1">{courses.map(code => <div key={code} className="rounded-md bg-red-50 px-2 py-1.5 text-center text-xs font-medium text-red-800">{code}</div>)}</div> : <span className="text-xs text-slate-300">—</span>}
-                </td>
-              })}
-              {weekColumns.map(date => {
-                const entries = grade.entries.get(date) ?? []
-                const moved = grade.moved.get(date) ?? []
-                return <td key={date} className="min-w-72 border-r border-slate-100 p-2 align-top">
-                  <div className="space-y-2">
-                    {entries.map((entry, entryIndex) => <div key={entry.service + '-' + entry.title + '-' + entryIndex} className={'rounded-lg border p-2 ' + (entry.announced ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-white')}>
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
-                        <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{entry.service === 'stem' ? 'STEM' : 'Công dân số'} · {entry.program}</span>
-                        <span className={'rounded-full px-1.5 py-0.5 text-[10px] font-semibold ' + (entry.announced ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600')}>{entry.announced ? 'Đã báo' : 'Chưa báo'}</span>
-                      </div>
-                      <p className="text-xs font-semibold leading-5 text-slate-800">{entry.title}</p>
-                      <p className="mt-1 text-[10px] font-semibold text-slate-600">{entry.scheduleLabel}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-500">{[entry.subject, entry.courseCode, entry.periodLabel].filter(Boolean).join(' · ')}</p>
-                      {entry.movedFrom && <p className="mt-1 text-[10px] text-amber-800">Dời từ tuần {fmtDM(entry.movedFrom)}</p>}
-                    </div>)}
-                    {moved.map((item, moveIndex) => <div key={'moved-' + item.service + '-' + item.title + '-' + moveIndex} className="rounded-lg border border-amber-200 bg-amber-50 p-2">
-                      <p className="text-[10px] font-semibold text-amber-800">{item.service === 'stem' ? 'STEM' : 'Công dân số'} · {item.program} · Đã dời</p>
-                      <p className="mt-0.5 text-xs font-medium text-amber-950">{item.title}</p>
-                      <p className="mt-0.5 text-[10px] text-amber-800">Chuyển sang tuần {fmtDM(item.targetWeek)}{item.reason ? ' · ' + item.reason : ''}</p>
-                    </div>)}
-                    {!entries.length && !moved.length && <span className="text-xs text-slate-300">—</span>}
-                  </div>
+            {group.lines.map((line, index) => <tr key={line.key} className="align-top hover:bg-slate-50/70">
+              {index === 0 && <td rowSpan={group.lines.length} className="sticky left-0 z-10 w-44 border-r border-slate-200 bg-white px-3 py-3 align-top">
+                <Link to={'/schools/' + group.school.id} className="font-semibold text-brand hover:underline">{group.school.name}</Link>
+                <span className="mt-0.5 block text-xs text-slate-500">{group.school.code}</span>
+              </td>}
+              <td className="break-words border-r border-slate-100 px-3 py-3 align-top text-xs font-medium text-slate-700">{line.program}<span className="mt-1 block text-[10px] font-normal text-slate-500">{line.reg.academicYear}</span></td>
+              <td className="whitespace-nowrap border-r border-slate-100 px-3 py-3 align-top text-xs text-slate-600">{line.startDate ? fmtDMY(line.startDate) : '—'}</td>
+              <td className="border-r border-slate-100 px-3 py-3 text-center align-top font-semibold text-slate-700">K{line.grade}</td>
+              <td className="border-r border-slate-100 bg-red-50/40 px-3 py-3 text-center align-top">
+                {line.currentCourse ? <><span className="block text-xs font-semibold text-red-900">{line.currentCourse}</span><span className="mt-0.5 block text-[10px] text-red-700">HP {line.currentTerm}</span></> : <span className="text-slate-300">—</span>}
+              </td>
+              <td className="border-r border-slate-100 bg-red-50/40 px-3 py-3 text-center align-top">
+                {line.nextCourse ? <><span className="block text-xs font-semibold text-red-900">{line.nextCourse}</span><span className="mt-0.5 block text-[10px] text-red-700">HP {line.nextTerm}</span></> : <span className="text-slate-300">—</span>}
+              </td>
+              {weekColumns.map(weekNumber => {
+                const entries = line.cells.get(weekNumber) ?? []
+                const announced = entries.length > 0 && entries.every(entry => entry.announced)
+                const isDue = entries.some(entry => !entry.announced && entry.weekStart <= referenceWeek)
+                const cellClass = !entries.length ? 'bg-white' : announced
+                  ? 'bg-emerald-100/90'
+                  : isDue ? 'bg-red-100/90' : 'bg-white'
+                const statusLabel = !entries.length ? 'Không có bài' : announced ? 'Đã báo' : isDue ? 'Chưa báo, đến hạn' : 'Chưa báo, tuần sau'
+                return <td key={weekNumber} aria-label={`Tuần ${weekNumber}: ${statusLabel}`} title={statusLabel} className={`w-32 border-r border-slate-100 p-2 align-top ${cellClass}`}>
+                  {entries.length ? <div className="space-y-2">{entries.map((entry, entryIndex) => <div key={entry.title + '-' + entryIndex} className="min-w-0">
+                    <p className="break-words text-xs font-semibold leading-5 text-slate-800">{entry.title}</p>
+                    {entry.periodLabel && <p className="mt-0.5 text-[10px] font-medium text-slate-600">{entry.periodLabel}</p>}
+                    {entry.isEvent && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Event</span>}
+                    {entry.movedFrom && <p className="mt-1 text-[10px] text-amber-800">Dời từ {fmtDMY(entry.movedFrom)}</p>}
+                  </div>)}</div> : <span className="text-xs text-slate-300">—</span>}
                 </td>
               })}
             </tr>)}
@@ -267,7 +267,12 @@ export function AnnouncementsWeekOverview({ rows, regions, stemPlans, weekStart 
         </table>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-        <p>Hiển thị {visibleGroups.length} / {filteredGroups.length} trường · mỗi trường gồm các khối có đăng ký chương trình.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <span>Hiển thị {visibleGroups.length} / {schoolGroups.length} trường · {visibleGroups.reduce((count, group) => count + group.lines.length, 0)} dòng trường/chương trình/khối.</span>
+          <span className="inline-flex items-center gap-1"><i className="h-3 w-3 rounded-sm border border-emerald-200 bg-emerald-100"/>Đã báo</span>
+          <span className="inline-flex items-center gap-1"><i className="h-3 w-3 rounded-sm border border-red-200 bg-red-100"/>Đến hạn, chưa báo</span>
+          <span className="inline-flex items-center gap-1"><i className="h-3 w-3 rounded-sm border border-slate-200 bg-white"/>Tuần sau</span>
+        </div>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Trước</Button>
           <span>Trang {currentPage}/{pageCount}</span>

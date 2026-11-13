@@ -279,8 +279,8 @@ export default function Announcements() {
             </Select><span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">▼</span></span>
           </label>
           <label className="block min-w-0">
-            <span className="mb-1.5 block text-xs font-medium text-slate-600">{displayMode === 'OVERVIEW' ? 'Tuần bắt đầu' : 'Tuần / trạng thái'}</span>
-            <span className="relative block"><Select aria-label={displayMode === 'OVERVIEW' ? 'Tuần bắt đầu của bảng tổng quan' : 'Chọn tuần và trạng thái'} className="pr-9" value={displayMode === 'OVERVIEW' ? selectedOverviewWeek : view} disabled={displayMode === 'OVERVIEW' && overviewWeekOptions.length === 0} onChange={event => displayMode === 'OVERVIEW' ? setOverviewWeekStart(event.target.value) : setView(event.target.value as ViewMode)}>
+            <span className="mb-1.5 block text-xs font-medium text-slate-600">{displayMode === 'OVERVIEW' ? 'Tuần tham chiếu' : 'Tuần / trạng thái'}</span>
+            <span className="relative block"><Select aria-label={displayMode === 'OVERVIEW' ? 'Tuần tham chiếu của bảng tổng quan' : 'Chọn tuần và trạng thái'} className="pr-9" value={displayMode === 'OVERVIEW' ? selectedOverviewWeek : view} disabled={displayMode === 'OVERVIEW' && overviewWeekOptions.length === 0} onChange={event => displayMode === 'OVERVIEW' ? setOverviewWeekStart(event.target.value) : setView(event.target.value as ViewMode)}>
               {displayMode === 'OVERVIEW'
                 ? overviewWeekOptions.length ? overviewWeekOptions.map(date => <option key={date} value={date}>{fmtDM(date)} – {fmtDMY(addDays(date, 4))}</option>) : <option value="">Không có tuần phù hợp</option>
                 : <><option value="NEXT_WEEK">Tuần sau · cần báo trước thứ Năm</option><option value="URGENT">Cảnh báo cần hoàn thành gấp</option>
@@ -310,7 +310,7 @@ export default function Announcements() {
         </div>
       </CardContent></Card>}
 
-      {displayMode === 'OVERVIEW' ? <AnnouncementsWeekOverview rows={groupCandidates} regions={regions} stemPlans={stemPlans} weekStart={selectedOverviewWeek} /> : displayMode === 'MATCHED' ? exactGroups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
+      {displayMode === 'OVERVIEW' ? <AnnouncementsWeekOverview rows={groupCandidates} stemPlans={stemPlans} digitalPlans={digitalPlans} announcements={announcements} schoolClosures={schoolClosures} holidays={holidays} weekStart={selectedOverviewWeek} /> : displayMode === 'MATCHED' ? exactGroups.length === 0 ? <Card><CardContent className="p-5 text-sm text-slate-600">
         Không có từ hai trường trở lên trùng toàn bộ cấu hình và tuần học thực tế theo bộ lọc hiện tại. Các trường chỉ trùng một phần vẫn xem được trong chế độ “Theo trường”.
       </CardContent></Card> : <div className="space-y-3">
         {exactGroups.map(({ key, rows: matchedRows }) => {
