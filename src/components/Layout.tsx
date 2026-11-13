@@ -85,8 +85,14 @@ export default function Layout() {
   const [currentUser, setCurrentUser] = useState<(CurrentUser & { roles?: string[] }) | null>(null)
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [reportTheme, setReportTheme] = useState<ReportTheme>(getInitialReportTheme)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.matchMedia('(max-width: 1535px)').matches)
   const [mobileOpen, setMobileOpen] = useState(false)
+  useEffect(() => {
+    const laptopViewport = window.matchMedia('(max-width: 1535px)')
+    const syncSidebarToViewport = () => setSidebarCollapsed(laptopViewport.matches)
+    laptopViewport.addEventListener('change', syncSidebarToViewport)
+    return () => laptopViewport.removeEventListener('change', syncSidebarToViewport)
+  }, [])
   useLayoutEffect(() => {
     document.documentElement.dataset.reportTheme = reportTheme
     try { localStorage.setItem('stem-manager-report-theme', reportTheme) } catch { /* Keep the in-memory choice. */ }
@@ -229,7 +235,7 @@ export default function Layout() {
           <button type="button" aria-label="Mở menu điều hướng" onClick={() => setMobileOpen(true)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"><Menu aria-hidden="true" className="h-5 w-5" /></button>
           <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-900">{inReportArea || isReportOnly || isReportMember ? 'Báo cáo công việc' : 'STEM & Công dân số'}</p><p className="text-[11px] text-slate-500">{inReportArea || isReportOnly || isReportMember ? (isReportMember ? 'Công việc được giao' : 'Chuyên môn – Vận hành') : 'Quản lý chương trình học'}</p></div>
         </header>
-        <main className={inReportArea ? 'report-theme min-w-0 p-4 sm:p-6 lg:p-8' : 'min-w-0 p-4 sm:p-6 lg:p-8'}><div className="mx-auto w-full max-w-7xl">{syncError && <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{syncError}</div>}<Outlet /></div></main>
+        <main className={inReportArea ? 'report-theme min-w-0 p-4 sm:p-5 lg:p-6 2xl:p-8' : 'min-w-0 p-4 sm:p-5 lg:p-6 2xl:p-8'}><div className="mx-auto w-full max-w-7xl">{syncError && <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{syncError}</div>}<Outlet /></div></main>
       </div>
       <ToastViewport />
       <ConfirmDialogHost />

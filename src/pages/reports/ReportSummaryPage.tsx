@@ -155,7 +155,7 @@ export default function ReportSummaryPage() {
           <div><h2 className="text-lg font-semibold text-slate-900">Số liệu kỳ {range.label}</h2><p className="mt-1 text-sm text-slate-500">{futurePeriod ? 'Kế hoạch của kỳ chưa bắt đầu.' : 'Kết quả được chốt đến ' + cutoffDate + '.'}</p></div>
           {!futurePeriod && <span className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">Mốc chốt {cutoffDate}</span>}
         </div>
-        {futurePeriod ? <div className="grid gap-3 sm:grid-cols-3">
+        {futurePeriod ? <div className="grid gap-3 lg:grid-cols-3">
           <Card><CardContent className="min-h-28 p-4"><p className="text-xs font-medium text-slate-500">Công việc dự kiến</p><p className="mt-2 text-2xl font-bold">{current.planned}</p><p className="mt-1 text-xs text-slate-500">Đầu việc nằm trong kỳ đã chọn</p></CardContent></Card>
           <Card><CardContent className="min-h-28 p-4"><p className="text-xs font-medium text-slate-500">Mục tiêu dự kiến</p><p className="mt-2 text-2xl font-bold">{current.goals.length}</p><p className="mt-1 text-xs text-slate-500">Mục tiêu được gắn với kỳ này</p></CardContent></Card>
           <Card><CardContent className="min-h-28 p-4"><p className="text-xs font-medium text-slate-500">KPI dự kiến</p><p className="mt-2 text-2xl font-bold">{current.kpis.length}</p><p className="mt-1 text-xs text-slate-500">Chỉ tiêu được gắn với kỳ này</p></CardContent></Card>
@@ -220,7 +220,7 @@ export default function ReportSummaryPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {data.loadError ? <p role="alert" className="text-sm text-amber-800">Không tải được dữ liệu báo cáo. {data.loadError}</p> : <>
-            <div className="grid gap-3 sm:grid-cols-3">{futurePeriod ? <>
+            <div className="grid gap-3 lg:grid-cols-3">{futurePeriod ? <>
               <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Công việc dự kiến</p><b>{periodWork.length} đầu việc đã lên kế hoạch</b></div>
               <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Mục tiêu dự kiến</p><b>{periodGoals.length} mục tiêu</b></div>
               <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Chỉ tiêu dự kiến</p><b>{periodKpis.length} chỉ tiêu</b></div>

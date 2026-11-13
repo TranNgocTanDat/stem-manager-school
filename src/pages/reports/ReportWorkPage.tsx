@@ -214,11 +214,11 @@ export default function ReportWorkPage() {
             <Button size="icon" className="h-9 w-9" variant="outline" title="Tải lại dữ liệu" aria-label="Tải lại dữ liệu công việc" onClick={() => { void data.refresh(); void loadSupportRequests().then(requests => { setSupportRequests(requests); setSupportRequestsLoaded(true) }).catch(() => {}) }}><RefreshCw className="h-4 w-4"/></Button>
           </div>
         </div>
-        <div className={`grid items-end gap-2 sm:grid-cols-2 ${futurePeriod ? 'lg:grid-cols-[minmax(260px,1fr)_220px_auto]' : 'lg:grid-cols-[minmax(260px,1fr)_220px_220px_auto]'}`}>
+        <div className={`grid items-end gap-2 sm:grid-cols-2 ${futurePeriod ? 'xl:grid-cols-[minmax(260px,1fr)_220px_auto]' : 'xl:grid-cols-[minmax(260px,1fr)_220px_220px_auto]'}`}>
           <label className="text-xs font-medium text-slate-600">Tìm công việc<Input className="mt-1" aria-label="Tìm công việc" placeholder="Tên hoặc nội dung công việc…" value={query} onChange={event => setQuery(event.target.value)}/></label>
           <label className="text-xs font-medium text-slate-600">Nhóm công việc<Select className="mt-1" aria-label="Lọc nhóm công việc" value={groupFilter} onChange={event => setGroupFilter(event.target.value)}><option value="ALL">Tất cả nhóm</option>{data.workGroups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</Select></label>
           {!futurePeriod && <label className="text-xs font-medium text-slate-600">Trạng thái<Select className="mt-1" aria-label="Lọc trạng thái" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="ALL">Tất cả trạng thái</option>{REPORT_STATUSES.map(status => <option key={status}>{status}</option>)}</Select></label>}
-          {hasFilters && <Button size="sm" className="w-full lg:w-auto" variant="ghost" onClick={clearFilters}><X className="h-4 w-4"/>Xóa lọc</Button>}
+          {hasFilters && <Button size="sm" className="w-full xl:w-auto" variant="ghost" onClick={clearFilters}><X className="h-4 w-4"/>Xóa lọc</Button>}
         </div>
       </CardContent>
     </Card>

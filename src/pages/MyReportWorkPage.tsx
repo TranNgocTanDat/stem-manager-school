@@ -168,7 +168,7 @@ export default function MyReportWorkPage() {
               </div>
               <div className="flex shrink-0 gap-2"><Button size="sm" variant="outline" onClick={() => setDetails(item)}><Eye className="h-4 w-4"/>Chi tiết</Button>{!completed && <Button size="sm" onClick={() => openUpdate(item)}>Cập nhật công việc</Button>}</div>
             </div>
-            <div className="grid gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3">
+            <div className="grid gap-3 rounded-lg bg-slate-50 p-3 text-sm lg:grid-cols-3">
               <div className="flex items-center gap-2 text-slate-600"><CalendarDays className="h-4 w-4 text-slate-400" /><span>Hạn: <strong className={status === 'Trễ hạn' ? 'text-red-700' : 'text-slate-800'}>{formatDate(snapshot.effectiveDueDate)}</strong></span></div>
               <div><span className="text-slate-500">Tiến độ</span><div className="mt-1 flex items-center gap-2"><Progress value={snapshot.progress} className="max-w-40" /><strong>{snapshot.progress}%</strong></div></div>
               {snapshot.completedDate ? <div className="text-emerald-700">Hoàn thành ngày {formatDate(snapshot.completedDate)}</div> : <div className="text-slate-500">Đang chờ cập nhật kết quả</div>}
