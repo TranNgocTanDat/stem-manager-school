@@ -18,6 +18,9 @@ import { ModalCloseButton } from '../components/ui/modal-close-button'
 type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string;driveImageUrlAig?:string;driveImageUrlEtech?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
 type LessonDraft = {id?:string;courseId:string;order:string;title:string;note:string;driveImageUrlAig:string;driveImageUrlEtech:string}
+type DuplicateLessonDraft = {key:string;sourceOrder:number;replacementId:string;title:string;note:string;driveImageUrlAig:string;driveImageUrlEtech:string;removed:boolean}
+type DuplicateCourseDraft = {sourceCourseId:string;sourceCode:string;code:string;lessons:DuplicateLessonDraft[]}
+const draftKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 
 export default function CurriculumStem() {
   const [program, setProgram] = useState<StemProgram>('KDI')
@@ -30,6 +33,7 @@ export default function CurriculumStem() {
   const [error, setError] = useState('')
   const [courseDraft, setCourseDraft] = useState<CourseDraft | null>(null)
   const [editingCourse, setEditingCourse] = useState<string | null>(null)
+  const [duplicateDraft, setDuplicateDraft] = useState<DuplicateCourseDraft | null>(null)
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -55,12 +59,80 @@ export default function CurriculumStem() {
       grade: course?.grade == null ? (course ? '' : (SUBJECTS.find(s=>s.key===selectedSubject)?.byGrade ? String(grade) : '')) : String(course.grade),
       module: course?.module == null ? '' : String(course.module), part: String(course?.part ?? 1) })
   }
+  const startDuplicateCourse = (course: CourseRow) => {
+    const baseCode = `${course.code}-COPY`.slice(0, 40)
+    let suggestedCode = baseCode
+    let suffix = 2
+    while (apiCourses.some(item => item.program === course.program && item.code.toLocaleLowerCase('vi') === suggestedCode.toLocaleLowerCase('vi'))) {
+      const tail = `-COPY-${suffix++}`
+      suggestedCode = `${course.code.slice(0, 40 - tail.length)}${tail}`
+    }
+    setCourseDraft(null)
+    setLessonDraft(null)
+    setError('')
+    setDuplicateDraft({
+      sourceCourseId: course.id,
+      sourceCode: course.code,
+      code: suggestedCode,
+      lessons: course.lessons.map(lesson => ({
+        key: draftKey(), sourceOrder: lesson.order, replacementId: '', title: lesson.title,
+        note: lesson.note ?? '', driveImageUrlAig: lesson.driveImageUrlAig ?? lesson.driveImageUrl ?? '',
+        driveImageUrlEtech: lesson.driveImageUrlEtech ?? '', removed: false,
+      })),
+    })
+  }
+  const editDuplicateLesson = (key: string, patch: Partial<DuplicateLessonDraft>) => setDuplicateDraft(current => current
+    ? { ...current, lessons: current.lessons.map(lesson => lesson.key === key ? { ...lesson, ...patch } : lesson) }
+    : current)
+  const replaceDuplicateLesson = (key: string, sourceLessonId: string) => {
+    if (!sourceLessonId) { editDuplicateLesson(key, { replacementId: '' }); return }
+    const source = apiCourses.flatMap(course => course.lessons.map(lesson => ({ ...lesson, sourceCode: course.code })))
+      .find(lesson => lesson.id === sourceLessonId)
+    if (!source) return
+    editDuplicateLesson(key, {
+      replacementId: sourceLessonId,
+      title: source.title,
+      note: source.note ?? '',
+      driveImageUrlAig: source.driveImageUrlAig ?? source.driveImageUrl ?? '',
+      driveImageUrlEtech: source.driveImageUrlEtech ?? '',
+    })
+  }
   const saveCourse = async (event: FormEvent) => {
     event.preventDefault(); if (!courseDraft) return
     setBusy(true); setError('')
     const payload = { ...courseDraft, grade: courseDraft.grade ? Number(courseDraft.grade) : null, module: courseDraft.module ? Number(courseDraft.module) : null, part: Number(courseDraft.part) }
     try { await (editingCourse ? api.put(`/curriculum/stem/courses/${editingCourse}`, payload) : api.post('/curriculum/stem/courses', payload)); setCourseDraft(null); setEditingCourse(null); await reloadCatalog(); toast(editingCourse ? 'Đã cập nhật khóa học STEM.' : 'Đã tạo khóa học STEM.') }
     catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
+  }
+  const saveDuplicateCourse = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!duplicateDraft) return
+    const lessons = duplicateDraft.lessons.filter(lesson => !lesson.removed).map((lesson, index) => {
+      const aigImageUrl = lesson.driveImageUrlAig.trim()
+      return {
+        order: index + 1,
+        title: lesson.title.trim(),
+        note: lesson.note.trim(),
+        driveImageUrl: aigImageUrl,
+        driveImageUrlAig: aigImageUrl,
+        driveImageUrlEtech: lesson.driveImageUrlEtech.trim(),
+      }
+    })
+    if (!lessons.length) { setError('Bản sao cần có ít nhất một bài học.'); return }
+    setBusy(true)
+    setError('')
+    try {
+      await api.post(`/curriculum/stem/courses/${encodeURIComponent(duplicateDraft.sourceCourseId)}/duplicate`, {
+        code: duplicateDraft.code.trim(), lessons,
+      })
+      setDuplicateDraft(null)
+      await reloadCatalog()
+      toast(`Đã tạo khóa ${duplicateDraft.code.trim()} từ ${duplicateDraft.sourceCode}.`)
+    } catch (e) {
+      const message = apiErrorMessage(e)
+      setError(message)
+      toast(message, 'error')
+    } finally { setBusy(false) }
   }
   const deleteCourse = async (course: CourseRow) => {
     if (!await confirmDialog({ title: 'Xóa khóa học STEM?', description: `Khóa ${course.code} và ${course.lessons.length} bài học đi kèm sẽ bị xóa.`, confirmLabel: 'Xóa khóa học' })) return
@@ -113,6 +185,9 @@ export default function CurriculumStem() {
       })()
     : apiCourses.filter(c => c.program === program && c.subject === subject && (grade === undefined || c.grade == null || c.grade === grade))
   const lessonCount = visibleCourses.reduce((total, course) => total + course.lessons.length, 0)
+  const replacementOptions = apiCourses.flatMap(course => course.lessons.map(lesson => ({
+    ...lesson, courseCode: course.code,
+  }))).sort((a, b) => a.courseCode.localeCompare(b.courseCode, 'vi') || a.order - b.order)
   const startAddLesson = (course:CourseRow) => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...course.lessons.map(l => l.order)) + 1), title: '', note: '', driveImageUrlAig: '', driveImageUrlEtech: '' })
   const startEditLesson = (courseId:string, lesson:CourseRow['lessons'][number]) => setLessonDraft({ id: lesson.id, courseId, order: String(lesson.order), title: lesson.title, note: lesson.note ?? '', driveImageUrlAig: lesson.driveImageUrlAig ?? lesson.driveImageUrl ?? '', driveImageUrlEtech: lesson.driveImageUrlEtech ?? '' })
 
@@ -177,7 +252,7 @@ export default function CurriculumStem() {
             <CardHeader className="border-b border-slate-100 bg-slate-50/70 pb-3">
               <div className="flex items-center justify-between gap-3">
                 <CardTitle className="text-base text-slate-900">{course.code}</CardTitle>
-                <div className="flex items-center gap-1"><Badge variant="outline">{courseLessons.length} bài</Badge>{isAdmin && <><Button size="sm" variant="outline" disabled={busy} onClick={() => startCourse(course)}>Sửa khóa</Button><Button size="sm" variant="ghost" className="text-red-700" loading={deletingId === course.id} loadingText="Đang xóa…" onClick={() => void deleteCourse(course)}>Xóa</Button></>}</div>
+                <div className="flex items-center gap-1"><Badge variant="outline">{courseLessons.length} bài</Badge>{isAdmin && <><Button size="sm" variant="outline" disabled={busy} onClick={() => startDuplicateCourse(course)}>Sao chép</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => startCourse(course)}>Sửa khóa</Button><Button size="sm" variant="ghost" className="text-red-700" loading={deletingId === course.id} loadingText="Đang xóa…" onClick={() => void deleteCourse(course)}>Xóa</Button></>}</div>
               </div>
             </CardHeader>
             <CardContent className="pt-4">
@@ -208,6 +283,47 @@ export default function CurriculumStem() {
         <label className="block text-sm">Học phần<Input className="mt-1" type="number" min={1} max={4} required value={courseDraft.part} onChange={e=>setCourseDraft({...courseDraft,part:e.target.value})}/></label></div>
         {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setCourseDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">Lưu khóa học</Button></div>
       </form></div>}
+      {duplicateDraft && <div className="modal-scrollbar-hidden fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-black/50 p-3 sm:p-5">
+        <form onSubmit={event => void saveDuplicateCourse(event)} className="modal-scrollbar-hidden my-auto max-h-[92vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div><h3 className="text-xl font-semibold text-slate-900">Sao chép khóa STEM</h3><p className="mt-1 text-sm text-slate-500">Tạo bản độc lập từ {duplicateDraft.sourceCode}; chỉnh sửa ở đây không ảnh hưởng khóa gốc.</p></div>
+            <ModalCloseButton onClick={() => setDuplicateDraft(null)} />
+          </div>
+          <label className="block text-sm font-medium">Mã khóa mới<Input className="mt-1" required maxLength={40} value={duplicateDraft.code} onChange={event => setDuplicateDraft({ ...duplicateDraft, code: event.target.value })} /></label>
+          <p className="text-xs text-slate-500">Chương trình, môn, khối, module và học phần được giữ như khóa gốc. Bài được lưu với mã riêng; Event dùng chung không được sao chép vào danh sách này.</p>
+          <div className="space-y-3">
+            {duplicateDraft.lessons.map((lesson, index) => {
+              const newOrder = duplicateDraft.lessons.slice(0, index).filter(item => !item.removed).length + 1
+              return <section key={lesson.key} className={'rounded-xl border p-3 sm:p-4 ' + (lesson.removed ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white')}>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div><p className="text-sm font-semibold text-slate-800">Bài gốc {lesson.sourceOrder}{!lesson.removed && <span className="ml-2 text-xs font-normal text-slate-500">→ vị trí mới {newOrder}</span>}</p>{lesson.removed && <p className="mt-1 text-xs text-rose-700">Bài này sẽ không có trong bản sao.</p>}</div>
+                  <Button type="button" size="sm" variant={lesson.removed ? 'outline' : 'ghost'} className={lesson.removed ? '' : 'text-rose-700'} onClick={() => editDuplicateLesson(lesson.key, { removed: !lesson.removed })}>{lesson.removed ? 'Giữ lại' : 'Bỏ bài'}</Button>
+                </div>
+                {!lesson.removed && <div className="space-y-3">
+                  <label className="block text-sm">Thay bằng bài có sẵn (không bắt buộc)
+                    <Select className="mt-1" value={lesson.replacementId} onChange={event => replaceDuplicateLesson(lesson.key, event.target.value)}>
+                      <option value="">Giữ nội dung hiện tại / tự chỉnh</option>
+                      {replacementOptions.map(option => <option key={option.id} value={option.id}>{option.courseCode} · Bài {option.order}: {option.title}</option>)}
+                    </Select>
+                  </label>
+                  <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={lesson.title} onChange={event => editDuplicateLesson(lesson.key, { title: event.target.value })} /></label>
+                  <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} value={lesson.note} onChange={event => editDuplicateLesson(lesson.key, { note: event.target.value })} /></label>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block text-sm">Link ảnh AIG<Input className="mt-1" type="url" maxLength={2048} value={lesson.driveImageUrlAig} onChange={event => editDuplicateLesson(lesson.key, { driveImageUrlAig: event.target.value })} /></label>
+                    <label className="block text-sm">Link ảnh ETECH<Input className="mt-1" type="url" maxLength={2048} value={lesson.driveImageUrlEtech} onChange={event => editDuplicateLesson(lesson.key, { driveImageUrlEtech: event.target.value })} /></label>
+                  </div>
+                </div>}
+              </section>
+            })}
+          </div>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setDuplicateDraft(current => current ? { ...current, lessons: [...current.lessons, { key: draftKey(), sourceOrder: Math.max(0, ...current.lessons.map(lesson => lesson.sourceOrder)) + 1, replacementId: '', title: '', note: '', driveImageUrlAig: '', driveImageUrlEtech: '', removed: false }] } : current)}>+ Thêm bài mới</Button>
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setDuplicateDraft(null)}>Hủy</Button>
+            <Button type="submit" loading={busy} loadingText="Đang tạo bản sao…" disabled={!duplicateDraft.lessons.some(lesson => !lesson.removed && lesson.title.trim())}>Tạo khóa học mới</Button>
+          </div>
+        </form>
+      </div>}
       {lessonDraft && <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4"><form onSubmit={e=>void saveLesson(e)} className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-xl bg-white p-5 shadow-xl">
         <div className="flex items-start justify-between gap-3"><h3 className="text-lg font-semibold">{lessonDraft.id ? 'Sửa bài học STEM' : 'Thêm bài học STEM'}</h3><ModalCloseButton onClick={() => setLessonDraft(null)} /></div>
         <label className="block text-sm">Thứ tự bài<Input className="mt-1" type="number" min={1} required disabled={!!lessonDraft.id} value={lessonDraft.order} onChange={e=>setLessonDraft({...lessonDraft,order:e.target.value})}/></label>
