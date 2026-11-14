@@ -34,6 +34,8 @@ function completePlanSignature(registration: Registration, service: ServiceKey, 
         const canonical = lessonsOfCourse(plan.courseId).filter(lesson => !isStemEventLesson(lesson))
         const canonicalIds = canonical.map(lesson => lesson.id)
         const order = plan.lessonOrder?.length ? plan.lessonOrder : canonicalIds
+        const excluded = new Set(plan.excludedLessonIds ?? [])
+        const scheduledOrder = order.filter(id => !excluded.has(id))
         const byId = new Map(canonical.map(lesson => [lesson.id, lesson]))
         return {
           grade: plan.grade,
@@ -44,7 +46,8 @@ function completePlanSignature(registration: Registration, service: ServiceKey, 
           module: course?.module ?? null,
           part: course?.part ?? null,
           lessonOrder: order,
-          lessons: order.map(id => byId.get(id)).filter((lesson): lesson is (typeof canonical)[number] => !!lesson).map(lessonSignature),
+          excludedLessonIds: [...excluded].sort(),
+          lessons: scheduledOrder.map(id => byId.get(id)).filter((lesson): lesson is (typeof canonical)[number] => !!lesson).map(lessonSignature),
         }
       })
       .sort((a, b) => a.term - b.term || a.grade - b.grade || a.effectiveFromWeek - b.effectiveFromWeek || a.courseId.localeCompare(b.courseId))

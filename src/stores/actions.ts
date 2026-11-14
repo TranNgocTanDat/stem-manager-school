@@ -21,7 +21,7 @@ const syncDigitalPlans = async (registrationId: string) => {
 }
 const syncStemPlans = async (registrationId: string) => {
   const response = await api.get('/stem-plans', { params: { registrationId } })
-  const updatedPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId, effectiveFromWeek: Number(p.effectiveFromWeek ?? 1), changeNote: p.changeNote ?? undefined, isVersion: !!p.version, lessonOrder: Array.isArray(p.lessonOrder) ? p.lessonOrder.map(String) : [] }))
+  const updatedPlans = (resultOf<any[]>(response.data) ?? []).map(p => ({ id: String(p.id), registrationId: String(p.registrationId), grade: p.grade, term: p.term, courseId: p.courseId, effectiveFromWeek: Number(p.effectiveFromWeek ?? 1), changeNote: p.changeNote ?? undefined, isVersion: !!p.version, lessonOrder: Array.isArray(p.lessonOrder) ? p.lessonOrder.map(String) : [], excludedLessonIds: Array.isArray(p.excludedLessonIds) ? p.excludedLessonIds.map(String) : [] }))
   upd(db => ({ stemPlans: [...db.stemPlans.filter(p => p.registrationId !== registrationId), ...updatedPlans] }))
 }
 
@@ -191,11 +191,11 @@ export const stemPlanActions = {
       return false
     }
   },
-  async setLessonOrder(registrationId: string, grade: number, term: 1 | 2 | 3 | 4, planItemId: string, lessonIds: string[]): Promise<boolean> {
+  async setLessonOrder(registrationId: string, grade: number, term: 1 | 2 | 3 | 4, planItemId: string, lessonIds: string[], excludedLessonIds: string[] = [], successMessage = 'Đã cập nhật thứ tự bài trong kế hoạch trường.'): Promise<boolean> {
     try {
-      await api.put('/stem-plans/lesson-order', { registrationId, grade, term, planItemId, lessonIds })
+      await api.put('/stem-plans/lesson-order', { registrationId, grade, term, planItemId, lessonIds, excludedLessonIds })
       await syncStemPlans(registrationId)
-      toast('Đã cập nhật thứ tự bài trong kế hoạch trường.')
+      toast(successMessage)
       return true
     } catch (e) {
       reportApiError(e)

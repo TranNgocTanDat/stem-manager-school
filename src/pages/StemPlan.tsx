@@ -10,7 +10,7 @@ import { Card, CardContent } from '../components/ui/card'
 import { Select } from '../components/ui/select'
 import { Dialog } from '../components/ui/dialog'
 import { PageHeader } from '../components/ui/page-header'
-import { annKey, buildWeeks, orderedStemLessons, stemChangeBoundary } from '../stores/schedule'
+import { annKey, buildWeeks, fullStemLessonOrder, orderedStemLessons, stemChangeBoundary } from '../stores/schedule'
 import { assignedLessonsForTerm } from '../stores/stats'
 import { weeksForTerm } from '../utils/dates'
 
@@ -20,6 +20,22 @@ const STATUS: { key: LessonStatus; label: string; cls: string }[] = [
   { key: 'DONE', label: 'Hoàn thành', cls: 'text-brand' },
 ]
 type PendingChange = { term: TermNo; courseId: string; weekNo: number; remainingWeeks: number; fromCode?: string }
+type PendingLessonExclusion = { planId: string; lessonId: string; lessonTitle: string; excluded: boolean }
+const mergeActiveLessonOrder = (fullOrder: string[], activeOrder: string[], excludedIds: string[]) => {
+  const excluded = new Set(excludedIds)
+  let activeIndex = 0
+  const used = new Set<string>()
+  const merged = fullOrder.map(id => {
+    if (excluded.has(id)) return id
+    while (activeIndex < activeOrder.length && used.has(activeOrder[activeIndex])) activeIndex++
+    const next = activeOrder[activeIndex++]
+    if (!next || used.has(next)) return id
+    used.add(next)
+    return next
+  })
+  activeOrder.forEach(id => { if (!used.has(id) && !merged.includes(id)) merged.push(id) })
+  return merged
+}
 const orderAssignments = (a: { effectiveFromWeek?: number; isVersion?: boolean }, b: { effectiveFromWeek?: number; isVersion?: boolean }) =>
   (a.effectiveFromWeek ?? 1) - (b.effectiveFromWeek ?? 1) || Number(!!a.isVersion) - Number(!!b.isVersion)
 
@@ -29,6 +45,7 @@ export default function StemPlan() {
   const [gradeSel, setGrade] = useState<number | null>(null)
   const [expandedAssignmentId, setExpandedAssignmentId] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingChange | null>(null)
+  const [pendingLessonExclusion, setPendingLessonExclusion] = useState<PendingLessonExclusion | null>(null)
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [orderDrafts, setOrderDrafts] = useState<Record<string, string[]>>({})
@@ -60,17 +77,46 @@ export default function StemPlan() {
     next.splice(to, 0, moved)
     setOrderDrafts(current => ({ ...current, [planId]: next }))
   }
-  const saveLessonOrder = async (assignment: (typeof plans)[number], lessonIds: string[]) => {
+  const saveLessonOrder = async (assignment: (typeof plans)[number], lessonIds: string[], excludedLessonIds = assignment.excludedLessonIds ?? [], successMessage?: string) => {
     setSavingOrderId(assignment.id)
     try {
-      if (await stemPlanActions.setLessonOrder(reg.id, grade, assignment.term, assignment.id, lessonIds)) {
+      const fullOrder = mergeActiveLessonOrder(fullStemLessonOrder(assignment).map(lesson => lesson.id), lessonIds, excludedLessonIds)
+      const saved = await stemPlanActions.setLessonOrder(reg.id, grade, assignment.term, assignment.id, fullOrder, excludedLessonIds, successMessage)
+      if (saved) {
         setOrderDrafts(current => {
           const next = { ...current }
           delete next[assignment.id]
           return next
         })
       }
+      return saved
     } finally { setSavingOrderId(null) }
+  }
+  const applyLessonExclusion = async () => {
+    if (!pendingLessonExclusion) return
+    const assignment = plans.find(plan => plan.id === pendingLessonExclusion.planId)
+    if (!assignment) { setPendingLessonExclusion(null); return }
+    const activeOrder = [...(orderDrafts[assignment.id] ?? orderedStemLessons(assignment).map(lesson => lesson.id))]
+    const excluded = new Set(assignment.excludedLessonIds ?? [])
+    const fullOrder = fullStemLessonOrder(assignment).map(lesson => lesson.id)
+    if (pendingLessonExclusion.excluded) {
+      excluded.add(pendingLessonExclusion.lessonId)
+      const activeIndex = activeOrder.indexOf(pendingLessonExclusion.lessonId)
+      if (activeIndex >= 0) activeOrder.splice(activeIndex, 1)
+    } else {
+      excluded.delete(pendingLessonExclusion.lessonId)
+      if (!activeOrder.includes(pendingLessonExclusion.lessonId)) {
+        const sourceIndex = fullOrder.indexOf(pendingLessonExclusion.lessonId)
+        const following = fullOrder.slice(sourceIndex + 1).find(id => activeOrder.includes(id))
+        const preceding = fullOrder.slice(0, sourceIndex).reverse().find(id => activeOrder.includes(id))
+        const insertAt = following ? activeOrder.indexOf(following) : preceding ? activeOrder.indexOf(preceding) + 1 : activeOrder.length
+        activeOrder.splice(Math.max(0, insertAt), 0, pendingLessonExclusion.lessonId)
+      }
+    }
+    const saved = await saveLessonOrder(assignment, activeOrder, [...excluded], pendingLessonExclusion.excluded
+      ? 'Đã bỏ bài khỏi kế hoạch trường; các bài sau đã được xếp lại.'
+      : 'Đã khôi phục bài vào kế hoạch trường.')
+    if (saved) setPendingLessonExclusion(null)
   }
   const requestChange = (term: TermNo, courseId: string) => {
     if (!courseId) return
@@ -117,6 +163,8 @@ export default function StemPlan() {
             const scheduledCount = Math.max(0, end - start + 1)
             const canonical = lessonsOfCourse(assignment.courseId).filter(lesson => !isStemEventLesson(lesson))
             const originalOrder = orderedStemLessons(assignment).map(lesson => lesson.id)
+            const excludedIds = new Set(assignment.excludedLessonIds ?? [])
+            const excludedLessons = fullStemLessonOrder(assignment).filter(lesson => excludedIds.has(lesson.id))
             const lessonIds = orderDrafts[assignment.id] ?? originalOrder
             const byId = new Map(canonical.map(lesson => [lesson.id, lesson]))
             const ordered = lessonIds.map(lessonId => byId.get(lessonId)).filter((lesson): lesson is (typeof canonical)[number] => !!lesson)
@@ -132,7 +180,7 @@ export default function StemPlan() {
               ...ordered.map((lesson, position) => ({ lesson, position, isEvent: false })).filter(({ lesson, position }) => position >= regularScheduledCount && statusOf(assignment.id, lesson.id) !== 'TODO'),
               ...eventRows,
             ]
-            if (!rows.length) return null
+            if (!rows.length && !excludedLessons.length) return null
             const actualWeeks = courseWeekItems.filter(item => item.calendarWeekNo > 0).map(item => item.calendarWeekNo)
             const course = stemCourses.find(c => c.id === assignment.courseId)
             const protectedSlot = (position: number) => {
@@ -159,7 +207,7 @@ export default function StemPlan() {
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {rows.length > 0 && <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600">{rows.length} bài theo lịch</span>}
                   <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">{completedCount}/{rows.length} bài hoàn thành</span>
-                  {orderChanged && <Button size="sm" loading={savingOrderId === assignment.id} loadingText="Đang lưu…" onClick={() => void saveLessonOrder(assignment, [...lessonIds, ...orderedStemLessons(assignment).map(lesson => lesson.id).filter(lessonId => !lessonIds.includes(lessonId))])}>Lưu thứ tự</Button>}
+                  {orderChanged && <Button size="sm" loading={savingOrderId === assignment.id} loadingText="Đang lưu…" onClick={() => void saveLessonOrder(assignment, [...lessonIds, ...originalOrder.filter(lessonId => !lessonIds.includes(lessonId))])}>Lưu thứ tự</Button>}
                   <Button size="sm" variant="outline" aria-expanded={isExpanded} aria-controls={'stem-plan-lessons-' + assignment.id} onClick={() => setExpandedAssignmentId(current => current === assignment.id ? null : assignment.id)}>{isExpanded ? 'Ẩn danh sách' : 'Xem danh sách'}</Button>
                 </div>
               </div>
@@ -177,6 +225,7 @@ export default function StemPlan() {
                   : !safe || lessonWeek < safe.weekNo || lessonWeek > end
                 const bounds = isEvent ? null : moveBounds(position)
                 const movable = !!bounds
+                const canExclude = !isEvent && position < regularScheduledCount && !locked && !protectedSlot(position)
                 return <li key={lesson.id}
                   draggable={movable}
                   onDragStart={() => movable && setDragging({ planId: assignment.id, position })}
@@ -192,9 +241,12 @@ export default function StemPlan() {
                   <span className="flex min-w-0 items-center gap-2 break-words leading-5 text-slate-700">
                     {movable && <span className="shrink-0 select-none text-slate-400" aria-hidden="true">⠿</span>}
                     <span className="min-w-0">{isEvent ? 'Event · ' : `Bài ${lesson.order}. `}{lesson.title}<span className="ml-2 text-xs text-slate-400">Tuần {actualLessonWeek}</span></span>
-                    {movable && <span className="ml-auto flex shrink-0 gap-1">
+                    {(movable || canExclude) && <span className="ml-auto flex shrink-0 gap-1">
+                      {canExclude && <button type="button" aria-label={'Bỏ bài ' + lesson.order + ' khỏi kế hoạch'} disabled={savingOrderId === assignment.id} onClick={() => setPendingLessonExclusion({ planId: assignment.id, lessonId: lesson.id, lessonTitle: lesson.title, excluded: true })} className="rounded border border-rose-200 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-40">Bỏ bài</button>}
+                      {movable && <>
                       <button type="button" aria-label={'Đưa bài ' + lesson.order + ' lên'} disabled={!bounds || position <= bounds[0]} onClick={() => bounds && moveLesson(assignment.id, lessonIds, position, position - 1, bounds[0], bounds[1])} className="rounded border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40">↑</button>
                       <button type="button" aria-label={'Đưa bài ' + lesson.order + ' xuống'} disabled={!bounds || position >= bounds[1] - 1} onClick={() => bounds && moveLesson(assignment.id, lessonIds, position, position + 1, bounds[0], bounds[1])} className="rounded border border-slate-200 px-2 py-1 text-slate-600 disabled:opacity-40">↓</button>
+                      </>}
                     </span>}
                   </span>
                   <Select aria-label={isEvent ? 'Trạng thái Event ' + lesson.title : 'Trạng thái bài ' + lesson.order} className={'h-9 w-full py-1 ' + style.cls} value={state} disabled={locked} onChange={e => stemPlanActions.setStatus(assignment.id, lesson.id, e.target.value as LessonStatus)}>
@@ -202,6 +254,15 @@ export default function StemPlan() {
                   </Select>
                 </li>
               })}</ol>
+              {excludedLessons.length > 0 && <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+                <p className="mb-2 text-xs font-semibold text-amber-900">Bài đã bỏ khỏi kế hoạch trường này</p>
+                <ul className="space-y-2">
+                  {excludedLessons.map(lesson => <li key={lesson.id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700">
+                    <span>Bài {lesson.order}. {lesson.title}</span>
+                    <button type="button" disabled={savingOrderId === assignment.id} onClick={() => setPendingLessonExclusion({ planId: assignment.id, lessonId: lesson.id, lessonTitle: lesson.title, excluded: false })} className="rounded border border-amber-300 bg-white px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-40">Khôi phục</button>
+                  </li>)}
+                </ul>
+              </div>}
               </div>
             </section>
           }).filter(Boolean)
@@ -253,6 +314,19 @@ export default function StemPlan() {
           </div>
         </div>
       })()}
+    </Dialog>
+    <Dialog open={!!pendingLessonExclusion} title={pendingLessonExclusion?.excluded ? 'Bỏ bài khỏi kế hoạch trường?' : 'Khôi phục bài vào kế hoạch?'} description="Thay đổi chỉ áp dụng cho kế hoạch của trường và khối lớp này." onOpenChange={open => { if (!savingOrderId && !open) setPendingLessonExclusion(null) }}>
+      {pendingLessonExclusion && <div className="space-y-4">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-950">
+          {pendingLessonExclusion.excluded
+            ? <><p><b>{pendingLessonExclusion.lessonTitle}</b> sẽ bị bỏ khỏi kế hoạch của trường này.</p><p className="mt-1">Các bài thường phía sau sẽ tự dời lên tuần trước. Danh mục STEM dùng chung không bị xóa hoặc thay đổi.</p></>
+            : <><p><b>{pendingLessonExclusion.lessonTitle}</b> sẽ được đưa lại vào kế hoạch trường này theo thứ tự hiện tại.</p><p className="mt-1">Các bài sau có thể lùi lại một tuần. Lịch sử báo bài và bài đã có tiến độ được hệ thống bảo vệ.</p></>}
+        </div>
+        <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" disabled={!!savingOrderId} onClick={() => setPendingLessonExclusion(null)}>Hủy</Button>
+          <Button type="button" loading={!!savingOrderId} loadingText="Đang cập nhật…" onClick={() => void applyLessonExclusion()}>{pendingLessonExclusion.excluded ? 'Bỏ khỏi kế hoạch' : 'Khôi phục bài'}</Button>
+        </div>
+      </div>}
     </Dialog>
   </div>
 

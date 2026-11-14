@@ -20,7 +20,7 @@ function periodLabelFor(lessons: ReturnType<typeof lessonsOfCourse>, index: numb
 
 export const annKey = (regId: string, service: ServiceKey, weekStart: string) => `${regId}:${service}:${weekStart}`
 
-export function orderedStemLessons(plan: StemPlanItem) {
+export function fullStemLessonOrder(plan: StemPlanItem) {
   const canonical = lessonsOfCourse(plan.courseId).filter(lesson => !isStemEventLesson(lesson))
   if (!plan.lessonOrder?.length) return canonical
   const byId = new Map(canonical.map(lesson => [lesson.id, lesson]))
@@ -37,6 +37,11 @@ export function orderedStemLessons(plan: StemPlanItem) {
     if (!seen.has(lesson.id)) ordered.push(lesson)
   })
   return ordered
+}
+
+export function orderedStemLessons(plan: StemPlanItem) {
+  const excluded = new Set(plan.excludedLessonIds ?? [])
+  return fullStemLessonOrder(plan).filter(lesson => !excluded.has(lesson.id))
 }
 
 export function scheduledStemLessonsForTerm(plan: StemPlanItem, termWeeks: number) {
