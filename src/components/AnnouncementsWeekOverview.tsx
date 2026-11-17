@@ -85,6 +85,7 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL')
   const [termFilter, setTermFilter] = useState<TermFilter>('CURRENT')
   const [page, setPage] = useState(1)
+  const [tableZoom, setTableZoom] = useState(1)
   const referenceWeek = weekStart || mondayOf(todayISO())
   const announcedKeys = useMemo(() => new Set(announcements.map(announcement => announcement.key)), [announcements])
 
@@ -200,6 +201,7 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
   const weekColumnCount = scheduleLines.reduce((maximum, line) => [...line.cells.keys()].reduce((max, number) => Math.max(max, number), maximum), 8)
   const weekColumns = Array.from({ length: weekColumnCount }, (_, index) => index + 1)
   const startLabel = weekStart ? fmtDMY(weekStart) : 'tuần hiện tại'
+  const changeTableZoom = (amount: number) => setTableZoom(current => Math.min(1.2, Math.max(0.6, Number((current + amount).toFixed(2)))))
 
   return <section aria-label="Tổng quan báo bài theo tuần" className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -233,8 +235,17 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
     {schoolGroups.length === 0 ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
       Không có lịch bài học phù hợp trong phạm vi chương trình đã chọn.
     </div> : <>
+      <div className="flex justify-end">
+        <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1 shadow-sm" role="group" aria-label="Điều chỉnh cỡ bảng tổng quan tuần">
+          <span className="mr-1 text-xs font-medium text-slate-600">Cỡ bảng</span>
+          <Button size="sm" variant="outline" aria-label="Thu nhỏ bảng" title="Thu nhỏ bảng" disabled={tableZoom <= 0.6} onClick={() => changeTableZoom(-0.1)}>−</Button>
+          <span className="min-w-10 text-center text-xs font-semibold tabular-nums text-slate-700" aria-live="polite">{Math.round(tableZoom * 100)}%</span>
+          <Button size="sm" variant="outline" aria-label="Phóng to bảng" title="Phóng to bảng" disabled={tableZoom >= 1.2} onClick={() => changeTableZoom(0.1)}>+</Button>
+          <Button size="sm" variant="ghost" aria-label="Đặt lại cỡ bảng 100 phần trăm" disabled={tableZoom === 1} onClick={() => setTableZoom(1)}>100%</Button>
+        </div>
+      </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-[1760px] border-separate border-spacing-0 text-left text-sm">
+        <table style={{ zoom: tableZoom }} className="min-w-[1760px] border-separate border-spacing-0 text-left text-sm">
           <thead className="sticky top-0 z-20 text-xs">
             <tr>
               <th className="sticky left-0 z-40 w-44 min-w-[176px] border-b border-r border-white/20 bg-brand px-3 py-3 text-white">TRƯỜNG</th>
