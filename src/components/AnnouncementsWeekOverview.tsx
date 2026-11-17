@@ -236,28 +236,28 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
       Không có lịch bài học phù hợp trong phạm vi chương trình đã chọn.
     </div> : <>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-[1760px] border-collapse text-left text-sm">
+        <table className="min-w-[1760px] border-separate border-spacing-0 text-left text-sm">
           <thead className="sticky top-0 z-20 text-xs">
             <tr>
-              <th className="sticky left-0 z-30 w-44 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">TRƯỜNG</th>
+              <th className="sticky left-0 z-40 w-44 min-w-[176px] border-b border-r border-white/20 bg-brand px-3 py-3 text-white">TRƯỜNG</th>
               <th className="w-32 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">CHƯƠNG TRÌNH</th>
               <th className="w-28 border-b border-r border-white/20 bg-brand px-3 py-3 text-white">BẮT ĐẦU</th>
               <th className="w-16 border-b border-r border-white/20 bg-brand px-3 py-3 text-center text-white">KHỐI</th>
-              <th className="w-32 border-b border-r border-red-200 bg-red-700 px-3 py-3 text-center text-white">HỌC PHẦN ĐANG XEM</th>
+              <th className="sticky left-44 z-30 w-32 min-w-[128px] border-b border-r border-red-200 bg-red-700 px-3 py-3 text-center text-white shadow-[4px_0_8px_-4px_rgba(15,23,42,0.45)]">HỌC PHẦN ĐANG XEM</th>
               <th className="w-32 border-b border-r border-red-200 bg-red-700 px-3 py-3 text-center text-white">HỌC PHẦN KẾ TIẾP</th>
               {weekColumns.map(week => <th key={week} className="w-32 border-b border-r border-emerald-200 bg-emerald-700 px-3 py-3 text-center text-white">TUẦN {week}</th>)}
             </tr>
           </thead>
           {visibleGroups.map(group => <tbody key={group.school.id} className="border-b-2 border-slate-300">
             {group.lines.map((line, index) => <tr key={line.key} className="align-top hover:bg-slate-50/70 [&>td]:border-b [&>td]:border-slate-300">
-              {index === 0 && <td rowSpan={group.lines.length} className="sticky left-0 z-10 w-44 border-r border-slate-200 bg-white px-3 py-3 align-top">
-                <Link to={'/schools/' + group.school.id} className="font-semibold text-brand hover:underline">{group.school.name}</Link>
+              {index === 0 && <td rowSpan={group.lines.length} className="sticky left-0 z-20 w-44 min-w-[176px] border-r border-slate-200 bg-white px-3 py-3 align-top">
+                <Link to={'/schools/' + group.school.id} className="break-words font-semibold text-brand hover:underline">{group.school.name}</Link>
                 <span className="mt-0.5 block text-xs text-slate-500">{group.school.code}</span>
               </td>}
               <td className="break-words border-r border-slate-100 px-3 py-3 align-top text-xs font-medium text-slate-700">{line.program}<span className="mt-1 block text-[10px] font-normal text-slate-500">{line.reg.academicYear}</span></td>
               <td className="whitespace-nowrap border-r border-slate-100 px-3 py-3 align-top text-xs text-slate-600">{line.startDate ? fmtDMY(line.startDate) : '—'}</td>
               <td className="border-r border-slate-100 px-3 py-3 text-center align-top font-semibold text-slate-700">K{line.grade}</td>
-              <td className="border-r border-slate-100 bg-red-50/40 px-3 py-3 text-center align-top">
+              <td className="sticky left-44 z-10 w-32 min-w-[128px] border-r border-slate-200 bg-red-50 px-3 py-3 text-center align-top shadow-[4px_0_8px_-4px_rgba(15,23,42,0.28)]">
                 {line.currentCourse ? <><span className="block text-xs font-semibold text-red-900">{line.currentCourse}</span><span className="mt-0.5 block text-[10px] text-red-700">HP {line.currentTerm}</span></> : <span className="text-slate-300">—</span>}
               </td>
               <td className="border-r border-slate-100 bg-red-50/40 px-3 py-3 text-center align-top">

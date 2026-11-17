@@ -33,7 +33,7 @@ export default function Announcements() {
   const [serviceFilter, setServiceFilter] = useState<'ALL' | ServiceKey>('ALL')
   const [regionFilter, setRegionFilter] = useState('ALL')
   const [view, setView] = useState<ViewMode>(searchParams.get('view') === 'URGENT' ? 'URGENT' : 'NEXT_WEEK')
-  const [displayMode, setDisplayMode] = useState<DisplayMode>('SCHOOL')
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('OVERVIEW')
   const [overviewWeekStart, setOverviewWeekStart] = useState('')
   const [selected, setSelected] = useState<TaskRow | null>(null)
   const [selectedGroup, setSelectedGroup] = useState<TaskRow[] | null>(null)
@@ -250,9 +250,9 @@ export default function Announcements() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">{displayMode === 'OVERVIEW' ? 'Bảng tổng hợp khóa học và bài theo các tuần thực tế của từng trường, từng khối.' : displayMode === 'MATCHED' ? 'Nhóm trùng yêu cầu khớp toàn bộ cấu hình, bài học và tuần học thực tế.' : 'Xem và xử lý lịch báo bài riêng của từng trường.'}</p>
         <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm" role="tablist" aria-label="Cách xem lịch báo bài">
+          <Button size="sm" variant={displayMode === 'OVERVIEW' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'OVERVIEW'} onClick={() => setDisplayMode('OVERVIEW')}>Tổng quan tuần</Button>
           <Button size="sm" variant={displayMode === 'SCHOOL' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'SCHOOL'} onClick={() => setDisplayMode('SCHOOL')}>Theo trường</Button>
           <Button size="sm" variant={displayMode === 'MATCHED' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'MATCHED'} onClick={() => setDisplayMode('MATCHED')}>Nhóm trường trùng</Button>
-          <Button size="sm" variant={displayMode === 'OVERVIEW' ? 'default' : 'ghost'} role="tab" aria-selected={displayMode === 'OVERVIEW'} onClick={() => setDisplayMode('OVERVIEW')}>Tổng quan tuần</Button>
         </div>
       </div>
 
