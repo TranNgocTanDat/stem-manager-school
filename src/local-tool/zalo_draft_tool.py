@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import Future, ThreadPoolExecutor
 import errno
+import hashlib
 import html
 import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import ctypes
 import subprocess
@@ -53,6 +56,14 @@ def _safe_print(message: object) -> None:
         pass
 
 
+def _timed_call(label: str, callback, *args, **kwargs):
+    started = time.perf_counter()
+    try:
+        return callback(*args, **kwargs)
+    finally:
+        _safe_print(f"[timing] {label}: {time.perf_counter() - started:.2f}s")
+
+
 _configure_console_encoding()
 
 HOST = "127.0.0.1"
@@ -82,10 +93,16 @@ else:
     DATA_DIR = Path.home() / ".stem-manager-zalo-tool"
 GROUPS_FILE = DATA_DIR / "school-groups.json"
 DRAFTS_FILE = DATA_DIR / "drafts.json"
+IMAGE_CACHE_DIR = DATA_DIR / "image-cache"
+IMAGE_CACHE_TTL_SECONDS = 24 * 60 * 60
 MAX_DRAFTS = 100
 
 drafts_lock = threading.RLock()
 groups_lock = threading.Lock()
+zalo_automation_lock = threading.Lock()
+image_cache_jobs_lock = threading.Lock()
+image_cache_jobs: dict[str, Future] = {}
+image_prefetch_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="zalo-image-prefetch")
 pending_group_selections: dict[str, dict] = {}
 pending_group_selections_lock = threading.Lock()
 GROUP_SELECTION_TTL_SECONDS = 15 * 60
@@ -136,6 +153,8 @@ if os.name == "nt":
         user32.GetWindowTextW.restype = ctypes.c_int
         user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
         user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+        user32.GetWindowRect.restype = wintypes.BOOL
         user32.SendInput.argtypes = [wintypes.UINT, ctypes.c_void_p, ctypes.c_int]
         user32.SendInput.restype = wintypes.UINT
         user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -146,6 +165,8 @@ if os.name == "nt":
         user32.SetCursorPos.restype = wintypes.BOOL
         user32.mouse_event.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t]
         user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.IsIconic.argtypes = [wintypes.HWND]
+        user32.IsIconic.restype = wintypes.BOOL
         user32.SetForegroundWindow.argtypes = [wintypes.HWND]
         user32.SetForegroundWindow.restype = wintypes.BOOL
         user32.GetForegroundWindow.restype = wintypes.HWND
@@ -194,7 +215,13 @@ if os.name == "nt":
                 image_size = wintypes.DWORD(len(image))
                 if kernel32.QueryFullProcessImageNameW(process, 0, image, ctypes.byref(image_size)):
                     if Path(image.value).name.lower() == "zalo.exe":
-                        candidates.append(hwnd)
+                        bounds = wintypes.RECT()
+                        if user32.GetWindowRect(hwnd, ctypes.byref(bounds)):
+                            width = max(0, bounds.right - bounds.left)
+                            height = max(0, bounds.bottom - bounds.top)
+                            large_window = width >= 600 and height >= 400
+                            priority = 2 if large_window and not user32.IsIconic(hwnd) else 1 if user32.IsIconic(hwnd) else 0
+                            candidates.append(((priority, width * height), hwnd))
             finally:
                 kernel32.CloseHandle(process)
             return True
@@ -202,7 +229,7 @@ if os.name == "nt":
         user32.EnumWindows(visit, 0)
         if not candidates:
             raise RuntimeError("Không tìm thấy cửa sổ Zalo Desktop đang mở. Hãy mở Zalo và đăng nhập trước.")
-        return candidates[0]
+        return max(candidates, key=lambda candidate: candidate[0])[1]
 
 
     class _KeyboardInput(ctypes.Structure):
@@ -264,7 +291,8 @@ if os.name == "nt":
         kernel32 = ctypes.windll.kernel32
         kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 
-        user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE; preserve the user's normal window size.
         foreground = user32.GetForegroundWindow()
         current_thread = kernel32.GetCurrentThreadId()
         target_thread = user32.GetWindowThreadProcessId(hwnd, None)
@@ -512,11 +540,12 @@ def _download_drive_image(raw_url: str, destination: Path) -> Path:
 
 
 def _download_draft_images(draft: dict, directory: Path) -> tuple[list[tuple[Path, str]], list[str], int]:
+    directory.mkdir(parents=True, exist_ok=True)
     downloaded: list[tuple[Path, str]] = []
     failures: list[str] = []
     seen_urls: set[str] = set()
+    jobs: list[tuple[str, str, Path]] = []
     total_links = 0
-    total_bytes = 0
 
     lesson_items = draft.get("lessons")
     if not isinstance(lesson_items, list):
@@ -533,18 +562,110 @@ def _download_draft_images(draft: dict, directory: Path) -> tuple[list[tuple[Pat
         if total_links > MAX_IMAGES_PER_DRAFT:
             failures.append(f"{label}: vượt quá giới hạn {MAX_IMAGES_PER_DRAFT} ảnh mỗi bản nháp.")
             continue
+        url_key = hashlib.sha256(raw_url.encode("utf-8")).hexdigest()[:16]
+        jobs.append((raw_url, label, directory / f"lesson-{total_links}-{url_key}"))
+
+    def download_one(job: tuple[str, str, Path]) -> tuple[Path | None, str, str | None]:
+        raw_url, label, destination = job
         try:
-            image_path = _download_drive_image(raw_url, directory / f"lesson-{total_links}")
-            image_size = image_path.stat().st_size
-            if total_bytes + image_size > 50 * 1024 * 1024:
-                image_path.unlink(missing_ok=True)
-                failures.append(f"{label}: tổng dung lượng ảnh vượt quá 50 MB.")
-                continue
-            total_bytes += image_size
-            downloaded.append((image_path, label))
+            cached = next(directory.glob(destination.name + ".*"), None)
+            if cached:
+                try:
+                    if cached.is_file() and 0 < cached.stat().st_size <= MAX_IMAGE_BYTES:
+                        with cached.open("rb") as image_file:
+                            _image_file_extension(image_file.read(16))
+                        return cached, label, None
+                except (OSError, ValueError):
+                    pass
+                cached.unlink(missing_ok=True)
+            return _download_drive_image(raw_url, destination), label, None
         except Exception as error:
+            return None, label, str(error)
+
+    if jobs:
+        with ThreadPoolExecutor(max_workers=min(4, len(jobs)), thread_name_prefix="zalo-image") as pool:
+            results = list(pool.map(download_one, jobs))
+    else:
+        results = []
+
+    total_bytes = 0
+    for image_path, label, error in results:
+        if error:
             failures.append(f"{label}: {error}")
+            continue
+        if image_path is None:
+            failures.append(f"{label}: không nhận được ảnh.")
+            continue
+        image_size = image_path.stat().st_size
+        if total_bytes + image_size > 50 * 1024 * 1024:
+            image_path.unlink(missing_ok=True)
+            failures.append(f"{label}: tổng dung lượng ảnh vượt quá 50 MB.")
+            continue
+        total_bytes += image_size
+        downloaded.append((image_path, label))
     return downloaded, failures, total_links
+
+
+def _image_cache_directory(draft_id: str) -> Path:
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", draft_id)
+    return IMAGE_CACHE_DIR / safe_id
+
+
+def _prepare_draft_images(draft_id: str, draft: dict) -> tuple[list[tuple[Path, str]], list[str], int]:
+    """Prefetch once per draft and keep files available through manual group confirmation."""
+    directory = _image_cache_directory(draft_id)
+    with image_cache_jobs_lock:
+        future = image_cache_jobs.get(draft_id)
+        if future is None:
+            future = image_prefetch_pool.submit(_download_draft_images, draft, directory)
+            image_cache_jobs[draft_id] = future
+    try:
+        return future.result()
+    finally:
+        with image_cache_jobs_lock:
+            if image_cache_jobs.get(draft_id) is future:
+                image_cache_jobs.pop(draft_id, None)
+
+
+def _schedule_draft_image_prefetch(draft_id: str, draft: dict) -> None:
+    if not isinstance(draft.get("lessons"), list):
+        return
+    if not any(isinstance(item, dict) and str(item.get("driveImageUrl") or "").strip() for item in draft["lessons"]):
+        return
+    with image_cache_jobs_lock:
+        future = image_cache_jobs.get(draft_id)
+        if future is None:
+            image_cache_jobs[draft_id] = image_prefetch_pool.submit(
+                _download_draft_images, draft, _image_cache_directory(draft_id)
+            )
+
+
+def _remove_image_cache(draft_id: str) -> None:
+    with image_cache_jobs_lock:
+        future = image_cache_jobs.pop(draft_id, None)
+    directory = _image_cache_directory(draft_id)
+    if future is not None and not future.done() and not future.cancel():
+        future.add_done_callback(lambda _finished: shutil.rmtree(directory, ignore_errors=True))
+    try:
+        shutil.rmtree(directory, ignore_errors=True)
+    except OSError:
+        pass
+
+
+def _prune_image_cache() -> None:
+    if not IMAGE_CACHE_DIR.is_dir():
+        return
+    retained = {_image_cache_directory(draft_id).name for draft_id in drafts}
+    now = time.time()
+    try:
+        for child in IMAGE_CACHE_DIR.iterdir():
+            if not child.is_dir():
+                continue
+            expired = now - child.stat().st_mtime > IMAGE_CACHE_TTL_SECONDS
+            if child.name not in retained or expired:
+                shutil.rmtree(child, ignore_errors=True)
+    except OSError as error:
+        _safe_print(f"Không dọn được cache ảnh cũ: {error}")
 
 
 def _copy_image_to_windows_clipboard(image_path: Path) -> None:
@@ -832,6 +953,10 @@ try {{
     return _run_zalo_uia_script(script).get("state") == "verified"
 
 
+class ZaloTargetVerificationError(RuntimeError):
+    pass
+
+
 def _click_zalo_search_result(hwnd, result: dict) -> None:
     """Open the sole exact result at its UI Automation bounds when it has no Invoke pattern."""
     user32 = _windows_user32()
@@ -857,42 +982,56 @@ def _search_zalo_windows(group_name: str):
     return hwnd
 
 
-def _paste_windows_draft_to_current_chat(draft: dict, target_hwnd=None) -> tuple[int, int, list[str]]:
+def _paste_windows_draft_to_current_chat(
+    draft: dict,
+    target_hwnd=None,
+    expected_group: str | None = None,
+    prepared_images: tuple[list[tuple[Path, str]], list[str], int] | None = None,
+) -> tuple[int, int, list[str]]:
     """Paste into the currently selected Zalo chat; never sends the message."""
-    with tempfile.TemporaryDirectory(prefix="stem-zalo-images-") as temp_directory:
-        image_files, image_failures, total_images = _download_draft_images(draft, Path(temp_directory))
-        hwnd = target_hwnd or _find_zalo_window()
-        user32 = _windows_user32()
-        _activate_zalo_window(hwnd)
-        time.sleep(0.2)
+    if prepared_images is None:
+        with tempfile.TemporaryDirectory(prefix="stem-zalo-images-") as temp_directory:
+            image_bundle = _download_draft_images(draft, Path(temp_directory))
+            return _paste_windows_draft_to_current_chat(
+                draft, target_hwnd, expected_group, image_bundle
+            )
+    image_files, image_failures, total_images = prepared_images
+    hwnd = target_hwnd or _find_zalo_window()
+    user32 = _windows_user32()
+    _activate_zalo_window(hwnd)
+    time.sleep(0.12)
+    if expected_group and not _zalo_chat_header_matches(hwnd, expected_group):
+        raise ZaloTargetVerificationError(
+            f"Nhóm đang mở không xác minh được là “{expected_group}”; tool đã dừng trước khi dán."
+        )
 
-        client = wintypes.RECT()
-        if not user32.GetClientRect(hwnd, ctypes.byref(client)):
-            raise RuntimeError("Không đọc được kích thước cửa sổ Zalo.")
-        width, height = client.right - client.left, client.bottom - client.top
-        point = wintypes.POINT(int(width * 0.64), height - max(58, int(height * 0.085)))
-        if not user32.ClientToScreen(hwnd, ctypes.byref(point)):
-            raise RuntimeError("Không xác định được ô soạn tin nhắn Zalo.")
-        _ensure_zalo_foreground(hwnd)
-        if not user32.SetCursorPos(point.x, point.y):
-            raise RuntimeError("Không thể đưa con trỏ vào ô soạn tin nhắn Zalo.")
-        user32.mouse_event(0x0002, 0, 0, 0, 0)
-        user32.mouse_event(0x0004, 0, 0, 0, 0)
-        time.sleep(0.15)
-        _paste_unicode(str(draft.get("message", "")), target_hwnd=hwnd)
+    client = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(client)):
+        raise RuntimeError("Không đọc được kích thước cửa sổ Zalo.")
+    width, height = client.right - client.left, client.bottom - client.top
+    point = wintypes.POINT(int(width * 0.64), height - max(58, int(height * 0.085)))
+    if not user32.ClientToScreen(hwnd, ctypes.byref(point)):
+        raise RuntimeError("Không xác định được ô soạn tin nhắn Zalo.")
+    _ensure_zalo_foreground(hwnd)
+    if not user32.SetCursorPos(point.x, point.y):
+        raise RuntimeError("Không thể đưa con trỏ vào ô soạn tin nhắn Zalo.")
+    user32.mouse_event(0x0002, 0, 0, 0, 0)
+    user32.mouse_event(0x0004, 0, 0, 0, 0)
+    time.sleep(0.15)
+    _paste_unicode(str(draft.get("message", "")), target_hwnd=hwnd)
 
-        pasted_images = 0
-        for image_path, label in image_files:
-            try:
-                _ensure_zalo_foreground(hwnd)
-                _copy_image_to_windows_clipboard(image_path)
-                _press_combo(0x11, 0x56, target_hwnd=hwnd)  # Ctrl+V image only; never send.
-                pasted_images += 1
-                time.sleep(0.35)
-            except Exception as error:
-                image_failures.append(f"{label}: {error}")
+    pasted_images = 0
+    for image_path, label in image_files:
+        try:
+            _ensure_zalo_foreground(hwnd)
+            _copy_image_to_windows_clipboard(image_path)
+            _press_combo(0x11, 0x56, target_hwnd=hwnd)  # Ctrl+V image only; never send.
+            pasted_images += 1
+            time.sleep(0.35)
+        except Exception as error:
+            image_failures.append(f"{label}: {error}")
 
-        return pasted_images, total_images, image_failures
+    return pasted_images, total_images, image_failures
 
 
 def prepare_zalo_pc(draft: dict, group_name: str) -> tuple[int, int, list[str]]:
@@ -1020,7 +1159,14 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         return not origin or origin.rstrip("/") in ALLOWED_ORIGINS
 
+    def _host_allowed(self) -> bool:
+        host = self.headers.get("Host", "").strip().lower()
+        return host in {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+
     def do_OPTIONS(self) -> None:
+        if not self._host_allowed():
+            self._json(403, {"error": "Host của tool không hợp lệ."})
+            return
         if not self._origin_allowed():
             self._json(403, {"error": "Nguồn website chưa được cho phép. Cấu hình STEM_ZALO_TOOL_ALLOWED_ORIGINS."})
             return
@@ -1036,6 +1182,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
+        if not self._host_allowed():
+            self._json(403, {"error": "Host của tool không hợp lệ."})
+            return
         if not self._origin_allowed():
             self._json(403, {"error": "Nguồn website chưa được cho phép."})
             return
@@ -1072,11 +1221,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": f"Không tìm thấy đường dẫn: {path}"})
 
     def do_POST(self) -> None:
+        if not self._host_allowed():
+            self._json(403, {"error": "Host của tool không hợp lệ."})
+            return
         if not self._origin_allowed():
             self._json(403, {"error": "Nguồn website chưa được cho phép. Cấu hình STEM_ZALO_TOOL_ALLOWED_ORIGINS."})
             return
         path = urlparse(self.path).path.rstrip("/") or "/"
         if path == "/api/prepare-in-zalo":
+            if not zalo_automation_lock.acquire(blocking=False):
+                self._json(409, {"error": "Tool đang thao tác với Zalo. Hãy chờ thao tác hiện tại hoàn tất rồi thử lại."})
+                return
             try:
                 body = self._body()
                 draft_id = str(body.get("draftId", ""))
@@ -1124,35 +1279,44 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(409, {"code": "GROUP_NOT_MAPPED", "error": f"Trường này chưa được cấu hình nhóm Zalo riêng cho {service_label}. Hãy mở cấu hình từ lượt báo bài này và lưu đúng nhóm trước."})
                     return
                 if os.name == "nt":
-                    hwnd = _search_zalo_windows(group_name)
-                    match_result = {"state": "unavailable"}
-                    for _ in range(5):
-                        match_result = _open_exact_zalo_search_result(hwnd, group_name)
-                        if match_result.get("state") != "no-exact-result":
-                            break
-                        time.sleep(0.4)
-
+                    # Images download in parallel before Zalo is focused, avoiding a
+                    # long period where a user could switch the active conversation.
+                    prepared_images = _timed_call("prepare-images", _prepare_draft_images, draft_id, draft)
+                    hwnd = _timed_call("search-zalo", _search_zalo_windows, group_name)
+                    # The UI Automation script already waits for a stable result list;
+                    # avoid starting multiple PowerShell processes to poll the same search.
+                    match_result = _timed_call("match-zalo-result", _open_exact_zalo_search_result, hwnd, group_name)
                     auto_opened = match_result.get("state") == "opened"
                     if auto_opened and match_result.get("action") == "click":
                         _click_zalo_search_result(hwnd, match_result)
                     if auto_opened:
-                        for _ in range(6):
-                            if _zalo_chat_header_matches(hwnd, group_name):
-                                pasted_images, total_images, image_failures = _paste_windows_draft_to_current_chat(draft, target_hwnd=hwnd)
-                                self._json(200, _paste_result_payload(group_name, pasted_images, total_images, image_failures))
-                                return
-                            time.sleep(0.35)
+                        try:
+                            pasted_images, total_images, image_failures = _timed_call(
+                                "verify-and-paste",
+                                _paste_windows_draft_to_current_chat,
+                                draft,
+                                target_hwnd=hwnd,
+                                expected_group=group_name,
+                                prepared_images=prepared_images,
+                            )
+                        except ZaloTargetVerificationError:
+                            auto_opened = False
+                        else:
+                            _remove_image_cache(draft_id)
+                            self._json(200, _paste_result_payload(group_name, pasted_images, total_images, image_failures))
+                            return
 
                     now = time.time()
                     with pending_group_selections_lock:
                         expired = [key for key, value in pending_group_selections.items() if now - value.get("createdAt", now) > GROUP_SELECTION_TTL_SECONDS]
                         for key in expired:
                             pending_group_selections.pop(key, None)
+                            _remove_image_cache(key)
                         pending_group_selections[draft_id] = {"groupName": group_name, "createdAt": now}
                     if match_result.get("state") == "ambiguous":
                         fallback_message = f"Có {match_result.get('count')} kết quả cùng tên “{group_name}”; tool chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
-                    elif auto_opened:
-                        fallback_message = f"Tool đã mở kết quả “{group_name}” nhưng chưa xác minh được tên ở tiêu đề cuộc trò chuyện, nên chưa dán. Hãy kiểm tra nhóm đang mở rồi xác nhận để dán."
+                    elif match_result.get("state") == "opened":
+                        fallback_message = f"Tool đã mở kết quả “{group_name}” nhưng chưa xác minh được tiêu đề chat, nên chưa dán. Hãy kiểm tra nhóm rồi xác nhận để dán."
                     elif match_result.get("state") == "unavailable":
                         fallback_message = f"Tool không đọc được danh sách kết quả Zalo ({match_result.get('detail', 'UI Automation không khả dụng')}); chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
                     else:
@@ -1172,8 +1336,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": str(error)})
             except Exception as error:
                 self._json(500, {"error": str(error) or "Không thể thao tác với Zalo Desktop."})
+            finally:
+                zalo_automation_lock.release()
             return
         if path == "/api/confirm-group-selection":
+            if not zalo_automation_lock.acquire(blocking=False):
+                self._json(409, {"error": "Tool đang thao tác với Zalo. Hãy chờ thao tác hiện tại hoàn tất rồi thử lại."})
+                return
             try:
                 if os.name != "nt":
                     self._json(400, {"error": "Xác nhận chọn nhóm thủ công hiện chỉ dùng cho tool Windows."})
@@ -1182,12 +1351,13 @@ class Handler(BaseHTTPRequestHandler):
                 draft_id = str(body.get("draftId", "")).strip()
                 with pending_group_selections_lock:
                     pending = pending_group_selections.get(draft_id)
-                    if pending:
-                        pending_group_selections.pop(draft_id, None)
                 if not pending:
                     self._json(409, {"error": "Không còn lượt chọn nhóm đang chờ. Hãy tìm nhóm lại từ màn hình báo bài."})
                     return
                 if time.time() - pending.get("createdAt", 0) > GROUP_SELECTION_TTL_SECONDS:
+                    with pending_group_selections_lock:
+                        pending_group_selections.pop(draft_id, None)
+                    _remove_image_cache(draft_id)
                     self._json(409, {"error": "Lượt chọn nhóm đã hết hạn. Hãy tìm nhóm lại rồi xác nhận trong 15 phút."})
                     return
                 with drafts_lock:
@@ -1206,12 +1376,25 @@ class Handler(BaseHTTPRequestHandler):
                 if not current_group or current_group != pending.get("groupName"):
                     self._json(409, {"error": "Tên nhóm đã cấu hình thay đổi sau khi mở kết quả tìm kiếm. Hãy tạo lại lượt dán để tránh dùng nhầm nhóm."})
                     return
-                pasted_images, total_images, image_failures = _paste_windows_draft_to_current_chat(draft)
+                prepared_images = _timed_call("prepare-images", _prepare_draft_images, draft_id, draft)
+                # This endpoint is an explicit user confirmation after manual selection;
+                # unlike the automatic path, the user is the target-selection authority.
+                pasted_images, total_images, image_failures = _timed_call(
+                    "paste-manual-group",
+                    _paste_windows_draft_to_current_chat,
+                    draft,
+                    prepared_images=prepared_images,
+                )
+                with pending_group_selections_lock:
+                    pending_group_selections.pop(draft_id, None)
+                _remove_image_cache(draft_id)
                 self._json(200, _paste_result_payload(current_group, pasted_images, total_images, image_failures))
             except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
                 self._json(400, {"error": str(error)})
             except Exception as error:
                 self._json(500, {"error": str(error) or "Không thể dán vào Zalo Desktop."})
+            finally:
+                zalo_automation_lock.release()
             return
         if path != "/api/drafts":
             self._json(404, {"error": f"Không tìm thấy đường dẫn: {path}"})
@@ -1224,14 +1407,20 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Thiếu trường, tuần hoặc nội dung thông báo.")
             draft_id = secrets.token_urlsafe(12)
             draft["createdAt"] = datetime.now(timezone.utc).isoformat()
+            evicted_draft_ids: list[str] = []
             with drafts_lock:
                 updated_drafts = dict(drafts)
                 updated_drafts[draft_id] = draft
                 while len(updated_drafts) > MAX_DRAFTS:
-                    updated_drafts.pop(next(iter(updated_drafts)))
+                    evicted_id = next(iter(updated_drafts))
+                    updated_drafts.pop(evicted_id)
+                    evicted_draft_ids.append(evicted_id)
                 save_drafts(updated_drafts)
                 drafts.clear()
                 drafts.update(updated_drafts)
+            for evicted_id in evicted_draft_ids:
+                _remove_image_cache(evicted_id)
+            _schedule_draft_image_prefetch(draft_id, draft)
             self._json(201, {"id": draft_id})
         except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as error:
             self._json(400, {"error": str(error)})
@@ -1239,6 +1428,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": f"Không lưu được bản nháp trên máy này: {error}"})
 
     def do_PUT(self) -> None:
+        if not self._host_allowed():
+            self._json(403, {"error": "Host của tool không hợp lệ."})
+            return
         if not self._origin_allowed():
             self._json(403, {"error": "Nguồn website chưa được cho phép."})
             return
@@ -1284,6 +1476,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main() -> int:
     try:
+        _prune_image_cache()
         server = SingleInstanceThreadingHTTPServer((HOST, PORT), Handler)
     except OSError as error:
         if getattr(error, "winerror", None) == 10048 or getattr(error, "errno", None) == errno.EADDRINUSE:

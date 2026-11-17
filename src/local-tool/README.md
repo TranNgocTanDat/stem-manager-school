@@ -8,9 +8,15 @@ Người dùng cài STEM Manager Tool Zalo, mở ứng dụng, bấm Chạy tool
 
 ## Chạy trực tiếp khi phát triển
 
-Ở thư mục gốc frontend, chạy:
+Có thể chạy trực tiếp trước khi đóng gói ứng dụng Windows. Cài Python 3.10 trở lên và chạy từ thư mục gốc frontend:
+
+    py -3 .\src\local-tool\zalo_draft_tool.py
+
+Nếu lệnh `py` không có trên máy, dùng:
 
     python .\src\local-tool\zalo_draft_tool.py
+
+Tool Windows chỉ dùng thư viện chuẩn của Python và thành phần có sẵn của Windows; không cần `pip install`. `requirements-build.txt` chỉ dùng khi đóng gói file `.exe` bằng PyInstaller.
 
 Nếu dùng website đã triển khai, script đã cho phép origin https://stem-manager-school.vercel.app. Origin Vite localhost:5173 cũng được cho phép mặc định. Có thể thêm origin khác bằng biến STEM_ZALO_TOOL_ALLOWED_ORIGINS.
 
