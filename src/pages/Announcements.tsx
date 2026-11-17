@@ -499,7 +499,7 @@ export default function Announcements() {
           </div>
           {toolError && <p role="alert" className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{toolError}{!toolDraftUrl && ' Hãy kiểm tra tool Zalo đang chạy và Zalo Desktop đã mở, đăng nhập.'}</p>}
           {toolStatus && <p role="status" className={'mt-3 rounded-md border px-3 py-2 text-sm ' + (pendingGroup ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{toolStatus}</p>}
-          {toolDraftUrl && !toolStatus && <p className="mt-2 text-xs text-slate-600">Mở tool để ghép tên nhóm cho trường này: <a className="font-medium text-brand underline" href={toolDraftUrl} target="_blank" rel="noreferrer">cấu hình nhóm Zalo</a>.</p>}
+          {toolDraftUrl && !toolStatus && <p className="mt-2 text-xs text-slate-600">Mở bản nháp đã tạo trong tool Zalo: <a className="font-medium text-brand underline" href={toolDraftUrl} target="_blank" rel="noreferrer">mở bản nháp</a>.</p>}
           <div className="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white pt-3">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
             {selected.announcement && <Button variant="ghost" className="mr-auto text-red-700" onClick={async () => { if (await announcementActions.unmark(selected.announcement!.key)) setSelected(null) }}>Bỏ đánh dấu đã báo</Button>}

@@ -719,14 +719,25 @@ def _click_zalo_search(hwnd):
 
 
 def _run_zalo_uia_script(script: str, timeout: float = 8) -> dict:
-    """Run a small Windows UI Automation query without adding Python dependencies."""
+    """Run a Windows UI Automation query from a temp script, avoiding command-line limits."""
     powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     if not powershell.is_file():
         return {"state": "unavailable", "detail": "Không tìm thấy Windows PowerShell để đọc giao diện Zalo."}
-    encoded_script = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    script_path = None
     try:
+        # Windows limits the full CreateProcess command line to 32,767 characters.
+        # Base64-encoding a growing UIA script can exceed that limit (WinError 206).
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8-sig",
+            suffix=".ps1",
+            prefix="stem-zalo-uia-",
+            delete=False,
+        ) as script_file:
+            script_file.write(script)
+            script_path = Path(script_file.name)
         result = subprocess.run(
-            [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", encoded_script],
+            [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-File", str(script_path)],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -736,6 +747,14 @@ def _run_zalo_uia_script(script: str, timeout: float = 8) -> dict:
         )
     except subprocess.TimeoutExpired:
         return {"state": "unavailable", "detail": "Đọc danh sách nhóm trong Zalo quá thời gian."}
+    except OSError as error:
+        return {"state": "unavailable", "detail": f"Không khởi chạy được thao tác kiểm tra Zalo: {error}"}
+    finally:
+        if script_path is not None:
+            try:
+                script_path.unlink(missing_ok=True)
+            except OSError:
+                pass
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip().splitlines()
         return {"state": "unavailable", "detail": detail[-1] if detail else "Windows không đọc được danh sách nhóm Zalo."}
