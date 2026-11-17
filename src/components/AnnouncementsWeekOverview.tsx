@@ -19,7 +19,6 @@ type CellEntry = {
   title: string
   weekStart: string
   weekEnd: string
-  periodLabel?: string
   announced: boolean
   movedFrom?: string
   isEvent?: boolean
@@ -143,7 +142,6 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
               title: item.title,
               weekStart: week.weekStart,
               weekEnd: week.weekEnd,
-              periodLabel: item.periodLabel ?? (service === 'stem' ? '1 tiết' : undefined),
               announced: announcedKeys.has(key),
               movedFrom: item.originalWeekStart && item.originalWeekStart !== week.weekStart ? item.originalWeekStart : undefined,
               isEvent: item.isEvent,
@@ -265,6 +263,11 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
               </td>
               {weekColumns.map(weekNumber => {
                 const entries = line.cells.get(weekNumber) ?? []
+                const previousDates = new Set(group.lines.slice(0, index).flatMap(previousLine =>
+                  (previousLine.cells.get(weekNumber) ?? []).map(entry => `${entry.weekStart}|${entry.weekEnd}`)))
+                const datesToShow = [...new Map(entries.map(entry => [`${entry.weekStart}|${entry.weekEnd}`, { start: entry.weekStart, end: entry.weekEnd }]))]
+                  .filter(([dateKey]) => !previousDates.has(dateKey))
+                  .map(([, date]) => date)
                 const announced = entries.length > 0 && entries.every(entry => entry.announced)
                 const isDue = entries.some(entry => !entry.announced && entry.weekStart <= referenceWeek)
                 const cellClass = !entries.length ? 'bg-white' : announced
@@ -273,10 +276,9 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
                 const statusLabel = !entries.length ? 'Không có bài' : announced ? 'Đã báo' : isDue ? 'Chưa báo, đến hạn' : 'Chưa báo, tuần sau'
                 return <td key={weekNumber} aria-label={`Tuần ${weekNumber}: ${statusLabel}`} title={statusLabel} className={`w-32 border-r border-slate-100 p-2 align-top ${cellClass}`}>
                   {entries.length ? <div className="space-y-2">
-                    <p className="text-[10px] font-medium text-slate-500">{fmtDM(entries[0].weekStart)} – {fmtDMY(entries[0].weekEnd)}</p>
+                    {datesToShow.map(date => <p key={date.start + '|' + date.end} className="text-[10px] font-medium text-slate-500">{fmtDM(date.start)} – {fmtDMY(date.end)}</p>)}
                     {entries.map((entry, entryIndex) => <div key={entry.title + '-' + entryIndex} className="min-w-0">
                     <p className="break-words text-xs font-semibold leading-5 text-slate-800">{entry.title}</p>
-                    {entry.periodLabel && <p className="mt-0.5 text-[10px] font-medium text-slate-600">{entry.periodLabel}</p>}
                     {entry.isEvent && <span className="mt-1 inline-flex rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">Event</span>}
                     {entry.movedFrom && <p className="mt-1 text-[10px] text-amber-800">Dời từ {fmtDMY(entry.movedFrom)}</p>}
                   </div>)}</div> : <span className="text-xs text-slate-300">—</span>}
