@@ -753,33 +753,45 @@ $ErrorActionPreference = 'Stop'
 try {{
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    $target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{target}'))
+    $targetRaw = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{target}'))
+    $normalizeText = {{ param($value) if ($null -eq $value) {{ return '' }}; return ([string]$value).Normalize([Text.NormalizationForm]::FormC).Replace([char]0x00A0, ' ').Trim() }}
+    $target = & $normalizeText $targetRaw
+    $nameTargets = @($targetRaw, $target, $target.Normalize([Text.NormalizationForm]::FormD)) | Select-Object -Unique
     $window = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{int(hwnd)})
     if ($null -eq $window) {{ throw 'Không truy cập được cửa sổ Zalo.' }}
     $root = $window.Current.BoundingRectangle
-    $condition = New-Object System.Windows.Automation.PropertyCondition(
-        [System.Windows.Automation.AutomationElement]::NameProperty, $target)
     $previousSignature = $null
     $stableReads = 0
     $unique = @()
     for ($attempt = 0; $attempt -lt 4; $attempt++) {{
-        $elements = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        $elements = @()
+        foreach ($nameTarget in $nameTargets) {{
+            $condition = New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::NameProperty, $nameTarget)
+            $elements += $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+        }}
         $candidates = @()
         foreach ($element in $elements) {{
             try {{
                 $current = $element.Current
                 if ($current.IsOffscreen) {{ continue }}
+                if ((& $normalizeText $current.Name) -cne $target) {{ continue }}
                 $rect = $current.BoundingRectangle
                 if ($rect.IsEmpty -or $rect.Width -lt 12 -or $rect.Height -lt 12) {{ continue }}
                 $centerX = $rect.X + ($rect.Width / 2)
                 $centerY = $rect.Y + ($rect.Height / 2)
-                if ($centerX -gt ($root.X + $root.Width * 0.55) -or $centerY -lt ($root.Y + $root.Height * 0.07) -or $centerY -gt ($root.Y + $root.Height * 0.92)) {{ continue }}
+                if ($centerX -gt ($root.X + $root.Width * 0.55) -or $centerY -lt ($root.Y + $root.Height * 0.18) -or $centerY -gt ($root.Y + $root.Height * 0.92)) {{ continue }}
                 $invoke = $null
                 $canInvoke = $element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)
                 $selection = $null
                 $canSelect = $element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)
-                if (-not $canInvoke -and -not $canSelect) {{ continue }}
-                $candidates += [pscustomobject]@{{ Element = $element; Invoke = $invoke; CanInvoke = $canInvoke; X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height }}
+                if (-not $canInvoke -and -not $canSelect) {{
+                    # Some Zalo versions expose the exact title as a Text element
+                    # without an Invoke/SelectionItem pattern; its bounds are still safe to click.
+                    $candidates += [pscustomobject]@{{ Element = $null; Invoke = $null; CanInvoke = $false; X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height }}
+                }} else {{
+                    $candidates += [pscustomobject]@{{ Element = $element; Invoke = $invoke; CanInvoke = $canInvoke; X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height }}
+                }}
             }} catch {{ }}
         }}
         $unique = @()
@@ -795,42 +807,46 @@ try {{
         }}
         if ($unique.Count -eq 0) {{
             # Some Zalo builds expose the whole search panel as one Document rather than separate row controls.
-            $textCondition = New-Object System.Windows.Automation.PropertyCondition(
-                [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-                [System.Windows.Automation.ControlType]::Document)
-            $documents = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition)
+            $documents = @()
+            foreach ($controlType in @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Text)) {{
+                $textCondition = New-Object System.Windows.Automation.PropertyCondition(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $controlType)
+                $documents += $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition)
+            }}
             $textCandidates = @()
+            $searchTargets = @($targetRaw, $target, $target.Normalize([Text.NormalizationForm]::FormD)) | Select-Object -Unique
             foreach ($document in $documents) {{
                 try {{
                     $textPattern = $null
                     if (-not $document.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$textPattern)) {{ continue }}
-                    $searchRange = $textPattern.DocumentRange.Clone()
-                    for ($textAttempt = 0; $textAttempt -lt 30; $textAttempt++) {{
-                        $found = $searchRange.FindText($target, $false, $false)
-                        if ($null -eq $found) {{ break }}
-                        $beforeRange = $textPattern.DocumentRange.Clone()
-                        $beforeRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::End, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::Start)
-                        $afterRange = $textPattern.DocumentRange.Clone()
-                        $afterRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
-                        $linePrefix = [regex]::Split($beforeRange.GetText(-1), '[\r\n]')[-1]
-                        $lineSuffix = [regex]::Split($afterRange.GetText(-1), '[\r\n]')[0]
-                        $lineText = (($linePrefix + $target + $lineSuffix) -replace [char]0x00A0, ' ').Trim()
-                        $normalizedTarget = ($target -replace [char]0x00A0, ' ').Trim()
-                        if ($lineText -ceq $normalizedTarget) {{
-                            $rectangles = $found.GetBoundingRectangles()
-                            for ($rectIndex = 0; $rectIndex + 3 -lt $rectangles.Length; $rectIndex += 4) {{
-                                $x = [double]$rectangles[$rectIndex]
-                                $y = [double]$rectangles[$rectIndex + 1]
-                                $width = [double]$rectangles[$rectIndex + 2]
-                                $height = [double]$rectangles[$rectIndex + 3]
-                                $centerX = $x + ($width / 2)
-                                $centerY = $y + ($height / 2)
-                                # Ignore the search query at the top and matches in the open conversation pane.
-                                if ($width -lt 12 -or $height -lt 8 -or $centerX -gt ($root.X + $root.Width * 0.55) -or $centerY -lt ($root.Y + $root.Height * 0.18) -or $centerY -gt ($root.Y + $root.Height * 0.92)) {{ continue }}
-                                $textCandidates += [pscustomobject]@{{ Element = $null; Invoke = $null; CanInvoke = $false; X = $x; Y = $y; Width = $width; Height = $height }}
+                    foreach ($searchTarget in $searchTargets) {{
+                        $searchRange = $textPattern.DocumentRange.Clone()
+                        for ($textAttempt = 0; $textAttempt -lt 30; $textAttempt++) {{
+                            $found = $searchRange.FindText($searchTarget, $false, $false)
+                            if ($null -eq $found) {{ break }}
+                            $beforeRange = $textPattern.DocumentRange.Clone()
+                            $beforeRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::End, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::Start)
+                            $afterRange = $textPattern.DocumentRange.Clone()
+                            $afterRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
+                            $linePrefix = [regex]::Split($beforeRange.GetText(-1), '[\r\n]')[-1]
+                            $lineSuffix = [regex]::Split($afterRange.GetText(-1), '[\r\n]')[0]
+                            $lineText = & $normalizeText ($linePrefix + $searchTarget + $lineSuffix)
+                            if ($lineText -ceq $target) {{
+                                $rectangles = $found.GetBoundingRectangles()
+                                for ($rectIndex = 0; $rectIndex + 3 -lt $rectangles.Length; $rectIndex += 4) {{
+                                    $x = [double]$rectangles[$rectIndex]
+                                    $y = [double]$rectangles[$rectIndex + 1]
+                                    $width = [double]$rectangles[$rectIndex + 2]
+                                    $height = [double]$rectangles[$rectIndex + 3]
+                                    $centerX = $x + ($width / 2)
+                                    $centerY = $y + ($height / 2)
+                                    # Ignore the search query at the top and matches in the open conversation pane.
+                                    if ($width -lt 12 -or $height -lt 8 -or $centerX -gt ($root.X + $root.Width * 0.55) -or $centerY -lt ($root.Y + $root.Height * 0.18) -or $centerY -gt ($root.Y + $root.Height * 0.92)) {{ continue }}
+                                    $textCandidates += [pscustomobject]@{{ Element = $null; Invoke = $null; CanInvoke = $false; X = $x; Y = $y; Width = $width; Height = $height }}
+                                }}
                             }}
+                            $searchRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
                         }}
-                        $searchRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
                     }}
                 }} catch {{ }}
             }}
@@ -880,36 +896,35 @@ $ErrorActionPreference = 'Stop'
 try {{
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    $target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{target}'))
+    $targetRaw = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{target}'))
+    $normalizeText = {{ param($value) if ($null -eq $value) {{ return '' }}; return ([string]$value).Normalize([Text.NormalizationForm]::FormC).Replace([char]0x00A0, ' ').Trim() }}
+    $target = & $normalizeText $targetRaw
+    $nameTargets = @($targetRaw, $target, $target.Normalize([Text.NormalizationForm]::FormD)) | Select-Object -Unique
     $window = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{int(hwnd)})
     if ($null -eq $window) {{ throw 'Không truy cập được cửa sổ Zalo.' }}
     $root = $window.Current.BoundingRectangle
-    $condition = New-Object System.Windows.Automation.PropertyCondition(
-        [System.Windows.Automation.AutomationElement]::NameProperty, $target)
-    $elements = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    $elements = @()
+    foreach ($nameTarget in $nameTargets) {{
+        $condition = New-Object System.Windows.Automation.PropertyCondition(
+            [System.Windows.Automation.AutomationElement]::NameProperty, $nameTarget)
+        $elements += $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condition)
+    }}
     $verified = $false
     foreach ($element in $elements) {{
         try {{
             $current = $element.Current
             $rect = $current.BoundingRectangle
-            if (-not $current.IsOffscreen -and -not $rect.IsEmpty -and $rect.X -gt ($root.X + $root.Width * 0.25) -and $rect.Y -lt ($root.Y + $root.Height * 0.24)) {{ $verified = $true; break }}
+            if (-not $current.IsOffscreen -and (& $normalizeText $current.Name) -ceq $target -and -not $rect.IsEmpty -and $rect.X -gt ($root.X + $root.Width * 0.25) -and $rect.Y -lt ($root.Y + $root.Height * 0.24)) {{ $verified = $true; break }}
         }} catch {{ }}
     }}
     if (-not $verified) {{
-        $textCondition = New-Object System.Windows.Automation.PropertyCondition(
-            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [System.Windows.Automation.ControlType]::Document)
-        $documents = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition)
-        $headerTargets = @($target)
-        $characters = $target.ToCharArray()
-        for ($charIndex = 0; $charIndex -lt $characters.Length; $charIndex++) {{
-            if ($characters[$charIndex] -eq ' ') {{
-                $variant = $target.ToCharArray()
-                $variant[$charIndex] = [char]0x00A0
-                $headerTargets += -join $variant
-            }}
+        $documents = @()
+        foreach ($controlType in @([System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::Text)) {{
+            $textCondition = New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $controlType)
+            $documents += $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $textCondition)
         }}
-        $headerTargets += $target.Replace(' ', [string][char]0x00A0)
+        $headerTargets = @($targetRaw, $target, $target.Normalize([Text.NormalizationForm]::FormD)) | Select-Object -Unique
         foreach ($document in $documents) {{
             try {{
                 $textPattern = $null
@@ -925,9 +940,8 @@ try {{
                         $afterRange.MoveEndpointByRange([System.Windows.Automation.TextPatternRangeEndpoint]::Start, $found, [System.Windows.Automation.TextPatternRangeEndpoint]::End)
                         $linePrefix = [regex]::Split($beforeRange.GetText(-1), '[\r\n]')[-1]
                         $lineSuffix = [regex]::Split($afterRange.GetText(-1), '[\r\n]')[0]
-                        $lineText = (($linePrefix + $headerTarget + $lineSuffix) -replace [char]0x00A0, ' ').Trim()
-                        $normalizedTarget = ($target -replace [char]0x00A0, ' ').Trim()
-                        if ($lineText -ceq $normalizedTarget) {{
+                        $lineText = & $normalizeText ($linePrefix + $headerTarget + $lineSuffix)
+                        if ($lineText -ceq $target) {{
                             $rectangles = $found.GetBoundingRectangles()
                             for ($rectIndex = 0; $rectIndex + 3 -lt $rectangles.Length; $rectIndex += 4) {{
                                 $x = [double]$rectangles[$rectIndex]
@@ -1320,7 +1334,7 @@ class Handler(BaseHTTPRequestHandler):
                     elif match_result.get("state") == "unavailable":
                         fallback_message = f"Tool không đọc được danh sách kết quả Zalo ({match_result.get('detail', 'UI Automation không khả dụng')}); chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
                     else:
-                        fallback_message = f"Không tìm thấy một kết quả có tên chính xác “{group_name}”; tool chưa mở hay dán gì. Hãy kiểm tra tên nhóm hoặc chọn đúng kết quả thủ công."
+                        fallback_message = f"Tool chưa đọc và xác nhận được kết quả khớp chính xác “{group_name}”. Zalo có thể vẫn đang hiển thị kết quả; tool chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
                     self._json(200, {
                         "ok": True,
                         "needsGroupSelection": True,
