@@ -868,19 +868,65 @@ try {{
         if ($stableReads -ge 2) {{ break }}
         Start-Sleep -Milliseconds 250
     }}
+    $singleCandidateFallback = $false
+    if ($unique.Count -eq 0) {{
+        # Some Zalo builds expose a result row but omit its accessible name.
+        # Only use this fallback when UI Automation exposes exactly one visible row;
+        # Python will still verify the opened chat title before pasting anything.
+        $rowCandidates = @()
+        foreach ($controlType in @(
+            [System.Windows.Automation.ControlType]::ListItem,
+            [System.Windows.Automation.ControlType]::DataItem,
+            [System.Windows.Automation.ControlType]::TreeItem
+        )) {{
+            $rowCondition = New-Object System.Windows.Automation.PropertyCondition(
+                [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $controlType)
+            $rows = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $rowCondition)
+            foreach ($row in $rows) {{
+                try {{
+                    $current = $row.Current
+                    if ($current.IsOffscreen) {{ continue }}
+                    $rect = $current.BoundingRectangle
+                    if ($rect.IsEmpty -or $rect.Width -lt 120 -or $rect.Height -lt 24) {{ continue }}
+                    $centerX = $rect.X + ($rect.Width / 2)
+                    $centerY = $rect.Y + ($rect.Height / 2)
+                    if ($centerX -gt ($root.X + $root.Width * 0.55) -or $centerY -lt ($root.Y + $root.Height * 0.24) -or $centerY -gt ($root.Y + $root.Height * 0.92)) {{ continue }}
+                    $rowCandidates += [pscustomobject]@{{ Element = $null; Invoke = $null; CanInvoke = $false; X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height }}
+                }} catch {{ }}
+            }}
+        }}
+        $rowUnique = @()
+        foreach ($candidate in ($rowCandidates | Sort-Object @{{ Expression = {{ $_.Width * $_.Height }}; Descending = $true }})) {{
+            $sameRow = $false
+            foreach ($existing in $rowUnique) {{
+                $overlapX = [Math]::Max(0, [Math]::Min($candidate.X + $candidate.Width, $existing.X + $existing.Width) - [Math]::Max($candidate.X, $existing.X))
+                $overlapY = [Math]::Max(0, [Math]::Min($candidate.Y + $candidate.Height, $existing.Y + $existing.Height) - [Math]::Max($candidate.Y, $existing.Y))
+                $smallerArea = [Math]::Min($candidate.Width * $candidate.Height, $existing.Width * $existing.Height)
+                if ($smallerArea -gt 0 -and ($overlapX * $overlapY / $smallerArea) -ge 0.8) {{ $sameRow = $true; break }}
+            }}
+            if (-not $sameRow) {{ $rowUnique += $candidate }}
+        }}
+        if ($rowUnique.Count -eq 1) {{
+            $unique = @($rowUnique[0])
+            $singleCandidateFallback = $true
+        }} elseif ($rowUnique.Count -gt 1) {{
+            $unique = $rowUnique
+        }}
+    }}
     if ($unique.Count -ne 1) {{
         $state = if ($unique.Count -eq 0) {{ 'no-exact-result' }} else {{ 'ambiguous' }}
         [pscustomobject]@{{ state = $state; count = $unique.Count }} | ConvertTo-Json -Compress
         exit 0
     }}
     $match = $unique[0]
-    if ($match.CanInvoke) {{
+    if (-not $singleCandidateFallback -and $match.CanInvoke) {{
         $match.Invoke.Invoke()
         $action = 'invoked'
     }} else {{
         $action = 'click'
     }}
-    [pscustomobject]@{{ state = 'opened'; action = $action; x = $match.X; y = $match.Y; width = $match.Width; height = $match.Height; count = 1 }} | ConvertTo-Json -Compress
+    $state = if ($singleCandidateFallback) {{ 'single-candidate' }} else {{ 'opened' }}
+    [pscustomobject]@{{ state = $state; action = $action; x = $match.X; y = $match.Y; width = $match.Width; height = $match.Height; count = 1 }} | ConvertTo-Json -Compress
 }} catch {{
     [pscustomobject]@{{ state = 'unavailable'; detail = $_.Exception.Message }} | ConvertTo-Json -Compress
 }}
@@ -1300,7 +1346,7 @@ class Handler(BaseHTTPRequestHandler):
                     # The UI Automation script already waits for a stable result list;
                     # avoid starting multiple PowerShell processes to poll the same search.
                     match_result = _timed_call("match-zalo-result", _open_exact_zalo_search_result, hwnd, group_name)
-                    auto_opened = match_result.get("state") == "opened"
+                    auto_opened = match_result.get("state") in ("opened", "single-candidate")
                     if auto_opened and match_result.get("action") == "click":
                         _click_zalo_search_result(hwnd, match_result)
                     if auto_opened:
@@ -1329,7 +1375,7 @@ class Handler(BaseHTTPRequestHandler):
                         pending_group_selections[draft_id] = {"groupName": group_name, "createdAt": now}
                     if match_result.get("state") == "ambiguous":
                         fallback_message = f"Có {match_result.get('count')} kết quả cùng tên “{group_name}”; tool chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
-                    elif match_result.get("state") == "opened":
+                    elif match_result.get("state") in ("opened", "single-candidate"):
                         fallback_message = f"Tool đã mở kết quả “{group_name}” nhưng chưa xác minh được tiêu đề chat, nên chưa dán. Hãy kiểm tra nhóm rồi xác nhận để dán."
                     elif match_result.get("state") == "unavailable":
                         fallback_message = f"Tool không đọc được danh sách kết quả Zalo ({match_result.get('detail', 'UI Automation không khả dụng')}); chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
