@@ -229,21 +229,19 @@ export function AnnouncementsWeekOverview({ rows, stemPlans, digitalPlans, annou
             <option value="ANNOUNCED">Có bài đã báo</option>
           </Select>
         </label>
+        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-1" role="group" aria-label="Điều chỉnh cỡ bảng tổng quan tuần">
+          <span className="mr-1 text-xs font-medium text-slate-600">Cỡ bảng</span>
+          <Button size="sm" variant="outline" aria-label="Thu nhỏ bảng" title="Thu nhỏ bảng" disabled={tableZoom <= 0.6} onClick={() => changeTableZoom(-0.1)}>−</Button>
+          <span className="min-w-9 text-center text-xs font-semibold tabular-nums text-slate-700" aria-live="polite">{Math.round(tableZoom * 100)}%</span>
+          <Button size="sm" variant="outline" aria-label="Phóng to bảng" title="Phóng to bảng" disabled={tableZoom >= 1.2} onClick={() => changeTableZoom(0.1)}>+</Button>
+          <Button size="sm" variant="ghost" aria-label="Đặt lại cỡ bảng 100 phần trăm" disabled={tableZoom === 1} onClick={() => setTableZoom(1)}>100%</Button>
+        </div>
       </div>
     </div>
 
     {schoolGroups.length === 0 ? <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
       Không có lịch bài học phù hợp trong phạm vi chương trình đã chọn.
     </div> : <>
-      <div className="flex justify-end">
-        <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1 shadow-sm" role="group" aria-label="Điều chỉnh cỡ bảng tổng quan tuần">
-          <span className="mr-1 text-xs font-medium text-slate-600">Cỡ bảng</span>
-          <Button size="sm" variant="outline" aria-label="Thu nhỏ bảng" title="Thu nhỏ bảng" disabled={tableZoom <= 0.6} onClick={() => changeTableZoom(-0.1)}>−</Button>
-          <span className="min-w-10 text-center text-xs font-semibold tabular-nums text-slate-700" aria-live="polite">{Math.round(tableZoom * 100)}%</span>
-          <Button size="sm" variant="outline" aria-label="Phóng to bảng" title="Phóng to bảng" disabled={tableZoom >= 1.2} onClick={() => changeTableZoom(0.1)}>+</Button>
-          <Button size="sm" variant="ghost" aria-label="Đặt lại cỡ bảng 100 phần trăm" disabled={tableZoom === 1} onClick={() => setTableZoom(1)}>100%</Button>
-        </div>
-      </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table style={{ zoom: tableZoom }} className="min-w-[1760px] border-separate border-spacing-0 text-left text-sm">
           <thead className="sticky top-0 z-20 text-xs">
