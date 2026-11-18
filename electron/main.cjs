@@ -46,7 +46,7 @@ function commandForTool() {
     if (!fs.existsSync(executable)) throw new Error('Không tìm thấy tool Zalo đi kèm ứng dụng. Hãy cài lại bộ cài Windows mới nhất.')
     return { command: executable, args: [] }
   }
-  const buildFolder = 'zalo-sidecar'
+  const buildFolder = 'zalo-sidecar-' + app.getVersion()
   const executable = path.join(ROOT, 'build', buildFolder, executableName)
   if (fs.existsSync(executable)) return { command: executable, args: [] }
   const script = path.join(ROOT, 'src', 'local-tool', 'zalo_draft_tool.py')

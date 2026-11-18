@@ -766,30 +766,51 @@ try {{
     Add-Type -AssemblyName UIAutomationTypes
     $window = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{int(hwnd)})
     if ($null -eq $window) {{ throw 'Không truy cập được cửa sổ Zalo.' }}
-    $searchResultsCondition = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
-        'searchResultList'
-    )
-    $searchResults = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $searchResultsCondition)
-    if ($null -eq $searchResults) {{
-        [pscustomobject]@{{ state = 'unavailable'; detail = 'Zalo không cung cấp vùng danh sách kết quả để đếm.' }} | ConvertTo-Json -Compress
-        return
-    }}
-
-    # Zalo renders result titles as individual Text controls, not ListItem rows.
-    # Restrict enumeration to the search pane so chat messages never count as results.
-    $elements = $searchResults.FindAll(
+    $root = $window.Current.BoundingRectangle
+    $all = $window.FindAll(
         [System.Windows.Automation.TreeScope]::Descendants,
         [System.Windows.Automation.Condition]::TrueCondition
     )
+    $resultArea = $null
+    $resultAreaRect = [System.Windows.Rect]::Empty
+    foreach ($element in $all) {{
+        try {{
+            $current = $element.Current
+            $name = [regex]::Replace([string]$current.Name, '\\s+', ' ').Trim()
+            $rect = $current.BoundingRectangle
+            if ($rect.IsEmpty -or $rect.Width -lt 100 -or $rect.Height -lt 100) {{ continue }}
+            if ($current.AutomationId -eq 'searchResultList' -or $name -match 'Tất cả.*Liên hệ.*Tin nhắn.*File|All.*Contacts.*Messages.*Files') {{
+                $resultArea = $element
+                $resultAreaRect = $rect
+                break
+            }}
+        }} catch {{ }}
+    }}
+
+    # Some Zalo builds expose this panel as an AutomationId; others expose only
+    # its accessible group name. Fall back to the left search pane bounds by size.
+    $useSearchAreaBounds = -not $resultAreaRect.IsEmpty
+    if (-not $useSearchAreaBounds) {{
+        $leftPaneRatio = if ($root.Width -lt 800) {{ 0.92 }} else {{ [Math]::Min(0.92, [Math]::Max(0.32, 450 / $root.Width)) }}
+    }}
+
+    # Zalo renders result titles as individual Text controls, not ListItem rows.
+    # Scope by the search pane's rectangle so chat messages do not count as results.
     $items = @()
-    foreach ($element in $elements) {{
+    foreach ($element in $all) {{
         try {{
             $current = $element.Current
             if ($current.ControlType.ProgrammaticName.Split('.')[-1] -ne 'Text') {{ continue }}
             if ($current.IsOffscreen -or [string]::IsNullOrWhiteSpace($current.Name)) {{ continue }}
             $rect = $current.BoundingRectangle
             if ($rect.IsEmpty -or $rect.Width -lt 4 -or $rect.Height -lt 8 -or $rect.Height -gt 100) {{ continue }}
+            $centerX = $rect.X + ($rect.Width / 2)
+            $centerY = $rect.Y + ($rect.Height / 2)
+            if ($useSearchAreaBounds) {{
+                if ($centerX -lt $resultAreaRect.Left -or $centerX -gt $resultAreaRect.Right -or $centerY -lt $resultAreaRect.Top -or $centerY -gt $resultAreaRect.Bottom) {{ continue }}
+            }} else {{
+                if ($centerX -gt ($root.X + $root.Width * $leftPaneRatio) -or $centerY -lt ($root.Y + $root.Height * 0.12) -or $centerY -gt ($root.Y + $root.Height * 0.96)) {{ continue }}
+            }}
             $items += [pscustomobject]@{{ Name = $current.Name.Trim(); X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height; CenterY = [double]($rect.Y + ($rect.Height / 2)) }}
         }} catch {{ }}
     }}
