@@ -766,62 +766,76 @@ try {{
     Add-Type -AssemblyName UIAutomationTypes
     $window = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{int(hwnd)})
     if ($null -eq $window) {{ throw 'Không truy cập được cửa sổ Zalo.' }}
-    $root = $window.Current.BoundingRectangle
-    $all = $window.FindAll(
+    $searchResultsCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::AutomationIdProperty,
+        'searchResultList'
+    )
+    $searchResults = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $searchResultsCondition)
+    if ($null -eq $searchResults) {{
+        [pscustomobject]@{{ state = 'unavailable'; detail = 'Zalo không cung cấp vùng danh sách kết quả để đếm.' }} | ConvertTo-Json -Compress
+        return
+    }}
+
+    # Zalo renders result titles as individual Text controls, not ListItem rows.
+    # Restrict enumeration to the search pane so chat messages never count as results.
+    $elements = $searchResults.FindAll(
         [System.Windows.Automation.TreeScope]::Descendants,
         [System.Windows.Automation.Condition]::TrueCondition
     )
-    $rowTypes = @('ListItem', 'DataItem', 'TreeItem', 'Button', 'Hyperlink', 'Custom')
-    $candidates = @()
-    foreach ($element in $all) {{
+    $items = @()
+    foreach ($element in $elements) {{
         try {{
             $current = $element.Current
-            $typeName = $current.ControlType.ProgrammaticName.Split('.')[-1]
-            if ($rowTypes -notcontains $typeName) {{ continue }}
-            if ($current.Name -match '^(Liên hệ|Tin nhắn|File|Contacts|Messages|Files)\\s*\\(\\d+\\)$') {{ continue }}
-            if ($current.IsOffscreen) {{ continue }}
+            if ($current.ControlType.ProgrammaticName.Split('.')[-1] -ne 'Text') {{ continue }}
+            if ($current.IsOffscreen -or [string]::IsNullOrWhiteSpace($current.Name)) {{ continue }}
             $rect = $current.BoundingRectangle
-            if ($rect.IsEmpty -or $rect.Width -lt 100 -or $rect.Height -lt 18 -or $rect.Height -gt 280) {{ continue }}
-            $centerX = $rect.X + ($rect.Width / 2)
-            $centerY = $rect.Y + ($rect.Height / 2)
-            if ($centerX -gt ($root.X + $root.Width * 0.62) -or $centerY -lt ($root.Y + $root.Height * 0.23) -or $centerY -gt ($root.Y + $root.Height * 0.96)) {{ continue }}
-            $candidates += [pscustomobject]@{{ X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height; CenterY = [double]$centerY }}
+            if ($rect.IsEmpty -or $rect.Width -lt 4 -or $rect.Height -lt 8 -or $rect.Height -gt 100) {{ continue }}
+            $items += [pscustomobject]@{{ Name = $current.Name.Trim(); X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height; CenterY = [double]($rect.Y + ($rect.Height / 2)) }}
         }} catch {{ }}
     }}
-    if ($candidates.Count -eq 0) {{
-        # Some Zalo versions expose result titles as Text controls only.
-        foreach ($element in $all) {{
-            try {{
-                $current = $element.Current
-                $typeName = $current.ControlType.ProgrammaticName.Split('.')[-1]
-                if ($typeName -ne 'Text' -or $current.IsOffscreen -or [string]::IsNullOrWhiteSpace($current.Name)) {{ continue }}
-                if ($current.Name -match '^(Liên hệ|Tin nhắn|File|Contacts|Messages|Files)\\s*\\(\\d+\\)$') {{ continue }}
-                $rect = $current.BoundingRectangle
-                if ($rect.IsEmpty -or $rect.Width -lt 100 -or $rect.Height -lt 14 -or $rect.Height -gt 90) {{ continue }}
-                $centerX = $rect.X + ($rect.Width / 2)
-                $centerY = $rect.Y + ($rect.Height / 2)
-                if ($centerX -gt ($root.X + $root.Width * 0.62) -or $centerY -lt ($root.Y + $root.Height * 0.23) -or $centerY -gt ($root.Y + $root.Height * 0.96)) {{ continue }}
-                $candidates += [pscustomobject]@{{ X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height; CenterY = [double]$centerY }}
-            }} catch {{ }}
+
+    # Text in category headings is split into several controls in Zalo (for example,
+    # "Liên hệ", "(", "1", ")"), so first combine nearby text into visual rows.
+    $rows = New-Object System.Collections.ArrayList
+    foreach ($item in ($items | Sort-Object CenterY, X)) {{
+        $matchingRow = $null
+        $bestDistance = [double]::PositiveInfinity
+        foreach ($row in $rows) {{
+            $distance = [Math]::Abs($item.CenterY - $row.CenterY)
+            if ($distance -le 32 -and $distance -lt $bestDistance) {{
+                $matchingRow = $row
+                $bestDistance = $distance
+            }}
+        }}
+        if ($null -eq $matchingRow) {{
+            $rowItems = New-Object System.Collections.ArrayList
+            [void]$rowItems.Add($item)
+            [void]$rows.Add([pscustomobject]@{{ Items = $rowItems; CenterY = [double]$item.CenterY }})
+        }} else {{
+            [void]$matchingRow.Items.Add($item)
+            $matchingRow.CenterY = [double](($matchingRow.Items | Measure-Object -Property CenterY -Average).Average)
         }}
     }}
-    $unique = @()
-    foreach ($candidate in ($candidates | Sort-Object @{{ Expression = {{ $_.Width * $_.Height }}; Descending = $true }})) {{
-        $sameRow = $false
-        foreach ($existing in $unique) {{
-            $overlapY = [Math]::Max(0, [Math]::Min($candidate.Y + $candidate.Height, $existing.Y + $existing.Height) - [Math]::Max($candidate.Y, $existing.Y))
-            $smallerHeight = [Math]::Min($candidate.Height, $existing.Height)
-            if (($smallerHeight -gt 0 -and ($overlapY / $smallerHeight) -ge 0.5) -or [Math]::Abs($candidate.CenterY - $existing.CenterY) -le 70) {{ $sameRow = $true; break }}
-        }}
-        if (-not $sameRow) {{ $unique += $candidate }}
+
+    $resultRows = @()
+    foreach ($row in $rows) {{
+        $rowItems = @($row.Items | Sort-Object X)
+        $rowText = [regex]::Replace((($rowItems | ForEach-Object Name) -join ' '), '\\s+', ' ').Trim()
+        if ([string]::IsNullOrWhiteSpace($rowText)) {{ continue }}
+        if ($rowText -in @('Tất cả', 'Liên hệ', 'Tin nhắn', 'File', 'Contacts', 'Messages', 'Files')) {{ continue }}
+        if ($rowText -match '^(Liên hệ|Tin nhắn|File|Contacts|Messages|Files)\\s*\\(\\s*\\d+\\s*\\)$') {{ continue }}
+        if ($rowText -match '^(Không tìm thấy|Không có kết quả|No results?)') {{ continue }}
+        $bestItem = $rowItems | Sort-Object @{{ Expression = {{ $_.Width }}; Descending = $true }} | Select-Object -First 1
+        if ($null -ne $bestItem) {{ $resultRows += $bestItem }}
     }}
-    if ($unique.Count -eq 1) {{
-        $match = $unique[0]
+
+    if ($resultRows.Count -eq 1) {{
+        $match = $resultRows[0]
         [pscustomobject]@{{ state = 'single-result'; action = 'click'; x = $match.X; y = $match.Y; width = $match.Width; height = $match.Height; count = 1 }} | ConvertTo-Json -Compress
-    }} elseif ($unique.Count -gt 1) {{
-        [pscustomobject]@{{ state = 'multiple-results'; count = $unique.Count }} | ConvertTo-Json -Compress
+    }} elseif ($resultRows.Count -gt 1) {{
+        [pscustomobject]@{{ state = 'multiple-results'; count = $resultRows.Count }} | ConvertTo-Json -Compress
     }} else {{
-        [pscustomobject]@{{ state = 'unavailable'; detail = 'UI Automation không đọc được dòng kết quả tìm kiếm.' }} | ConvertTo-Json -Compress
+        [pscustomobject]@{{ state = 'unavailable'; detail = 'UI Automation không đọc được kết quả bên trong vùng tìm kiếm của Zalo.' }} | ConvertTo-Json -Compress
     }}
 }} catch {{
     [pscustomobject]@{{ state = 'unavailable'; detail = $_.Exception.Message }} | ConvertTo-Json -Compress
