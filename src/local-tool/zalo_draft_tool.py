@@ -788,31 +788,36 @@ try {{
     }}
 
     # Some Zalo builds expose this panel as an AutomationId; others expose only
-    # its accessible group name. Fall back to the left search pane bounds by size.
+    # its accessible group name. Keep a geometry fallback for panels whose UIA
+    # bounding rectangle covers only the tabs and not the result rows.
     $useSearchAreaBounds = -not $resultAreaRect.IsEmpty
-    if (-not $useSearchAreaBounds) {{
-        $leftPaneRatio = if ($root.Width -lt 800) {{ 0.92 }} else {{ [Math]::Min(0.92, [Math]::Max(0.32, 450 / $root.Width)) }}
-    }}
+    $leftPaneRatio = if ($root.Width -lt 800) {{ 0.92 }} else {{ [Math]::Min(0.92, [Math]::Max(0.32, 450 / $root.Width)) }}
 
     # Zalo renders result titles as individual Text controls, not ListItem rows.
-    # Scope by the search pane's rectangle so chat messages do not count as results.
-    $items = @()
+    # Collect text bounds first; IsOffscreen is unreliable for occluded Electron
+    # windows and can incorrectly hide the visible search results from UIA.
+    $allTextItems = @()
     foreach ($element in $all) {{
         try {{
             $current = $element.Current
             if ($current.ControlType.ProgrammaticName.Split('.')[-1] -ne 'Text') {{ continue }}
-            if ($current.IsOffscreen -or [string]::IsNullOrWhiteSpace($current.Name)) {{ continue }}
+            if ([string]::IsNullOrWhiteSpace($current.Name)) {{ continue }}
             $rect = $current.BoundingRectangle
             if ($rect.IsEmpty -or $rect.Width -lt 4 -or $rect.Height -lt 8 -or $rect.Height -gt 100) {{ continue }}
             $centerX = $rect.X + ($rect.Width / 2)
             $centerY = $rect.Y + ($rect.Height / 2)
-            if ($useSearchAreaBounds) {{
-                if ($centerX -lt $resultAreaRect.Left -or $centerX -gt $resultAreaRect.Right -or $centerY -lt $resultAreaRect.Top -or $centerY -gt $resultAreaRect.Bottom) {{ continue }}
-            }} else {{
-                if ($centerX -gt ($root.X + $root.Width * $leftPaneRatio) -or $centerY -lt ($root.Y + $root.Height * 0.12) -or $centerY -gt ($root.Y + $root.Height * 0.96)) {{ continue }}
-            }}
-            $items += [pscustomobject]@{{ Name = $current.Name.Trim(); X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height; CenterY = [double]($rect.Y + ($rect.Height / 2)) }}
+            $allTextItems += [pscustomobject]@{{ Name = $current.Name.Trim(); X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height; CenterX = [double]$centerX; CenterY = [double]$centerY }}
         }} catch {{ }}
+    }}
+
+    $items = @()
+    if ($useSearchAreaBounds) {{
+        $items = @($allTextItems | Where-Object {{ $_.CenterX -ge $resultAreaRect.Left -and $_.CenterX -le $resultAreaRect.Right -and $_.CenterY -ge $resultAreaRect.Top -and $_.CenterY -le $resultAreaRect.Bottom }})
+    }}
+    if ($items.Count -eq 0) {{
+        # The reported search panel can be narrower or shorter than its contents.
+        # Restrict to the left search column instead of abandoning auto-detection.
+        $items = @($allTextItems | Where-Object {{ $_.CenterX -le ($root.X + $root.Width * $leftPaneRatio) -and $_.CenterY -ge ($root.Y + $root.Height * 0.12) -and $_.CenterY -le ($root.Y + $root.Height * 0.96) }})
     }}
 
     # Text in category headings is split into several controls in Zalo (for example,
