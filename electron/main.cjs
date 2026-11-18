@@ -38,28 +38,23 @@ function healthy(timeout = 900) {
   })
 }
 function commandForTool() {
-  const isWindows = process.platform === 'win32'
-  const isMac = process.platform === 'darwin'
-  if (!isWindows && !isMac) throw new Error('Tool Zalo hiện chỉ hỗ trợ Windows và macOS.')
-  const executableName = isWindows ? 'zalo_draft_tool.exe' : 'zalo_draft_tool'
+  if (process.platform !== 'win32') throw new Error('Tool Zalo Desktop hiện chỉ hỗ trợ Windows.')
+  const executableName = 'zalo_draft_tool.exe'
   const sidecarFolder = 'zalo-tool'
   if (app.isPackaged) {
     const executable = path.join(process.resourcesPath, sidecarFolder, executableName)
-    if (!fs.existsSync(executable)) throw new Error('Không tìm thấy tool Zalo đi kèm ứng dụng. Hãy tải đúng bộ cài cho hệ điều hành này.')
+    if (!fs.existsSync(executable)) throw new Error('Không tìm thấy tool Zalo đi kèm ứng dụng. Hãy cài lại bộ cài Windows mới nhất.')
     return { command: executable, args: [] }
   }
-  const buildFolder = isWindows ? 'zalo-sidecar' : 'zalo-sidecar-mac'
+  const buildFolder = 'zalo-sidecar'
   const executable = path.join(ROOT, 'build', buildFolder, executableName)
   if (fs.existsSync(executable)) return { command: executable, args: [] }
   const script = path.join(ROOT, 'src', 'local-tool', 'zalo_draft_tool.py')
   if (!fs.existsSync(script)) throw new Error('Không tìm thấy mã nguồn tool Zalo.')
-  return { command: process.env.STEM_ZALO_PYTHON || (isMac ? 'python3' : 'python'), args: [script] }
+  return { command: process.env.STEM_ZALO_PYTHON || 'python', args: [script] }
 }
 function terminateToolProcess(target) {
   if (!target) return
-  if (process.platform === 'darwin' && target.pid) {
-    try { process.kill(-target.pid, 'SIGTERM'); return } catch { /* Fall back to terminating the direct child. */ }
-  }
   target.kill()
 }
 async function startTool() {
@@ -72,7 +67,7 @@ async function startTool() {
     const extra = (process.env.STEM_ZALO_TOOL_ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean)
     const origins = [...new Set(['http://localhost:5173', 'http://127.0.0.1:5173', WEBSITE, ...extra])].join(',')
     child = spawn(command, args, {
-      cwd: app.isPackaged ? path.dirname(command) : ROOT, windowsHide: process.platform === 'win32', detached: process.platform === 'darwin', stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: app.isPackaged ? path.dirname(command) : ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, STEM_ZALO_TOOL_PORT: String(PORT), STEM_ZALO_TOOL_ALLOWED_ORIGINS: origins },
     })
     ownsChild = true
@@ -135,6 +130,6 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
   app.whenReady().then(() => { registerIpc(); createWindow() })
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
-  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+  app.on('window-all-closed', () => app.quit())
   app.on('before-quit', () => { if (child && ownsChild) { terminateToolProcess(child); child = null; ownsChild = false } })
 }

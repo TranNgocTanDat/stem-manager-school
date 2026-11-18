@@ -4,11 +4,11 @@
 
 Người dùng cài STEM Manager Tool Zalo, mở ứng dụng, bấm Chạy tool và để ứng dụng chạy trong lúc dùng website. Python được đóng gói bên trong bản cài; người dùng không cần cài Python. Zalo PC vẫn cần được cài và đăng nhập riêng.
 
-Ứng dụng mở dịch vụ local tại http://127.0.0.1:17381. Website STEM Manager trên cùng máy gửi bản nháp đến dịch vụ này. Trên Windows, tool tìm tên nhóm đã lưu, đọc kết quả qua Windows UI Automation và tự mở/dán khi có đúng một nhóm trùng tên, đồng thời xác minh tên ở phần tiêu đề cuộc trò chuyện. Nếu không đọc được, không có kết quả chính xác hoặc có nhiều kết quả trùng tên, tool dừng trước khi dán và yêu cầu chọn thủ công. Tool không bao giờ tự gửi tin; người dùng kiểm tra nội dung/ảnh rồi tự nhấn gửi.
+Ứng dụng mở dịch vụ local tại http://127.0.0.1:17381. Website STEM Manager trên cùng máy gửi bản nháp và tên nhóm đã lưu ở hồ sơ trường đến dịch vụ này. Tool dùng Windows UI Automation để đếm kết quả: nếu chỉ có một dòng kết quả thì tự mở và dán; nếu có nhiều dòng hoặc không đọc được danh sách, tool dừng trước khi dán và yêu cầu chọn thủ công. Tool không kiểm tra lại tên tiêu đề sau khi mở nhóm. Tool không bao giờ tự gửi tin; người dùng kiểm tra nội dung/ảnh rồi tự nhấn gửi.
 
 ## Chạy trực tiếp khi phát triển
 
-Có thể chạy trực tiếp trước khi đóng gói ứng dụng Windows. Cài Python 3.10 trở lên và chạy từ thư mục gốc frontend:
+Có thể chạy trực tiếp trước khi đóng gói ứng dụng Windows. Cài Python 3.10 trở lên và chạy từ thư mục gốc dự án:
 
     py -3 .\src\local-tool\zalo_draft_tool.py
 

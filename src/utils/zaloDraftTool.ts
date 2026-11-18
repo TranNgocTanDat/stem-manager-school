@@ -53,6 +53,10 @@ function localToolConnectionMessage(error?: unknown): string {
 }
 
 export async function sendDraftToLocalTool(payload: ZaloDraftPayload): Promise<ZaloDraftHandoff> {
+  if (!payload.zaloGroupName.trim()) {
+    const serviceLabel = payload.service === 'stem' ? 'STEM' : 'Công dân số'
+    throw new Error(`Trường ${payload.school.name} chưa có tên nhóm Zalo ${serviceLabel} trong hồ sơ. Hãy cập nhật tên nhóm ở thông tin trường rồi tạo bản nháp mới.`)
+  }
   let response: Response
   try {
     response = await fetchLocalTool(`${TOOL_ORIGIN}/api/drafts`, {
