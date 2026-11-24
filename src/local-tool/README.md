@@ -4,7 +4,9 @@
 
 Người dùng cài STEM Manager Tool Zalo, mở ứng dụng, bấm Chạy tool và để ứng dụng chạy trong lúc dùng website. Python được đóng gói bên trong bản cài; người dùng không cần cài Python. Zalo PC vẫn cần được cài và đăng nhập riêng.
 
-Ứng dụng mở dịch vụ local tại http://127.0.0.1:17381. Website STEM Manager trên cùng máy gửi bản nháp và tên nhóm đã lưu ở hồ sơ trường đến dịch vụ này. Tool dùng Windows UI Automation để đếm kết quả: nếu chỉ có một dòng kết quả thì tự mở và dán; nếu có nhiều dòng hoặc không đọc được danh sách, tool dừng trước khi dán và yêu cầu chọn thủ công. Tool không kiểm tra lại tên tiêu đề sau khi mở nhóm. Tool không bao giờ tự gửi tin; người dùng kiểm tra nội dung/ảnh rồi tự nhấn gửi.
+Ứng dụng mở dịch vụ local tại http://127.0.0.1:17381. Website STEM Manager trên cùng máy gửi bản nháp và tên nhóm đã lưu ở hồ sơ trường đến dịch vụ này. Trước khi tìm, tool đưa Zalo về cửa sổ chuẩn khoảng 1200 × 780 px, tự giới hạn theo vùng làm việc của màn hình và căn giữa; tool không phóng to toàn màn hình. Tool chụp vùng kết quả một lần, dùng Tesseract OCR tiếng Việt để so tên từng liên hệ với tên đã lưu, rồi bấm đúng dòng duy nhất khớp chính xác. Các kết quả gần giống không cản việc chọn đúng nhóm. Nếu không có kết quả khớp, có nhiều dòng trùng tên hoặc OCR không đủ chắc, tool dừng trước khi dán để người dùng chọn thủ công. Sau khi mở dòng khớp, tool không chạy OCR lần hai; tool dán nội dung và ảnh nhưng không tự gửi tin.
+
+Bản cài Windows đóng gói Tesseract cùng dữ liệu nhận diện tiếng Việt và tiếng Anh, vì vậy người dùng cuối không cần cài riêng. Nên dùng model `vie.traineddata` từ `tessdata_best` để giảm lỗi mất dấu/nhầm dấu gạch dưới. Khi chạy mã nguồn trực tiếp, cần cài Tesseract OCR có `vie.traineddata` và `eng.traineddata`, hoặc đặt `STEM_TESSERACT_PATH` tới `tesseract.exe` hay `STEM_TESSERACT_HOME` tới thư mục cài đặt. Máy dùng để build cần cài Tesseract; đặt `STEM_TESSERACT_VIE_DATA` tới model tiếng Việt tốt hơn nếu không dùng model mặc định. Script build chép engine và hai model vào installer.
 
 ## Chạy trực tiếp khi phát triển
 

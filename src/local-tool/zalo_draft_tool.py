@@ -1,23 +1,27 @@
-"""Local Zalo draft companion for STEM Manager. Python standard library only."""
+"""Local Zalo draft companion for STEM Manager."""
 from __future__ import annotations
 
 import base64
+import csv
 from concurrent.futures import Future, ThreadPoolExecutor
 import errno
 import hashlib
 import html
+import io
 import json
 import os
 import re
 import secrets
 import shutil
 import socket
+import struct
 import ctypes
 import subprocess
 import sys
 import threading
 import tempfile
 import time
+import unicodedata
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -160,6 +164,8 @@ if os.name == "nt":
         user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         user32.IsIconic.argtypes = [wintypes.HWND]
         user32.IsIconic.restype = wintypes.BOOL
+        user32.IsZoomed.argtypes = [wintypes.HWND]
+        user32.IsZoomed.restype = wintypes.BOOL
         user32.SetForegroundWindow.argtypes = [wintypes.HWND]
         user32.SetForegroundWindow.restype = wintypes.BOOL
         user32.GetForegroundWindow.restype = wintypes.HWND
@@ -212,7 +218,7 @@ if os.name == "nt":
                         if user32.GetWindowRect(hwnd, ctypes.byref(bounds)):
                             width = max(0, bounds.right - bounds.left)
                             height = max(0, bounds.bottom - bounds.top)
-                            large_window = width >= 600 and height >= 400
+                            large_window = width >= 420 and height >= 360
                             priority = 2 if large_window and not user32.IsIconic(hwnd) else 1 if user32.IsIconic(hwnd) else 0
                             candidates.append(((priority, width * height), hwnd))
             finally:
@@ -311,6 +317,49 @@ if os.name == "nt":
                 return
             time.sleep(0.1)
         raise RuntimeError("Windows chưa đưa Zalo lên trước. Tool đã dừng an toàn, chưa nhập nội dung vào ứng dụng khác; hãy đưa Zalo lên trước rồi thử lại.")
+
+
+    def _set_zalo_fixed_size(hwnd):
+        """Restore Zalo and center it at a stable, screen-bounded working size."""
+        user32 = _windows_user32()
+
+        class _MonitorInfo(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.MonitorFromWindow.restype = wintypes.HANDLE
+        user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MonitorInfo)]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
+        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.SetWindowPos.restype = wintypes.BOOL
+
+        monitor = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+        info = _MonitorInfo()
+        info.cbSize = ctypes.sizeof(_MonitorInfo)
+        if not monitor or not user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            raise RuntimeError("Không xác định được vùng hiển thị của màn hình để đặt kích thước Zalo.")
+
+        area = info.rcWork
+        area_width = area.right - area.left
+        area_height = area.bottom - area.top
+        if area_width < 420 or area_height < 360:
+            raise RuntimeError("Vùng làm việc của màn hình quá nhỏ để tự động thao tác Zalo.")
+
+        if user32.IsZoomed(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE; leave maximized mode before resizing.
+        width = min(1200, area_width - 24)
+        height = min(780, area_height - 24)
+        x = area.left + (area_width - width) // 2
+        y = area.top + (area_height - height) // 2
+        flags = 0x0004 | 0x0010  # SWP_NOZORDER | SWP_NOACTIVATE
+        if not user32.SetWindowPos(hwnd, None, x, y, width, height, flags):
+            raise RuntimeError("Không thể đưa cửa sổ Zalo về kích thước thao tác chuẩn.")
+        time.sleep(0.15)
 
 
     def _send_inputs(events, target_hwnd=None):
@@ -699,7 +748,7 @@ def _click_zalo_search(hwnd):
     if not user32.GetClientRect(hwnd, ctypes.byref(client)):
         raise RuntimeError("Không đọc được kích thước cửa sổ Zalo.")
     width, height = client.right - client.left, client.bottom - client.top
-    if width < 600 or height < 400:
+    if width < 420 or height < 360:
         raise RuntimeError("Cửa sổ Zalo quá nhỏ. Phóng to cửa sổ rồi thử lại.")
 
     point = wintypes.POINT(int(width * 0.17), int(height * 0.075))
@@ -711,166 +760,242 @@ def _click_zalo_search(hwnd):
     user32.mouse_event(0x0004, 0, 0, 0, 0)
 
 
-def _run_zalo_uia_script(script: str, timeout: float = 8) -> dict:
-    """Run a Windows UI Automation query from a temp script, avoiding command-line limits."""
-    powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
-    if not powershell.is_file():
-        return {"state": "unavailable", "detail": "Không tìm thấy Windows PowerShell để đọc giao diện Zalo."}
-    script_path = None
+def _tesseract_locations() -> list[Path]:
+    candidates: list[Path] = []
+    for variable in ("STEM_TESSERACT_PATH", "STEM_TESSERACT_HOME"):
+        configured = os.environ.get(variable, "").strip()
+        if configured:
+            configured_path = Path(configured)
+            candidates.append(configured_path / "tesseract.exe" if configured_path.is_dir() else configured_path)
+
+    executable_dir = Path(sys.executable).resolve().parent
+    candidates.extend((
+        executable_dir / "tesseract" / "tesseract.exe",
+        executable_dir / "tesseract.exe",
+        Path(__file__).resolve().parent / "tesseract" / "tesseract.exe",
+        Path(__file__).resolve().parents[2] / "build" / "tesseract" / "tesseract.exe",
+    ))
+    path_executable = shutil.which("tesseract")
+    if path_executable:
+        candidates.append(Path(path_executable))
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        root = os.environ.get(variable)
+        if root:
+            candidates.append(Path(root) / "Tesseract-OCR" / "tesseract.exe")
+    return list(dict.fromkeys(candidate for candidate in candidates if candidate.is_file()))
+
+
+def _find_tesseract() -> tuple[Path, Path, str]:
+    for executable in _tesseract_locations():
+        tessdata = executable.parent / "tessdata"
+        if not tessdata.is_dir():
+            continue
+        if not (tessdata / "vie.traineddata").is_file():
+            continue
+        languages = "vie+eng" if (tessdata / "eng.traineddata").is_file() else "vie"
+        return executable, tessdata, languages
+    raise RuntimeError("Chưa có bộ OCR tiếng Việt của tool. Cần đóng gói Tesseract kèm vie.traineddata và eng.traineddata.")
+
+
+def _capture_zalo_client_bmp(hwnd) -> tuple[bytes, int, int, int, int]:
+    """Capture the visible left search-results area as a top-down 32-bit BMP."""
+    user32 = _windows_user32()
+    rect = wintypes.RECT()
+    if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
+        raise RuntimeError("Không đọc được kích thước cửa sổ Zalo để nhận diện.")
+    width, height = rect.right - rect.left, rect.bottom - rect.top
+    if width < 420 or height < 360:
+        raise RuntimeError("Cửa sổ Zalo quá nhỏ để nhận diện kết quả. Hãy mở Zalo ở kích thước bình thường rồi thử lại.")
+    if width * height > 24_000_000:
+        raise RuntimeError("Cửa sổ Zalo lớn bất thường; tool dừng để tránh chụp ảnh quá lớn.")
+
+    screen_origin = wintypes.POINT(0, 0)
+    if not user32.ClientToScreen(hwnd, ctypes.byref(screen_origin)):
+        raise RuntimeError("Không xác định được vị trí vùng Zalo trên màn hình.")
+    # Search results can use most of the client area when Zalo is in a narrow
+    # window. Keep a useful minimum crop, while avoiding OCR over the whole
+    # conversation pane on wide displays.
+    crop_width = min(width, max(900, int(width * 0.55)))
+    crop_top = int(height * 0.12)
+    crop_height = height - crop_top
+
+    class _BitmapInfoHeader(ctypes.Structure):
+        _fields_ = [
+            ("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
+            ("biPlanes", wintypes.WORD), ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+            ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long),
+            ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", wintypes.DWORD), ("biClrImportant", wintypes.DWORD),
+        ]
+
+    class _RgbQuad(ctypes.Structure):
+        _fields_ = [("rgbBlue", ctypes.c_ubyte), ("rgbGreen", ctypes.c_ubyte), ("rgbRed", ctypes.c_ubyte), ("rgbReserved", ctypes.c_ubyte)]
+
+    class _BitmapInfo(ctypes.Structure):
+        _fields_ = [("bmiHeader", _BitmapInfoHeader), ("bmiColors", _RgbQuad * 1)]
+
+    info = _BitmapInfo()
+    info.bmiHeader = _BitmapInfoHeader(
+        ctypes.sizeof(_BitmapInfoHeader), width, -height, 1, 32, 0, width * height * 4, 0, 0, 0, 0
+    )
+    user32.GetDC.argtypes = [wintypes.HWND]
+    user32.GetDC.restype = wintypes.HDC
+    user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+    user32.ReleaseDC.restype = ctypes.c_int
+    gdi32 = ctypes.windll.gdi32
+    gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    gdi32.CreateCompatibleDC.restype = wintypes.HDC
+    gdi32.CreateDIBSection.argtypes = [wintypes.HDC, ctypes.POINTER(_BitmapInfo), wintypes.UINT, ctypes.POINTER(ctypes.c_void_p), wintypes.HANDLE, wintypes.DWORD]
+    gdi32.CreateDIBSection.restype = wintypes.HBITMAP
+    gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
+    gdi32.SelectObject.restype = wintypes.HGDIOBJ
+    gdi32.BitBlt.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
+    gdi32.BitBlt.restype = wintypes.BOOL
+    gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+    gdi32.DeleteObject.restype = wintypes.BOOL
+    gdi32.DeleteDC.argtypes = [wintypes.HDC]
+    gdi32.DeleteDC.restype = wintypes.BOOL
+
+    source_dc = user32.GetDC(None)
+    if not source_dc:
+        raise RuntimeError("Không thể chụp vùng kết quả Zalo.")
+    memory_dc = None
+    bitmap = None
+    previous_bitmap = None
     try:
-        # Windows limits the full CreateProcess command line to 32,767 characters.
-        # Base64-encoding a growing UIA script can exceed that limit (WinError 206).
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8-sig",
-            suffix=".ps1",
-            prefix="stem-zalo-uia-",
-            delete=False,
-        ) as script_file:
-            script_file.write(script)
-            script_path = Path(script_file.name)
+        memory_dc = gdi32.CreateCompatibleDC(source_dc)
+        bits = ctypes.c_void_p()
+        info.bmiHeader.biWidth = crop_width
+        info.bmiHeader.biHeight = -crop_height
+        info.bmiHeader.biSizeImage = crop_width * crop_height * 4
+        bitmap = gdi32.CreateDIBSection(source_dc, ctypes.byref(info), 0, ctypes.byref(bits), None, 0)
+        if not memory_dc or not bitmap or not bits.value:
+            raise RuntimeError("Windows không tạo được vùng ảnh để nhận diện Zalo.")
+        previous_bitmap = gdi32.SelectObject(memory_dc, bitmap)
+        if not previous_bitmap or not gdi32.BitBlt(
+            memory_dc, 0, 0, crop_width, crop_height,
+            source_dc, screen_origin.x, screen_origin.y + crop_top, 0x00CC0020,
+        ):
+            raise RuntimeError("Không chụp được nội dung cửa sổ Zalo.")
+        bgra = ctypes.string_at(bits.value, crop_width * crop_height * 4)
+    finally:
+        if memory_dc and previous_bitmap:
+            gdi32.SelectObject(memory_dc, previous_bitmap)
+        if bitmap:
+            gdi32.DeleteObject(bitmap)
+        if memory_dc:
+            gdi32.DeleteDC(memory_dc)
+        user32.ReleaseDC(None, source_dc)
+
+    image_size = len(bgra)
+    file_header = struct.pack("<2sIHHI", b"BM", 54 + image_size, 0, 0, 54)
+    bitmap_header = struct.pack("<IiiHHIIiiII", 40, crop_width, -crop_height, 1, 32, 0, image_size, 0, 0, 0, 0)
+    return file_header + bitmap_header + bgra, crop_width, crop_height, screen_origin.x, screen_origin.y + crop_top
+
+
+def _normalize_group_ocr_text(value: str) -> str:
+    value = unicodedata.normalize("NFC", value)
+    return re.sub(r"\s+", " ", value).strip().casefold()
+
+
+def _ocr_tsv_lines(tsv: str) -> list[dict]:
+    grouped: dict[tuple[str, str, str, str], list[dict]] = {}
+    reader = csv.DictReader(io.StringIO(tsv), delimiter="\t")
+    for word in reader:
+        if word.get("level") != "5" or not word.get("text", "").strip():
+            continue
+        try:
+            confidence = float(word.get("conf", "-1"))
+            left, top = int(word["left"]), int(word["top"])
+            width, height = int(word["width"]), int(word["height"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if confidence < 0 or width <= 0 or height <= 0:
+            continue
+        key = tuple(word.get(field, "") for field in ("page_num", "block_num", "par_num", "line_num"))
+        grouped.setdefault(key, []).append({"text": word["text"], "confidence": confidence, "left": left, "top": top, "right": left + width, "bottom": top + height})
+
+    lines = []
+    for words in grouped.values():
+        words.sort(key=lambda item: item["left"])
+        lines.append({
+            "text": " ".join(item["text"] for item in words),
+            "confidence": sum(item["confidence"] for item in words) / len(words),
+            "min_confidence": min(item["confidence"] for item in words),
+            "left": min(item["left"] for item in words),
+            "top": min(item["top"] for item in words),
+            "right": max(item["right"] for item in words),
+            "bottom": max(item["bottom"] for item in words),
+        })
+    return sorted(lines, key=lambda item: (item["top"], item["left"]))
+
+
+def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
+    """OCR one screenshot, then click only one exact contact-name match."""
+    try:
+        executable, tessdata, languages = _find_tesseract()
+        _ensure_zalo_foreground(hwnd)
+        bmp, client_width, client_height, screen_x, screen_y = _capture_zalo_client_bmp(hwnd)
         result = subprocess.run(
-            [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
+            [str(executable), "-", "stdout", "--tessdata-dir", str(tessdata), "-l", languages, "--psm", "11", "tsv"],
+            input=bmp,
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
+            timeout=5,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+        if result.returncode != 0:
+            return {"state": "unavailable", "detail": "OCR không đọc được danh sách kết quả Zalo."}
+        lines = _ocr_tsv_lines(result.stdout.decode("utf-8", errors="replace"))
+        compact = lambda text: re.sub(r"\s+", "", text).casefold()
+        contact_headings = [
+            line for line in lines
+            if re.fullmatch(r"(?:liênhệ|contacts)(?:\(?\d+\)?)?", compact(line["text"]))
+        ]
+        # Zalo repeats "Liên hệ" in the category tabs and above the actual
+        # result list. Prefer the latter (which has a result count) so the tab
+        # row cannot be mistaken for the beginning of the contact section.
+        counted_contacts = [line for line in contact_headings if re.search(r"\d", compact(line["text"]))]
+        contact_heading = min(counted_contacts, key=lambda line: line["top"]) if counted_contacts else max(contact_headings, key=lambda line: line["top"], default=None)
+        if not contact_heading:
+            return {"state": "unavailable", "detail": "OCR chưa nhận ra khu vực Liên hệ trong kết quả Zalo."}
+
+        next_sections = [
+            line for line in lines
+            if line["top"] > contact_heading["top"]
+            and re.fullmatch(r"(?:tinnhắn|messages|file)\(?\d+\)?", compact(line["text"]))
+        ]
+        contact_end = min((line["top"] for line in next_sections), default=int(client_height * 0.97))
+        pane_right = client_width
+        expected = _normalize_group_ocr_text(group_name)
+        exact_matches = []
+        for line in lines:
+            center_x = (line["left"] + line["right"]) / 2
+            if line["top"] <= contact_heading["bottom"] + 12 or line["top"] >= contact_end:
+                continue
+            if center_x > pane_right or line["confidence"] < 72 or line["min_confidence"] < 48:
+                continue
+            if _normalize_group_ocr_text(line["text"]) == expected:
+                exact_matches.append(line)
+
+        if len(exact_matches) == 0:
+            return {"state": "no-exact-match", "detail": "Không OCR thấy tên nhóm khớp chính xác trong mục Liên hệ."}
+        if len(exact_matches) > 1:
+            return {"state": "multiple-exact-matches", "count": len(exact_matches)}
+
+        match = exact_matches[0]
+        return {
+            "state": "single-exact-match",
+            "x": screen_x + match["left"],
+            "y": screen_y + match["top"],
+            "width": match["right"] - match["left"],
+            "height": match["bottom"] - match["top"],
+        }
     except subprocess.TimeoutExpired:
-        return {"state": "unavailable", "detail": "Đọc danh sách nhóm trong Zalo quá thời gian."}
-    except OSError as error:
-        return {"state": "unavailable", "detail": f"Không khởi chạy được thao tác kiểm tra Zalo: {error}"}
-    finally:
-        if script_path is not None:
-            try:
-                script_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "").strip().splitlines()
-        return {"state": "unavailable", "detail": detail[-1] if detail else "Windows không đọc được danh sách nhóm Zalo."}
-    try:
-        return json.loads(result.stdout.strip().splitlines()[-1])
-    except (IndexError, json.JSONDecodeError):
-        return {"state": "unavailable", "detail": "Zalo không trả về dữ liệu giao diện có thể kiểm tra."}
-
-
-def _open_single_zalo_search_result(hwnd) -> dict:
-    """Open the only visible search-result row; do not compare its title text."""
-    script = f"""
-$ErrorActionPreference = 'Stop'
-try {{
-    Add-Type -AssemblyName UIAutomationClient
-    Add-Type -AssemblyName UIAutomationTypes
-    $window = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{int(hwnd)})
-    if ($null -eq $window) {{ throw 'Không truy cập được cửa sổ Zalo.' }}
-    $root = $window.Current.BoundingRectangle
-    $all = $window.FindAll(
-        [System.Windows.Automation.TreeScope]::Descendants,
-        [System.Windows.Automation.Condition]::TrueCondition
-    )
-    $resultArea = $null
-    $resultAreaRect = [System.Windows.Rect]::Empty
-    foreach ($element in $all) {{
-        try {{
-            $current = $element.Current
-            $name = [regex]::Replace([string]$current.Name, '\\s+', ' ').Trim()
-            $rect = $current.BoundingRectangle
-            if ($rect.IsEmpty -or $rect.Width -lt 100 -or $rect.Height -lt 100) {{ continue }}
-            if ($current.AutomationId -eq 'searchResultList' -or $name -match 'Tất cả.*Liên hệ.*Tin nhắn.*File|All.*Contacts.*Messages.*Files') {{
-                $resultArea = $element
-                $resultAreaRect = $rect
-                break
-            }}
-        }} catch {{ }}
-    }}
-
-    # Some Zalo builds expose this panel as an AutomationId; others expose only
-    # its accessible group name. Keep a geometry fallback for panels whose UIA
-    # bounding rectangle covers only the tabs and not the result rows.
-    $useSearchAreaBounds = -not $resultAreaRect.IsEmpty
-    $leftPaneRatio = if ($root.Width -lt 800) {{ 0.92 }} else {{ [Math]::Min(0.92, [Math]::Max(0.32, 450 / $root.Width)) }}
-
-    # Zalo renders result titles as individual Text controls, not ListItem rows.
-    # Collect text bounds first; IsOffscreen is unreliable for occluded Electron
-    # windows and can incorrectly hide the visible search results from UIA.
-    $allTextItems = @()
-    foreach ($element in $all) {{
-        try {{
-            $current = $element.Current
-            if ($current.ControlType.ProgrammaticName.Split('.')[-1] -ne 'Text') {{ continue }}
-            if ([string]::IsNullOrWhiteSpace($current.Name)) {{ continue }}
-            $rect = $current.BoundingRectangle
-            if ($rect.IsEmpty -or $rect.Width -lt 4 -or $rect.Height -lt 8 -or $rect.Height -gt 100) {{ continue }}
-            $centerX = $rect.X + ($rect.Width / 2)
-            $centerY = $rect.Y + ($rect.Height / 2)
-            $allTextItems += [pscustomobject]@{{ Name = $current.Name.Trim(); X = [double]$rect.X; Y = [double]$rect.Y; Width = [double]$rect.Width; Height = [double]$rect.Height; CenterX = [double]$centerX; CenterY = [double]$centerY }}
-        }} catch {{ }}
-    }}
-
-    $items = @()
-    if ($useSearchAreaBounds) {{
-        $items = @($allTextItems | Where-Object {{ $_.CenterX -ge $resultAreaRect.Left -and $_.CenterX -le $resultAreaRect.Right -and $_.CenterY -ge $resultAreaRect.Top -and $_.CenterY -le $resultAreaRect.Bottom }})
-    }}
-    if ($items.Count -eq 0) {{
-        # The reported search panel can be narrower or shorter than its contents.
-        # Restrict to the left search column instead of abandoning auto-detection.
-        $items = @($allTextItems | Where-Object {{ $_.CenterX -le ($root.X + $root.Width * $leftPaneRatio) -and $_.CenterY -ge ($root.Y + $root.Height * 0.12) -and $_.CenterY -le ($root.Y + $root.Height * 0.96) }})
-    }}
-
-    # Text in category headings is split into several controls in Zalo (for example,
-    # "Liên hệ", "(", "1", ")"), so first combine nearby text into visual rows.
-    $rows = New-Object System.Collections.ArrayList
-    foreach ($item in ($items | Sort-Object CenterY, X)) {{
-        $matchingRow = $null
-        $bestDistance = [double]::PositiveInfinity
-        foreach ($row in $rows) {{
-            $distance = [Math]::Abs($item.CenterY - $row.CenterY)
-            if ($distance -le 32 -and $distance -lt $bestDistance) {{
-                $matchingRow = $row
-                $bestDistance = $distance
-            }}
-        }}
-        if ($null -eq $matchingRow) {{
-            $rowItems = New-Object System.Collections.ArrayList
-            [void]$rowItems.Add($item)
-            [void]$rows.Add([pscustomobject]@{{ Items = $rowItems; CenterY = [double]$item.CenterY }})
-        }} else {{
-            [void]$matchingRow.Items.Add($item)
-            $matchingRow.CenterY = [double](($matchingRow.Items | Measure-Object -Property CenterY -Average).Average)
-        }}
-    }}
-
-    $resultRows = @()
-    foreach ($row in $rows) {{
-        $rowItems = @($row.Items | Sort-Object X)
-        $rowText = [regex]::Replace((($rowItems | ForEach-Object Name) -join ' '), '\\s+', ' ').Trim()
-        if ([string]::IsNullOrWhiteSpace($rowText)) {{ continue }}
-        if ($rowText -in @('Tất cả', 'Liên hệ', 'Tin nhắn', 'File', 'Contacts', 'Messages', 'Files')) {{ continue }}
-        if ($rowText -match '^(Liên hệ|Tin nhắn|File|Contacts|Messages|Files)\\s*\\(\\s*\\d+\\s*\\)$') {{ continue }}
-        if ($rowText -match '^(Không tìm thấy|Không có kết quả|No results?)') {{ continue }}
-        $bestItem = $rowItems | Sort-Object @{{ Expression = {{ $_.Width }}; Descending = $true }} | Select-Object -First 1
-        if ($null -ne $bestItem) {{ $resultRows += $bestItem }}
-    }}
-
-    if ($resultRows.Count -eq 1) {{
-        $match = $resultRows[0]
-        [pscustomobject]@{{ state = 'single-result'; action = 'click'; x = $match.X; y = $match.Y; width = $match.Width; height = $match.Height; count = 1 }} | ConvertTo-Json -Compress
-    }} elseif ($resultRows.Count -gt 1) {{
-        [pscustomobject]@{{ state = 'multiple-results'; count = $resultRows.Count }} | ConvertTo-Json -Compress
-    }} else {{
-        [pscustomobject]@{{ state = 'unavailable'; detail = 'UI Automation không đọc được kết quả bên trong vùng tìm kiếm của Zalo.' }} | ConvertTo-Json -Compress
-    }}
-}} catch {{
-    [pscustomobject]@{{ state = 'unavailable'; detail = $_.Exception.Message }} | ConvertTo-Json -Compress
-}}
-"""
-    return _run_zalo_uia_script(script)
+        return {"state": "unavailable", "detail": "OCR Zalo quá thời gian; tool dừng để tránh mở nhầm nhóm."}
+    except (OSError, RuntimeError) as error:
+        return {"state": "unavailable", "detail": str(error)}
 
 def _click_zalo_search_result(hwnd, result: dict) -> None:
-    """Open the only search-result row counted by UI Automation."""
+    """Open the exact contact row located by OCR."""
     user32 = _windows_user32()
     _ensure_zalo_foreground(hwnd)
     x = int(float(result["x"]) + float(result["width"]) / 2)
@@ -883,31 +1008,23 @@ def _click_zalo_search_result(hwnd, result: dict) -> None:
 
 
 def _search_zalo_windows(group_name: str):
-    """Search for the saved group name and leave result selection to UI Automation."""
+    """Search once for the group name saved in the school profile."""
     hwnd = _find_zalo_window()
+    _activate_zalo_window(hwnd)
+    _set_zalo_fixed_size(hwnd)
     _activate_zalo_window(hwnd)
     time.sleep(0.25)
     _click_zalo_search(hwnd)
     time.sleep(0.15)
     _press_combo(0x11, 0x41, target_hwnd=hwnd)  # Ctrl+A in the search field
     _paste_unicode(group_name, target_hwnd=hwnd)
-    time.sleep(0.9)
+    # Give Zalo's local search a short moment to update after Ctrl+A + paste.
+    time.sleep(1.1)
     return hwnd
 
 
-def _paste_windows_draft_to_current_chat(
-    draft: dict,
-    target_hwnd=None,
-    prepared_images: tuple[list[tuple[Path, str]], list[str], int] | None = None,
-) -> tuple[int, int, list[str]]:
-    """Paste into the currently selected Zalo chat; never sends the message."""
-    if prepared_images is None:
-        with tempfile.TemporaryDirectory(prefix="stem-zalo-images-") as temp_directory:
-            image_bundle = _download_draft_images(draft, Path(temp_directory))
-            return _paste_windows_draft_to_current_chat(
-                draft, target_hwnd, image_bundle
-            )
-    image_files, image_failures, total_images = prepared_images
+def _paste_windows_draft_message(draft: dict, target_hwnd=None) -> None:
+    """Paste the formatted message into the selected Zalo chat; never sends it."""
     hwnd = target_hwnd or _find_zalo_window()
     user32 = _windows_user32()
     _activate_zalo_window(hwnd)
@@ -928,6 +1045,15 @@ def _paste_windows_draft_to_current_chat(
     time.sleep(0.15)
     _paste_unicode(str(draft.get("message", "")), target_hwnd=hwnd)
 
+
+def _paste_windows_draft_images(
+    prepared_images: tuple[list[tuple[Path, str]], list[str], int],
+    target_hwnd=None,
+) -> tuple[int, int, list[str]]:
+    """Paste prepared images sequentially after the message has been pasted."""
+    image_files, image_failures, total_images = prepared_images
+    hwnd = target_hwnd or _find_zalo_window()
+    _activate_zalo_window(hwnd)
     pasted_images = 0
     for image_path, label in image_files:
         try:
@@ -966,7 +1092,7 @@ PAGE = r'''<!doctype html>
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><h1 id="school"></h1><div id="meta" class="muted"></div></div><span id="service" class="tag"></span></div>
 <h2>Nhóm Zalo nhận thông báo</h2><div id="group" class="hint" style="margin-top:0"></div><div class="actions"><button id="open-zalo">Tự tìm nhóm và dán</button><button id="confirm-group" class="secondary" hidden>Tôi đã chọn đúng nhóm · dán nội dung</button></div>
 <label for="message">Nội dung bản nháp · có thể chỉnh trước khi sao chép</label><textarea id="message"></textarea><div class="actions"><button id="copy-message">Sao chép nội dung</button></div>
-<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Tool tự mở và dán nếu Zalo chỉ có một kết quả tìm kiếm; nếu có nhiều kết quả hoặc không đọc được danh sách, tool dừng để bạn chọn thủ công. Tool tải ảnh Drive có quyền xem công khai, dán nội dung và ảnh rồi dừng lại. Hãy kiểm tra đúng nhóm, nội dung và ảnh trong Zalo Desktop rồi tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
+<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Tool đọc tên các nhóm trong kết quả Zalo và tự mở dòng duy nhất khớp chính xác với tên đã lưu, kể cả khi có các kết quả gần giống. Nếu không khớp hoặc OCR không chắc, tool dừng để bạn chọn thủ công. Tool dán nội dung và ảnh rồi dừng lại; hãy kiểm tra và tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
 <script>
 const $=id=>document.getElementById(id);let current=null;let queueItems=[];
 function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'?u.href:null}catch{return null}}
@@ -1124,17 +1250,14 @@ class Handler(BaseHTTPRequestHandler):
                 if os.name != "nt":
                     self._json(400, {"error": "Tool Zalo Desktop hiện chỉ hỗ trợ Windows."})
                     return
-                prepared_images = _timed_call("prepare-images", _prepare_draft_images, draft_id, draft)
                 hwnd = _timed_call("search-zalo", _search_zalo_windows, group_name)
-                match_result = _timed_call("count-search-results", _open_single_zalo_search_result, hwnd)
-                if match_result.get("state") == "single-result":
+                match_result = _timed_call("match-exact-group", _open_exact_zalo_search_result, hwnd, group_name)
+                if match_result.get("state") == "single-exact-match":
                     _click_zalo_search_result(hwnd, match_result)
+                    _timed_call("paste-message", _paste_windows_draft_message, draft, target_hwnd=hwnd)
+                    prepared_images = _timed_call("prepare-images", _prepare_draft_images, draft_id, draft)
                     pasted_images, total_images, image_failures = _timed_call(
-                        "paste-single-result",
-                        _paste_windows_draft_to_current_chat,
-                        draft,
-                        target_hwnd=hwnd,
-                        prepared_images=prepared_images,
+                        "paste-images", _paste_windows_draft_images, prepared_images, target_hwnd=hwnd
                     )
                     _remove_image_cache(draft_id)
                     self._json(200, _paste_result_payload(group_name, pasted_images, total_images, image_failures))
@@ -1147,11 +1270,13 @@ class Handler(BaseHTTPRequestHandler):
                         pending_group_selections.pop(key, None)
                         _remove_image_cache(key)
                     pending_group_selections[draft_id] = {"groupName": group_name, "createdAt": now}
-                if match_result.get("state") == "multiple-results":
-                    fallback_message = f"Zalo đang có {match_result.get('count')} kết quả. Tool chưa mở hay dán gì; hãy chọn đúng nhóm rồi xác nhận."
+                if match_result.get("state") == "multiple-exact-matches":
+                    fallback_message = "Zalo có nhiều kết quả trùng tên nhóm. Tool chưa mở hay dán gì; hãy chọn đúng nhóm rồi xác nhận."
+                elif match_result.get("state") == "no-exact-match":
+                    fallback_message = f"OCR chưa đọc được nguyên dòng tên nhóm “{group_name}” trong vùng kết quả. Tool chưa mở hay dán gì; hãy để Zalo hiện kết quả đầy đủ rồi thử lại hoặc chọn đúng nhóm thủ công."
                 else:
-                    detail = match_result.get("detail", "Tool không đọc được dòng kết quả tìm kiếm.")
-                    fallback_message = f"Tool chưa xác định được số kết quả trong Zalo ({detail}); chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
+                    detail = match_result.get("detail", "OCR không đọc chắc được kết quả tìm kiếm.")
+                    fallback_message = f"Tool chưa xác nhận được tên nhóm trong Zalo ({detail}); chưa mở hay dán gì. Hãy chọn đúng nhóm thủ công rồi xác nhận."
                 self._json(200, {
                     "ok": True,
                     "needsGroupSelection": True,
@@ -1197,14 +1322,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not current_group or current_group != pending.get("groupName"):
                     self._json(409, {"error": "Tên nhóm đã lưu trong hồ sơ trường thay đổi sau khi mở kết quả. Hãy tạo lại lượt dán để dùng cấu hình mới."})
                     return
-                prepared_images = _timed_call("prepare-images", _prepare_draft_images, draft_id, draft)
                 # This endpoint is an explicit user confirmation after manual selection;
                 # unlike the automatic path, the user is the target-selection authority.
+                _timed_call("paste-message", _paste_windows_draft_message, draft)
+                prepared_images = _timed_call("prepare-images", _prepare_draft_images, draft_id, draft)
                 pasted_images, total_images, image_failures = _timed_call(
-                    "paste-manual-group",
-                    _paste_windows_draft_to_current_chat,
-                    draft,
-                    prepared_images=prepared_images,
+                    "paste-images", _paste_windows_draft_images, prepared_images
                 )
                 with pending_group_selections_lock:
                     pending_group_selections.pop(draft_id, None)
