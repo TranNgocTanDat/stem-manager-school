@@ -142,7 +142,7 @@ export const registrationActions = {
       }
       return true
     } catch (e) {
-      reportApiError(e)
+      toast(apiErrorMessage(e), 'error')
       return false
     }
   },

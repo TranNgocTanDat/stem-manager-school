@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAppStore } from '../stores/useAppStore'
 import { registrationActions, registrationStemEventActions } from '../stores/actions'
@@ -44,6 +44,8 @@ export default function RegisterWizard() {
   const [sched, setSched] = useState<Schedule>({ termStarts: existingRegistration?.stem?.termStarts ?? {}, termWeeks: normalizeTermWeeks(existingRegistration?.stem?.termWeeks), startDate: existingRegistration?.digital?.startDate ?? '', stemStudyDay: existingRegistration?.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration?.digital?.studyDay ?? 'MONDAY' })
   const [eventAssignments, setEventAssignments] = useState<Pick<RegistrationStemEvent, 'eventId' | 'term' | 'eventDate'>[]>([])
   const [err, setErr] = useState('')
+  const [saving, setSaving] = useState(false)
+  const saveLock = useRef(false)
   const eventEnabledTerms = ([1, 2, 3, 4] as const).filter(term => weeksForTerm(term, sched.termWeeks) === 9)
   const activeEventAssignmentEntries = eventAssignments
     .map((assignment, index) => ({ assignment, index }))
@@ -92,49 +94,56 @@ export default function RegisterWizard() {
     setStep(step + 1)
   }
   const save = async () => {
+    if (saveLock.current || !school) return
+    saveLock.current = true
+    setSaving(true)
     setErr('')
-    if (!school) return
-    const registrationData: Omit<Registration, 'id'> = {
-      schoolId: school.id,
-      academicYear: year.trim(),
-      ...(useStem && { stem: { program: stem, ...(stem === 'ETECH' && { brandIdentity: stemBrandIdentity }), grades: stemGrades, termStarts: normTerms(sched.termStarts), termWeeks: normalizeTermWeeks(sched.termWeeks), studyDay: sched.stemStudyDay ?? 'MONDAY' } }),
-      ...(useDigital && { digital: { program: digital, grades: digitalGrades, startDate: sched.startDate ? weekStartOf(sched.startDate) : undefined, studyDay: sched.digitalStudyDay ?? 'MONDAY' } }),
-    }
-    if (editingId && existingRegistration) {
-      const affected: string[] = []
-      if (existingRegistration.stem) {
-        if (!useStem) affected.push('toàn bộ STEM')
-        else if (existingRegistration.stem.program !== stem) affected.push('kế hoạch STEM do đổi chương trình')
-        else {
-          const removedGrades = existingRegistration.stem.grades.filter(grade => !stemGrades.includes(grade))
-          if (removedGrades.length) affected.push('STEM lớp ' + removedGrades.join(', '))
-        }
+    try {
+      const registrationData: Omit<Registration, 'id'> = {
+        schoolId: school.id,
+        academicYear: year.trim(),
+        ...(useStem && { stem: { program: stem, ...(stem === 'ETECH' && { brandIdentity: stemBrandIdentity }), grades: stemGrades, termStarts: normTerms(sched.termStarts), termWeeks: normalizeTermWeeks(sched.termWeeks), studyDay: sched.stemStudyDay ?? 'MONDAY' } }),
+        ...(useDigital && { digital: { program: digital, grades: digitalGrades, startDate: sched.startDate ? weekStartOf(sched.startDate) : undefined, studyDay: sched.digitalStudyDay ?? 'MONDAY' } }),
       }
-      if (existingRegistration.digital) {
-        if (!useDigital) affected.push('toàn bộ Công dân số')
-        else if (existingRegistration.digital.program !== digital) affected.push('kế hoạch Công dân số do đổi chương trình')
-        else {
-          const removedGrades = existingRegistration.digital.grades.filter(grade => !digitalGrades.includes(grade))
-          if (removedGrades.length) affected.push('Công dân số lớp ' + removedGrades.join(', '))
+      if (editingId && existingRegistration) {
+        const affected: string[] = []
+        if (existingRegistration.stem) {
+          if (!useStem) affected.push('toàn bộ STEM')
+          else if (existingRegistration.stem.program !== stem) affected.push('kế hoạch STEM do đổi chương trình')
+          else {
+            const removedGrades = existingRegistration.stem.grades.filter(grade => !stemGrades.includes(grade))
+            if (removedGrades.length) affected.push('STEM lớp ' + removedGrades.join(', '))
+          }
         }
+        if (existingRegistration.digital) {
+          if (!useDigital) affected.push('toàn bộ Công dân số')
+          else if (existingRegistration.digital.program !== digital) affected.push('kế hoạch Công dân số do đổi chương trình')
+          else {
+            const removedGrades = existingRegistration.digital.grades.filter(grade => !digitalGrades.includes(grade))
+            if (removedGrades.length) affected.push('Công dân số lớp ' + removedGrades.join(', '))
+          }
+        }
+        if (affected.length && !await confirmDialog({
+          title: 'Xác nhận thay đổi đăng ký',
+          description: 'Kế hoạch và tiến độ của ' + affected.join('; ') + ' sẽ bị xóa để tránh giữ dữ liệu thuộc chương trình/khối không còn đăng ký. Lịch báo bài đã gửi vẫn được giữ.',
+          confirmLabel: 'Tiếp tục cập nhật',
+        })) return
+        const saved = await registrationActions.update({ ...registrationData, id: editingId })
+        if (!saved) return
+        const eventSave = await registrationStemEventActions.replace(editingId, useStem ? activeEventAssignments : [])
+        if (!eventSave) { setErr('Đăng ký đã lưu nhưng danh sách Event chưa lưu được. Hãy thử lưu lại.'); return }
+        nav('/schools/' + school.id)
+        return
       }
-      if (affected.length && !await confirmDialog({
-        title: 'Xác nhận thay đổi đăng ký',
-        description: 'Kế hoạch và tiến độ của ' + affected.join('; ') + ' sẽ bị xóa để tránh giữ dữ liệu thuộc chương trình/khối không còn đăng ký. Lịch báo bài đã gửi vẫn được giữ.',
-        confirmLabel: 'Tiếp tục cập nhật',
-      })) return
-      const saved = await registrationActions.update({ ...registrationData, id: editingId })
-      if (!saved) return
-      const eventSave = await registrationStemEventActions.replace(editingId, useStem ? activeEventAssignments : [])
-      if (!eventSave) { setErr('Đăng ký đã lưu nhưng danh sách Event chưa lưu được. Hãy thử lưu lại.'); return }
+      const registrationId = await registrationActions.add(registrationData)
+      if (!registrationId) return
+      const eventSave = activeEventAssignments.length ? await registrationStemEventActions.replace(registrationId, activeEventAssignments) : true
+      if (!eventSave) { nav(`/schools/${school.id}/register?registrationId=${encodeURIComponent(registrationId)}`); return }
       nav('/schools/' + school.id)
-      return
+    } finally {
+      saveLock.current = false
+      setSaving(false)
     }
-    const registrationId = await registrationActions.add(registrationData)
-    if (!registrationId) return
-    const eventSave = activeEventAssignments.length ? await registrationStemEventActions.replace(registrationId, activeEventAssignments) : true
-    if (!eventSave) { nav(`/schools/${school.id}/register?registrationId=${encodeURIComponent(registrationId)}`); return }
-    nav('/schools/' + school.id)
   }
   const addEventAssignment = () => {
     const term = eventEnabledTerms[0]
@@ -218,7 +227,7 @@ export default function RegisterWizard() {
       <div className="mt-4 flex max-w-2xl justify-between">
         <Button variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>Quay lại</Button>
         {step < 5 ? <Button onClick={next}>Tiếp tục</Button>
-          : <Button onClick={() => void save()}>{editingId ? "Lưu thay đổi" : "Lưu đăng ký"}</Button>}
+          : <Button disabled={saving} onClick={() => void save()}>{saving ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : 'Lưu đăng ký'}</Button>}
       </div>
     </div>
   )
