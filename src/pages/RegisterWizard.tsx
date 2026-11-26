@@ -5,7 +5,7 @@ import { registrationActions, registrationStemEventActions } from '../stores/act
 import { STEM_PROGRAMS, DIGITAL_PROGRAMS, PROGRAM_LABEL, gradesOfLevel, levelLabel, stemEventTemplates } from '../data/catalog'
 import GradePicker from '../components/GradePicker'
 import ScheduleForm from '../components/ScheduleForm'
-import { normTerms, normalizeTermWeeks, weekStartOf, fmtDMY } from '../utils/dates'
+import { normTerms, normalizeTermWeeks, weekStartOf, fmtDMY, weeksForTerm } from '../utils/dates'
 import type { StemProgram, StemBrandIdentity, DigitalProgram, Schedule, RegistrationStemEvent } from '../types'
 import { BackLink } from '../components/ui/back-link'
 import { Button } from '../components/ui/button'
@@ -44,6 +44,12 @@ export default function RegisterWizard() {
   const [sched, setSched] = useState<Schedule>({ termStarts: existingRegistration?.stem?.termStarts ?? {}, termWeeks: normalizeTermWeeks(existingRegistration?.stem?.termWeeks), startDate: existingRegistration?.digital?.startDate ?? '', stemStudyDay: existingRegistration?.stem?.studyDay ?? 'MONDAY', digitalStudyDay: existingRegistration?.digital?.studyDay ?? 'MONDAY' })
   const [eventAssignments, setEventAssignments] = useState<Pick<RegistrationStemEvent, 'eventId' | 'term' | 'eventDate'>[]>([])
   const [err, setErr] = useState('')
+  const eventEnabledTerms = ([1, 2, 3, 4] as const).filter(term => weeksForTerm(term, sched.termWeeks) === 9)
+  const activeEventAssignmentEntries = eventAssignments
+    .map((assignment, index) => ({ assignment, index }))
+    .filter(({ assignment }) => weeksForTerm(assignment.term, sched.termWeeks) === 9)
+  const activeEventAssignments = activeEventAssignmentEntries.map(({ assignment }) => assignment)
+  const hiddenEventAssignmentCount = eventAssignments.length - activeEventAssignments.length
   useEffect(() => {
     if (!existingRegistration) return
     setYear(existingRegistration.academicYear)
@@ -76,8 +82,8 @@ export default function RegisterWizard() {
       if (useDigital && digitalGrades.length === 0) return setErr('Chọn ít nhất một khối lớp học Công dân số.')
     }
     if (step === 4 && useStem) {
-      if (eventAssignments.some(item => !item.eventId || !item.eventDate)) return setErr('Chọn Event và ngày diễn ra cho từng dòng.')
-      for (const item of eventAssignments) {
+      if (activeEventAssignments.some(item => !item.eventId || !item.eventDate)) return setErr('Chọn Event và ngày diễn ra cho từng dòng.')
+      for (const item of activeEventAssignments) {
         const start = sched.termStarts[item.term]
         if (!start) return setErr(`Thiết lập ngày bắt đầu Học phần ${item.term} trước khi xếp Event.`)
         if (item.eventDate < start) return setErr(`Ngày Event phải từ ngày bắt đầu Học phần ${item.term} trở đi.`)
@@ -119,18 +125,21 @@ export default function RegisterWizard() {
       })) return
       const saved = await registrationActions.update({ ...registrationData, id: editingId })
       if (!saved) return
-      const eventSave = await registrationStemEventActions.replace(editingId, useStem ? eventAssignments : [])
+      const eventSave = await registrationStemEventActions.replace(editingId, useStem ? activeEventAssignments : [])
       if (!eventSave) { setErr('Đăng ký đã lưu nhưng danh sách Event chưa lưu được. Hãy thử lưu lại.'); return }
       nav('/schools/' + school.id)
       return
     }
     const registrationId = await registrationActions.add(registrationData)
     if (!registrationId) return
-    const eventSave = eventAssignments.length ? await registrationStemEventActions.replace(registrationId, eventAssignments) : true
+    const eventSave = activeEventAssignments.length ? await registrationStemEventActions.replace(registrationId, activeEventAssignments) : true
     if (!eventSave) { nav(`/schools/${school.id}/register?registrationId=${encodeURIComponent(registrationId)}`); return }
     nav('/schools/' + school.id)
   }
-  const addEventAssignment = () => setEventAssignments(current => [...current, { eventId: '', term: 1, eventDate: '' }])
+  const addEventAssignment = () => {
+    const term = eventEnabledTerms[0]
+    if (term) setEventAssignments(current => [...current, { eventId: '', term, eventDate: '' }])
+  }
   const radio = (name: string, opts: readonly string[], val: string, set: (v: never) => void) => (
     <div className="flex gap-3">
       {opts.map(o => (
@@ -180,14 +189,16 @@ export default function RegisterWizard() {
         {step === 4 && useStem && (
           <div className="space-y-4">
             <div><h3 className="font-medium">Event trong từng học phần</h3><p className="mt-1 text-sm text-slate-600">Chọn dịp Event và ngày diễn ra. Event được đưa vào tuần chứa ngày đó; bài STEM được lùi và các học phần sau tự dời theo nếu lịch nghỉ hoặc Event làm học phần kéo dài.</p></div>
-            {eventAssignments.map((assignment, index) => <div key={index} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)_auto] sm:items-end">
+            {activeEventAssignmentEntries.map(({ assignment, index }) => <div key={`${assignment.eventId}-${assignment.term}-${index}`} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)_auto] sm:items-end">
               <label className="block text-sm">Event<Select className="mt-1" required value={assignment.eventId} onChange={e => setEventAssignments(current => current.map((item, i) => i === index ? { ...item, eventId: e.target.value } : item))}><option value="">Chọn Event</option>{stemEventTemplates.map(event => <option key={event.id} value={event.id}>{event.name}</option>)}</Select></label>
-              <label className="block text-sm">Học phần<Select className="mt-1" value={assignment.term} onChange={e => setEventAssignments(current => current.map((item, i) => i === index ? { ...item, term: Number(e.target.value) as RegistrationStemEvent['term'] } : item))}>{([1, 2, 3, 4] as const).map(term => <option key={term} value={term}>HP {term}</option>)}</Select></label>
+              <label className="block text-sm">Học phần<Select className="mt-1" value={assignment.term} onChange={e => setEventAssignments(current => current.map((item, i) => i === index && eventEnabledTerms.includes(Number(e.target.value) as RegistrationStemEvent['term']) ? { ...item, term: Number(e.target.value) as RegistrationStemEvent['term'] } : item))}>{eventEnabledTerms.map(term => <option key={term} value={term}>HP {term}</option>)}</Select></label>
               <label className="block text-sm">Ngày diễn ra<Input className="mt-1" type="date" required value={assignment.eventDate} onChange={e => setEventAssignments(current => current.map((item, i) => i === index ? { ...item, eventDate: e.target.value } : item))}/></label>
               <Button type="button" variant="ghost" className="text-red-700" aria-label="Bỏ Event" onClick={() => setEventAssignments(current => current.filter((_, i) => i !== index))}>Bỏ</Button>
             </div>)}
-            {eventAssignments.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Chưa chọn Event cho học phần nào.</p>}
-            <Button type="button" variant="outline" disabled={!stemEventTemplates.length} onClick={addEventAssignment}>+ Chọn Event cho học phần</Button>
+            {activeEventAssignments.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Chưa chọn Event cho học phần nào.</p>}
+            {hiddenEventAssignmentCount > 0 && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Event của học phần 8 tuần được tự động bỏ khỏi danh sách. Khi đăng ký cập nhật thành công, các Event đó sẽ được gỡ; đổi lại 9 tuần trước khi lưu để giữ lựa chọn.</p>}
+            {eventEnabledTerms.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Cả 4 học phần đang chọn 8 tuần nên không có học phần nào nhận Event.</p>}
+            <Button type="button" variant="outline" disabled={!stemEventTemplates.length || !eventEnabledTerms.length} onClick={addEventAssignment}>+ Chọn Event cho học phần</Button>
           </div>
         )}
         {step === 4 && !useStem && <p className="text-sm text-slate-600">Đăng ký này không sử dụng STEM nên không có Event theo học phần.</p>}
@@ -198,7 +209,8 @@ export default function RegisterWizard() {
             {useDigital && <li>Công dân số: <b>{PROGRAM_LABEL[digital]}</b>, lớp {digitalGrades.join(', ')}</li>}
             {useStem && <li>Bắt đầu STEM: <b>{sched.termStarts[1] ? fmtDMY(weekStartOf(sched.termStarts[1])) : 'chưa chọn'}</b></li>}
             {useDigital && <li>Bắt đầu Công dân số: <b>{sched.startDate ? fmtDMY(weekStartOf(sched.startDate)) : 'chưa chọn'}</b></li>}
-            {useStem && eventAssignments.length > 0 && <li className="pt-2"><b>Event đã chọn:</b><ul className="ml-5 list-disc">{eventAssignments.map((item, index) => <li key={index}>{stemEventTemplates.find(event => event.id === item.eventId)?.name ?? 'Chưa chọn Event'} · HP {item.term} · {item.eventDate || 'chưa chọn ngày'}</li>)}</ul></li>}
+            {useStem && activeEventAssignments.length > 0 && <li className="pt-2"><b>Event đã chọn:</b><ul className="ml-5 list-disc">{activeEventAssignments.map((item, index) => <li key={index}>{stemEventTemplates.find(event => event.id === item.eventId)?.name ?? 'Chưa chọn Event'} · HP {item.term} · {item.eventDate || 'chưa chọn ngày'}</li>)}</ul></li>}
+            {useStem && hiddenEventAssignmentCount > 0 && <li className="pt-2 text-amber-800">Event của học phần 8 tuần sẽ được gỡ sau khi cập nhật đăng ký thành công. Muốn giữ lại, quay về Lịch học và đổi học phần đó thành 9 tuần.</li>}
           </ul>
         )}
         {err && <p className="text-sm text-red-600 mt-3" role="alert">{err}</p>}

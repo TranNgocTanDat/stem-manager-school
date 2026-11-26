@@ -1090,12 +1090,21 @@ def _click_zalo_search_result(hwnd, result: dict) -> None:
     _ensure_zalo_foreground(hwnd)
     x = int(float(result["x"]) + float(result["width"]) / 2)
     y = int(float(result["y"]) + float(result["height"]) / 2)
-    if not user32.SetCursorPos(x, y):
-        raise RuntimeError("Không thể mở dòng kết quả Zalo duy nhất.")
-    user32.mouse_event(0x0002, 0, 0, 0, 0)
-    time.sleep(0.06)
-    user32.mouse_event(0x0004, 0, 0, 0, 0)
-    time.sleep(0.65)
+    # Exact OCR matches open directly with one click. A truncated result
+    # reaches this function as a sole-contact fallback; in Zalo that first
+    # click can only select the contact card, so double-click to enter chat.
+    click_count = 2 if result.get("state") == "single-contact-result" else 1
+    for click_index in range(click_count):
+        if not user32.SetCursorPos(x, y):
+            raise RuntimeError("Không thể mở dòng kết quả Zalo duy nhất.")
+        user32.mouse_event(0x0002, 0, 0, 0, 0)
+        time.sleep(0.06)
+        user32.mouse_event(0x0004, 0, 0, 0, 0)
+        if click_index + 1 < click_count:
+            time.sleep(0.14)
+    # Let Zalo finish switching conversations before the next click targets
+    # the composer. The old delay could be too short on a busy client.
+    time.sleep(1.0)
 
 
 def _search_zalo_windows(group_name: str):
@@ -1139,6 +1148,9 @@ def _paste_windows_draft_message(draft: dict, target_hwnd=None) -> None:
     user32.mouse_event(0x0004, 0, 0, 0, 0)
     time.sleep(0.15)
     _paste_unicode(str(draft.get("message", "")), target_hwnd=hwnd)
+    # Zalo reads rich HTML clipboard data asynchronously. Keep it available
+    # until the editor has consumed the text, before image pasting replaces it.
+    time.sleep(1.0)
 
 
 def _paste_windows_draft_images(
