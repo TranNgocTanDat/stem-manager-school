@@ -208,6 +208,17 @@ if os.name == "nt":
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
             process = kernel32.OpenProcess(0x1000, False, process_id.value)  # PROCESS_QUERY_LIMITED_INFORMATION
             if not process:
+                # Some Windows security configurations deny even limited
+                # process queries. Zalo's native top-level window is titled
+                # exactly "Zalo"; accept only that exact title as a safe
+                # fallback (browser tabs normally include the browser name).
+                if title.value.strip().casefold() == "zalo":
+                    bounds = wintypes.RECT()
+                    if user32.GetWindowRect(hwnd, ctypes.byref(bounds)):
+                        width = max(0, bounds.right - bounds.left)
+                        height = max(0, bounds.bottom - bounds.top)
+                        if width >= 420 and height >= 360:
+                            candidates.append(((2, width * height), hwnd))
                 return True
             try:
                 image = ctypes.create_unicode_buffer(1024)
@@ -358,6 +369,22 @@ if os.name == "nt":
         y = area.top + (area_height - height) // 2
         flags = 0x0004 | 0x0010  # SWP_NOZORDER | SWP_NOACTIVATE
         if not user32.SetWindowPos(hwnd, None, x, y, width, height, flags):
+            current = wintypes.RECT()
+            if user32.GetWindowRect(hwnd, ctypes.byref(current)):
+                current_width = current.right - current.left
+                current_height = current.bottom - current.top
+                already_usable = (
+                    not user32.IsIconic(hwnd)
+                    and not user32.IsZoomed(hwnd)
+                    and current_width == width
+                    and current_height == height
+                    and current.left >= area.left
+                    and current.top >= area.top
+                    and current.right <= area.right
+                    and current.bottom <= area.bottom
+                )
+                if already_usable:
+                    return
             raise RuntimeError("Không thể đưa cửa sổ Zalo về kích thước thao tác chuẩn.")
         time.sleep(0.15)
 
@@ -797,8 +824,37 @@ def _find_tesseract() -> tuple[Path, Path, str]:
     raise RuntimeError("Chưa có bộ OCR tiếng Việt của tool. Cần đóng gói Tesseract kèm vie.traineddata và eng.traineddata.")
 
 
-def _capture_zalo_client_bmp(hwnd) -> tuple[bytes, int, int, int, int]:
-    """Capture the visible left search-results area as a top-down 32-bit BMP."""
+def _enable_thread_per_monitor_dpi_awareness() -> None:
+    """Make desktop pixels and input coordinates use the same DPI space."""
+    user32 = _windows_user32()
+    try:
+        set_context = user32.SetThreadDpiAwarenessContext
+        set_context.argtypes = [ctypes.c_void_p]
+        set_context.restype = ctypes.c_void_p
+        previous = set_context(ctypes.c_void_p(-4))  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+    except AttributeError as error:
+        raise RuntimeError("Windows không hỗ trợ căn DPI để nhận diện kết quả Zalo.") from error
+
+    if previous:
+        return
+
+    try:
+        get_context = user32.GetThreadDpiAwarenessContext
+        get_context.restype = ctypes.c_void_p
+        get_awareness = user32.GetAwarenessFromDpiAwarenessContext
+        get_awareness.argtypes = [ctypes.c_void_p]
+        get_awareness.restype = ctypes.c_int
+        current = get_context()
+        if current and get_awareness(current) == 2:
+            return
+    except AttributeError:
+        pass
+    raise RuntimeError("Không thể đồng bộ DPI Windows cho vùng chụp và tọa độ click.")
+
+
+def _capture_zalo_client_bmp(hwnd, include_conversation: bool = False) -> tuple[bytes, int, int, int, int]:
+    """Capture Zalo's search pane, or the full client area when verifying a chat."""
+    _enable_thread_per_monitor_dpi_awareness()
     user32 = _windows_user32()
     rect = wintypes.RECT()
     if not user32.GetClientRect(hwnd, ctypes.byref(rect)):
@@ -815,8 +871,8 @@ def _capture_zalo_client_bmp(hwnd) -> tuple[bytes, int, int, int, int]:
     # Search results can use most of the client area when Zalo is in a narrow
     # window. Keep a useful minimum crop, while avoiding OCR over the whole
     # conversation pane on wide displays.
-    crop_width = min(width, max(900, int(width * 0.55)))
-    crop_top = int(height * 0.12)
+    crop_width = width if include_conversation else min(width, max(900, int(width * 0.55)))
+    crop_top = 0 if include_conversation else int(height * 0.12)
     crop_height = height - crop_top
 
     class _BitmapInfoHeader(ctypes.Structure):
@@ -930,7 +986,7 @@ def _ocr_tsv_lines(tsv: str) -> list[dict]:
 
 
 def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
-    """OCR one screenshot, then click only one exact contact-name match."""
+    """Use one OCR pass to find an exact match or the sole contact result."""
     try:
         executable, tessdata, languages = _find_tesseract()
         _ensure_zalo_foreground(hwnd)
@@ -977,6 +1033,39 @@ def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
                 exact_matches.append(line)
 
         if len(exact_matches) == 0:
+            # Zalo search sometimes renders a clear, single contact while OCR
+            # splits or misreads the group's name (especially Vietnamese
+            # diacritics). When Zalo itself reports exactly one contact, open
+            # that row; ambiguity still stops for manual selection.
+            count_match = re.fullmatch(r"(?:liênhệ|contacts)\(?([0-9]+)\)?", compact(contact_heading["text"]))
+            if count_match and int(count_match.group(1)) == 1:
+                row_lines = [
+                    line for line in lines
+                    if line["top"] > contact_heading["bottom"] + 12
+                    and line["top"] < contact_end
+                    and line["left"] < int(client_width * 0.48)
+                ]
+                if row_lines:
+                    row = min(row_lines, key=lambda line: (line["top"], line["left"]))
+                    x, y = screen_x + row["left"], screen_y + row["top"]
+                    width, height = row["right"] - row["left"], row["bottom"] - row["top"]
+                    confirmation_text = row["text"]
+                else:
+                    # Fixed Zalo window layout: the only contact card starts
+                    # directly below the "Liên hệ (1)" heading.
+                    x = screen_x + min(int(client_width * 0.28), 260)
+                    y = screen_y + contact_heading["bottom"] + 50
+                    width, height = 1, 1
+                    confirmation_text = group_name
+                return {
+                    "state": "single-contact-result",
+                    "x": x,
+                    "y": y,
+                    "width": width,
+                    "height": height,
+                    "contactCount": 1,
+                    "confirmationText": confirmation_text,
+                }
             return {"state": "no-exact-match", "detail": "Không OCR thấy tên nhóm khớp chính xác trong mục Liên hệ."}
         if len(exact_matches) > 1:
             return {"state": "multiple-exact-matches", "count": len(exact_matches)}
@@ -988,6 +1077,7 @@ def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
             "y": screen_y + match["top"],
             "width": match["right"] - match["left"],
             "height": match["bottom"] - match["top"],
+            "confirmationText": group_name,
         }
     except subprocess.TimeoutExpired:
         return {"state": "unavailable", "detail": "OCR Zalo quá thời gian; tool dừng để tránh mở nhầm nhóm."}
@@ -1003,8 +1093,9 @@ def _click_zalo_search_result(hwnd, result: dict) -> None:
     if not user32.SetCursorPos(x, y):
         raise RuntimeError("Không thể mở dòng kết quả Zalo duy nhất.")
     user32.mouse_event(0x0002, 0, 0, 0, 0)
+    time.sleep(0.06)
     user32.mouse_event(0x0004, 0, 0, 0, 0)
-    time.sleep(0.4)
+    time.sleep(0.65)
 
 
 def _search_zalo_windows(group_name: str):
@@ -1034,7 +1125,11 @@ def _paste_windows_draft_message(draft: dict, target_hwnd=None) -> None:
     if not user32.GetClientRect(hwnd, ctypes.byref(client)):
         raise RuntimeError("Không đọc được kích thước cửa sổ Zalo.")
     width, height = client.right - client.left, client.bottom - client.top
-    point = wintypes.POINT(int(width * 0.64), height - max(58, int(height * 0.085)))
+    # The row of chat tools sits roughly 8% above the client bottom. Clicking
+    # there can activate transfer/attachment actions instead of the editor.
+    # Aim near the bottom center of the message composer, below that toolbar.
+    composer_bottom_inset = max(16, min(24, int(height * 0.025)))
+    point = wintypes.POINT(int(width * 0.58), height - composer_bottom_inset)
     if not user32.ClientToScreen(hwnd, ctypes.byref(point)):
         raise RuntimeError("Không xác định được ô soạn tin nhắn Zalo.")
     _ensure_zalo_foreground(hwnd)
@@ -1092,7 +1187,7 @@ PAGE = r'''<!doctype html>
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><h1 id="school"></h1><div id="meta" class="muted"></div></div><span id="service" class="tag"></span></div>
 <h2>Nhóm Zalo nhận thông báo</h2><div id="group" class="hint" style="margin-top:0"></div><div class="actions"><button id="open-zalo">Tự tìm nhóm và dán</button><button id="confirm-group" class="secondary" hidden>Tôi đã chọn đúng nhóm · dán nội dung</button></div>
 <label for="message">Nội dung bản nháp · có thể chỉnh trước khi sao chép</label><textarea id="message"></textarea><div class="actions"><button id="copy-message">Sao chép nội dung</button></div>
-<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Tool đọc tên các nhóm trong kết quả Zalo và tự mở dòng duy nhất khớp chính xác với tên đã lưu, kể cả khi có các kết quả gần giống. Nếu không khớp hoặc OCR không chắc, tool dừng để bạn chọn thủ công. Tool dán nội dung và ảnh rồi dừng lại; hãy kiểm tra và tự nhấn gửi. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
+<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Nếu chỉ có một kết quả tên khớp chính xác hoặc Zalo chỉ trả về đúng một liên hệ, tool mở kết quả đó rồi dán nội dung vào ô soạn tin. Nếu có nhiều kết quả hoặc không nhận diện được duy nhất, tool dừng để bạn chọn thủ công. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
 <script>
 const $=id=>document.getElementById(id);let current=null;let queueItems=[];
 function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'?u.href:null}catch{return null}}
@@ -1252,7 +1347,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 hwnd = _timed_call("search-zalo", _search_zalo_windows, group_name)
                 match_result = _timed_call("match-exact-group", _open_exact_zalo_search_result, hwnd, group_name)
-                if match_result.get("state") == "single-exact-match":
+                if match_result.get("state") in {"single-exact-match", "single-contact-result"}:
                     _click_zalo_search_result(hwnd, match_result)
                     _timed_call("paste-message", _paste_windows_draft_message, draft, target_hwnd=hwnd)
                     prepared_images = _timed_call("prepare-images", _prepare_draft_images, draft_id, draft)
