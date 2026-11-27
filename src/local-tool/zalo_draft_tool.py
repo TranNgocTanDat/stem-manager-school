@@ -868,10 +868,10 @@ def _capture_zalo_client_bmp(hwnd, include_conversation: bool = False) -> tuple[
     screen_origin = wintypes.POINT(0, 0)
     if not user32.ClientToScreen(hwnd, ctypes.byref(screen_origin)):
         raise RuntimeError("Không xác định được vị trí vùng Zalo trên màn hình.")
-    # Search results can use most of the client area when Zalo is in a narrow
-    # window. Keep a useful minimum crop, while avoiding OCR over the whole
-    # conversation pane on wide displays.
-    crop_width = width if include_conversation else min(width, max(900, int(width * 0.55)))
+    # Exclude Zalo's fixed left navigation rail so OCR/click targets stay in
+    # the search pane. The offset is returned with the image for screen mapping.
+    crop_left = 0 if include_conversation else min(96, max(64, int(width * 0.08)))
+    crop_width = width if include_conversation else min(width - crop_left, max(900, int(width * 0.55)))
     crop_top = 0 if include_conversation else int(height * 0.12)
     crop_height = height - crop_top
 
@@ -929,7 +929,7 @@ def _capture_zalo_client_bmp(hwnd, include_conversation: bool = False) -> tuple[
         previous_bitmap = gdi32.SelectObject(memory_dc, bitmap)
         if not previous_bitmap or not gdi32.BitBlt(
             memory_dc, 0, 0, crop_width, crop_height,
-            source_dc, screen_origin.x, screen_origin.y + crop_top, 0x00CC0020,
+            source_dc, screen_origin.x + crop_left, screen_origin.y + crop_top, 0x00CC0020,
         ):
             raise RuntimeError("Không chụp được nội dung cửa sổ Zalo.")
         bgra = ctypes.string_at(bits.value, crop_width * crop_height * 4)
@@ -945,7 +945,7 @@ def _capture_zalo_client_bmp(hwnd, include_conversation: bool = False) -> tuple[
     image_size = len(bgra)
     file_header = struct.pack("<2sIHHI", b"BM", 54 + image_size, 0, 0, 54)
     bitmap_header = struct.pack("<IiiHHIIiiII", 40, crop_width, -crop_height, 1, 32, 0, image_size, 0, 0, 0, 0)
-    return file_header + bitmap_header + bgra, crop_width, crop_height, screen_origin.x, screen_origin.y + crop_top
+    return file_header + bitmap_header + bgra, crop_width, crop_height, screen_origin.x + crop_left, screen_origin.y + crop_top
 
 
 def _normalize_group_ocr_text(value: str) -> str:
@@ -991,6 +991,15 @@ def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
         executable, tessdata, languages = _find_tesseract()
         _ensure_zalo_foreground(hwnd)
         bmp, client_width, client_height, screen_x, screen_y = _capture_zalo_client_bmp(hwnd)
+        client_rect = wintypes.RECT()
+        user32 = _windows_user32()
+        if not user32.GetClientRect(hwnd, ctypes.byref(client_rect)):
+            return {"state": "unavailable", "detail": "Không đọc được chiều rộng vùng kết quả Zalo."}
+        window_width = client_rect.right - client_rect.left
+        sidebar_offset = min(96, max(64, int(window_width * 0.08)))
+        # In Zalo's fixed layout, search results occupy the left pane. Do not
+        # let OCR text from the conversation on the right become a click target.
+        pane_right = max(0, int(window_width * 0.40) - sidebar_offset)
         result = subprocess.run(
             [str(executable), "-", "stdout", "--tessdata-dir", str(tessdata), "-l", languages, "--psm", "11", "tsv"],
             input=bmp,
@@ -1020,7 +1029,6 @@ def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
             and re.fullmatch(r"(?:tinnhắn|messages|file)\(?\d+\)?", compact(line["text"]))
         ]
         contact_end = min((line["top"] for line in next_sections), default=int(client_height * 0.97))
-        pane_right = client_width
         expected = _normalize_group_ocr_text(group_name)
         exact_matches = []
         for line in lines:
@@ -1043,29 +1051,24 @@ def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
                     line for line in lines
                     if line["top"] > contact_heading["bottom"] + 12
                     and line["top"] < contact_end
-                    and line["left"] < int(client_width * 0.48)
+                    and (line["left"] + line["right"]) / 2 <= pane_right
+                    and line["confidence"] >= 15
                 ]
                 if row_lines:
                     row = min(row_lines, key=lambda line: (line["top"], line["left"]))
                     x, y = screen_x + row["left"], screen_y + row["top"]
                     width, height = row["right"] - row["left"], row["bottom"] - row["top"]
                     confirmation_text = row["text"]
-                else:
-                    # Fixed Zalo window layout: the only contact card starts
-                    # directly below the "Liên hệ (1)" heading.
-                    x = screen_x + min(int(client_width * 0.28), 260)
-                    y = screen_y + contact_heading["bottom"] + 50
-                    width, height = 1, 1
-                    confirmation_text = group_name
-                return {
-                    "state": "single-contact-result",
-                    "x": x,
-                    "y": y,
-                    "width": width,
-                    "height": height,
-                    "contactCount": 1,
-                    "confirmationText": confirmation_text,
-                }
+                    return {
+                        "state": "single-contact-result",
+                        "x": x,
+                        "y": y,
+                        "width": width,
+                        "height": height,
+                        "contactCount": 1,
+                        "confirmationText": confirmation_text,
+                    }
+                return {"state": "no-exact-match", "detail": "Zalo chỉ có một liên hệ nhưng OCR không xác định được khung dòng kết quả để bấm an toàn."}
             return {"state": "no-exact-match", "detail": "Không OCR thấy tên nhóm khớp chính xác trong mục Liên hệ."}
         if len(exact_matches) > 1:
             return {"state": "multiple-exact-matches", "count": len(exact_matches)}
@@ -1077,7 +1080,7 @@ def _open_exact_zalo_search_result(hwnd, group_name: str) -> dict:
             "y": screen_y + match["top"],
             "width": match["right"] - match["left"],
             "height": match["bottom"] - match["top"],
-            "confirmationText": group_name,
+            "confirmationText": match["text"],
         }
     except subprocess.TimeoutExpired:
         return {"state": "unavailable", "detail": "OCR Zalo quá thời gian; tool dừng để tránh mở nhầm nhóm."}
@@ -1175,7 +1178,13 @@ def _paste_windows_draft_images(
     return pasted_images, total_images, image_failures
 
 
-def _paste_result_payload(group_name: str, pasted_images: int, total_images: int, image_failures: list[str]) -> dict:
+def _paste_result_payload(
+    group_name: str,
+    pasted_images: int,
+    total_images: int,
+    image_failures: list[str],
+    ocr_status: str | None = None,
+) -> dict:
     if total_images and image_failures:
         failed_summary = "; ".join(image_failures[:3])
         if len(image_failures) > 3:
@@ -1185,7 +1194,16 @@ def _paste_result_payload(group_name: str, pasted_images: int, total_images: int
         message = f"Đã dán thông báo và {pasted_images} ảnh vào nhóm “{group_name}”; chưa gửi."
     else:
         message = f"Đã dán thông báo vào nhóm “{group_name}”; chưa gửi. Tuần này không có link ảnh."
-    return {"ok": True, "message": message, "pastedImages": pasted_images, "totalImages": total_images, "imageWarnings": image_failures}
+    if ocr_status:
+        message = f"{ocr_status} {message}"
+    return {
+        "ok": True,
+        "message": message,
+        "ocrStatus": ocr_status,
+        "pastedImages": pasted_images,
+        "totalImages": total_images,
+        "imageWarnings": image_failures,
+    }
 
 
 PAGE = r'''<!doctype html>
@@ -1199,7 +1217,7 @@ PAGE = r'''<!doctype html>
 <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><h1 id="school"></h1><div id="meta" class="muted"></div></div><span id="service" class="tag"></span></div>
 <h2>Nhóm Zalo nhận thông báo</h2><div id="group" class="hint" style="margin-top:0"></div><div class="actions"><button id="open-zalo">Tự tìm nhóm và dán</button><button id="confirm-group" class="secondary" hidden>Tôi đã chọn đúng nhóm · dán nội dung</button></div>
 <label for="message">Nội dung bản nháp · có thể chỉnh trước khi sao chép</label><textarea id="message"></textarea><div class="actions"><button id="copy-message">Sao chép nội dung</button></div>
-<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Nếu chỉ có một kết quả tên khớp chính xác hoặc Zalo chỉ trả về đúng một liên hệ, tool mở kết quả đó rồi dán nội dung vào ô soạn tin. Nếu có nhiều kết quả hoặc không nhận diện được duy nhất, tool dừng để bạn chọn thủ công. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
+<h2>Bài học và hình ảnh</h2><div id="lessons"></div><div id="tool-hint" class="hint">Nếu chỉ có một kết quả tên khớp chính xác hoặc OCR xác định được vị trí của liên hệ duy nhất, tool mở kết quả đó rồi dán nội dung vào ô soạn tin. Nếu có nhiều kết quả hoặc không xác định được vị trí dòng, tool dừng để bạn chọn thủ công. Tool không tự gửi tin.</div><div id="status" class="status" role="status"></div></div></section></div></main>
 <script>
 const $=id=>document.getElementById(id);let current=null;let queueItems=[];
 function safeUrl(value){try{const u=new URL(value);return u.protocol==='https:'?u.href:null}catch{return null}}
@@ -1360,6 +1378,15 @@ class Handler(BaseHTTPRequestHandler):
                 hwnd = _timed_call("search-zalo", _search_zalo_windows, group_name)
                 match_result = _timed_call("match-exact-group", _open_exact_zalo_search_result, hwnd, group_name)
                 if match_result.get("state") in {"single-exact-match", "single-contact-result"}:
+                    if match_result.get("state") == "single-exact-match":
+                        ocr_status = f"[OCR] Đọc khớp tên nhóm “{match_result.get('confirmationText', group_name)}” và đã bấm kết quả khớp."
+                    else:
+                        recognized_row = str(match_result.get("confirmationText", "")).strip()
+                        recognized_detail = f" OCR đọc được dòng “{recognized_row}”." if recognized_row else ""
+                        ocr_status = (
+                            f"[OCR] Không đọc khớp đủ tên nhóm “{group_name}”.{recognized_detail} "
+                            "Zalo chỉ có một kết quả nên đã bấm kết quả đầu tiên."
+                        )
                     _click_zalo_search_result(hwnd, match_result)
                     _timed_call("paste-message", _paste_windows_draft_message, draft, target_hwnd=hwnd)
                     prepared_images = _timed_call("prepare-images", _prepare_draft_images, draft_id, draft)
@@ -1367,7 +1394,7 @@ class Handler(BaseHTTPRequestHandler):
                         "paste-images", _paste_windows_draft_images, prepared_images, target_hwnd=hwnd
                     )
                     _remove_image_cache(draft_id)
-                    self._json(200, _paste_result_payload(group_name, pasted_images, total_images, image_failures))
+                    self._json(200, _paste_result_payload(group_name, pasted_images, total_images, image_failures, ocr_status))
                     return
 
                 now = time.time()
