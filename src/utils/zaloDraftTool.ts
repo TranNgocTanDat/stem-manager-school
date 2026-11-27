@@ -32,6 +32,7 @@ export interface ZaloDraftHandoff {
   pastedImages?: number
   totalImages?: number
   imageWarnings?: string[]
+  ocrStatus?: string
   needsGroupSelection?: boolean
   draftId?: string
   groupName?: string
@@ -83,7 +84,7 @@ export async function sendDraftToLocalTool(payload: ZaloDraftPayload): Promise<Z
       // Downloading several public Drive images can take longer than pasting text only.
       signal: AbortSignal.timeout(120000),
     })
-    const detail = await handoff.json().catch(() => null) as { message?: string; error?: string; pastedImages?: number; totalImages?: number; imageWarnings?: string[]; needsGroupSelection?: boolean; draftId?: string; groupName?: string } | null
+    const detail = await handoff.json().catch(() => null) as { message?: string; error?: string; pastedImages?: number; totalImages?: number; imageWarnings?: string[]; ocrStatus?: string; needsGroupSelection?: boolean; draftId?: string; groupName?: string } | null
     return {
       url,
       prepared: handoff.ok && !detail?.needsGroupSelection,
@@ -93,6 +94,7 @@ export async function sendDraftToLocalTool(payload: ZaloDraftPayload): Promise<Z
       pastedImages: detail?.pastedImages,
       totalImages: detail?.totalImages,
       imageWarnings: detail?.imageWarnings,
+      ocrStatus: detail?.ocrStatus,
       needsGroupSelection: detail?.needsGroupSelection,
       draftId: detail?.draftId ?? result.id,
       groupName: detail?.groupName,
@@ -111,7 +113,7 @@ export async function confirmZaloGroupSelection(draftId: string): Promise<ZaloDr
       body: JSON.stringify({ draftId }),
       signal: AbortSignal.timeout(120000),
     })
-    const detail = await response.json().catch(() => null) as { message?: string; error?: string; pastedImages?: number; totalImages?: number; imageWarnings?: string[] } | null
+    const detail = await response.json().catch(() => null) as { message?: string; error?: string; pastedImages?: number; totalImages?: number; imageWarnings?: string[]; ocrStatus?: string } | null
     return {
       url,
       prepared: response.ok,
@@ -121,6 +123,7 @@ export async function confirmZaloGroupSelection(draftId: string): Promise<ZaloDr
       pastedImages: detail?.pastedImages,
       totalImages: detail?.totalImages,
       imageWarnings: detail?.imageWarnings,
+      ocrStatus: detail?.ocrStatus,
       draftId,
     }
   } catch (error) {
@@ -132,6 +135,17 @@ export async function confirmZaloGroupSelection(draftId: string): Promise<ZaloDr
       message: `Chưa xác định được tool đã dán hay chưa. ${localToolConnectionMessage(error)}`,
     }
   }
+}
+
+/** Format the OCR result as its own line in the main system's status message. */
+export function formatZaloHandoffMessage(handoff: ZaloDraftHandoff): string {
+  const message = handoff.message.trim()
+  const ocrStatus = handoff.ocrStatus?.trim()
+  if (!ocrStatus) return message
+  const remainingMessage = message.startsWith(ocrStatus)
+    ? message.slice(ocrStatus.length).trim()
+    : message
+  return remainingMessage ? `${ocrStatus}\n${remainingMessage}` : ocrStatus
 }
 
 export function makeZaloDraftPayload(

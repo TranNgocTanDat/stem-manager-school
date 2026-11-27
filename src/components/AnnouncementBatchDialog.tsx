@@ -4,7 +4,7 @@ import { announcementActions } from '../stores/actions'
 import { buildMessage } from '../stores/schedule'
 import { PROGRAM_LABEL, stemProgramLabels } from '../data/catalog'
 import { fmtDM, fmtDMY } from '../utils/dates'
-import { confirmZaloGroupSelection, makeZaloDraftPayload, sendDraftToLocalTool, type ZaloDraftHandoff } from '../utils/zaloDraftTool'
+import { confirmZaloGroupSelection, formatZaloHandoffMessage, makeZaloDraftPayload, sendDraftToLocalTool, type ZaloDraftHandoff } from '../utils/zaloDraftTool'
 import { Button } from './ui/button'
 import { Dialog } from './ui/dialog'
 
@@ -120,7 +120,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
         : (handoff.imageWarnings?.length || (handoff.totalImages ?? 0) > (handoff.pastedImages ?? 0)) ? 'partial' : 'pasted'
     updateEntry(key, {
       status,
-      detail: handoff.message,
+      detail: formatZaloHandoffMessage(handoff),
       toolUrl: handoff.url,
       statusCode: handoff.statusCode,
       draftId: handoff.draftId,
@@ -269,7 +269,7 @@ export function AnnouncementBatchDialog({ open, rows, onOpenChange }: {
               </div>
               <span className={'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ' + statusClass[item.status]}>{statusLabel[item.status]}</span>
             </div>
-            {item.detail && <p className={'mt-2 text-xs leading-5 ' + (item.status === 'failed' || item.status === 'unknown' ? 'text-red-700' : item.status === 'awaitingGroup' ? 'text-amber-800' : 'text-slate-600')}>{item.detail}</p>}
+            {item.detail && <p className={'mt-2 whitespace-pre-line text-xs leading-5 ' + (item.status === 'failed' || item.status === 'unknown' ? 'text-red-700' : item.status === 'awaitingGroup' ? 'text-amber-800' : 'text-slate-600')}>{item.detail}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {item.status === 'awaitingGroup' && <>
                 <span className="text-xs text-slate-600">Trong Zalo, chọn cuộc trò chuyện có tên trường chính xác: <strong>{item.groupName || row.school.name}</strong>.</span>

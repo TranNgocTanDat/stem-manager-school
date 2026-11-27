@@ -18,7 +18,7 @@ import { toast } from '../components/ui/toast'
 import { PageHeader } from '../components/ui/page-header'
 import { Dialog } from '../components/ui/dialog'
 import { AnnouncementsWeekOverview } from '../components/AnnouncementsWeekOverview'
-import { confirmZaloGroupSelection, makeZaloDraftPayload, sendDraftToLocalTool } from '../utils/zaloDraftTool'
+import { confirmZaloGroupSelection, formatZaloHandoffMessage, makeZaloDraftPayload, sendDraftToLocalTool } from '../utils/zaloDraftTool'
 import { AnnouncementBatchDialog } from '../components/AnnouncementBatchDialog'
 
 type ViewMode = 'THIS_WEEK' | 'NEXT_WEEK' | 'PENDING' | 'URGENT' | 'ANNOUNCED' | 'ALL'
@@ -155,8 +155,8 @@ export default function Announcements() {
       setToolDraftUrl(handoff.url)
       if (handoff.needsGroupSelection && handoff.draftId) {
         setPendingGroup({ draftId: handoff.draftId, groupName: handoff.groupName || '' })
-        setToolStatus(handoff.message)
-      } else if (handoff.prepared) setToolStatus(`${handoff.message} Kiểm tra đúng nhóm và nội dung rồi tự nhấn gửi.`)
+        setToolStatus(formatZaloHandoffMessage(handoff))
+      } else if (handoff.prepared) setToolStatus(`${formatZaloHandoffMessage(handoff)}\nKiểm tra đúng nhóm và nội dung rồi tự nhấn gửi.`)
       else setToolError(handoff.message)
     } catch (error) {
       setToolError(error instanceof Error ? error.message : 'Không kết nối được tool Zalo trên máy này.')
@@ -169,7 +169,7 @@ export default function Announcements() {
       const handoff = await confirmZaloGroupSelection(pendingGroup.draftId)
       if (handoff.prepared) {
         setPendingGroup(null)
-        setToolStatus(`${handoff.message} Kiểm tra bản nháp rồi tự nhấn gửi trong Zalo.`)
+        setToolStatus(`${formatZaloHandoffMessage(handoff)}\nKiểm tra bản nháp rồi tự nhấn gửi trong Zalo.`)
       } else {
         setPendingGroup(null)
         setToolStatus('')
@@ -498,7 +498,7 @@ export default function Announcements() {
             <div className="modal-scrollbar-hidden min-h-0 max-h-[min(55vh,460px)] overflow-y-auto rounded-xl"><DriveImagesPanel items={selected.week.items} /></div>
           </div>
           {toolError && <p role="alert" className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{toolError}{!toolDraftUrl && ' Hãy kiểm tra tool Zalo đang chạy và Zalo Desktop đã mở, đăng nhập.'}</p>}
-          {toolStatus && <p role="status" className={'mt-3 rounded-md border px-3 py-2 text-sm ' + (pendingGroup ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{toolStatus}</p>}
+          {toolStatus && <p role="status" className={'mt-3 whitespace-pre-line rounded-md border px-3 py-2 text-sm ' + (pendingGroup ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{toolStatus}</p>}
           {toolDraftUrl && !toolStatus && <p className="mt-2 text-xs text-slate-600">Mở bản nháp đã tạo trong tool Zalo: <a className="font-medium text-brand underline" href={toolDraftUrl} target="_blank" rel="noreferrer">mở bản nháp</a>.</p>}
           <div className="mt-4 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white pt-3">
             {copied && <span role="status" className="text-sm text-brand">Đã sao chép</span>}
