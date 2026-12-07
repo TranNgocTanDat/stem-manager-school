@@ -58,9 +58,6 @@
   .report-sidebar nav a { color: #e0e7ff; }
   .report-sidebar nav a:hover { background: rgb(255 255 255 / 11%); color: #fff; }
   .report-sidebar nav a[aria-current="page"] { background: rgb(255 255 255 / 95%); color: #3730a3; box-shadow: 0 5px 18px rgb(15 23 42 / 13%); }
-  .report-sidebar > .grid { border-color: rgb(255 255 255 / 18%); }
-  .report-sidebar > .grid a { color: #e0e7ff; }
-  .report-sidebar > .grid a[aria-current="page"] { background: rgb(255 255 255 / 95%); color: #3730a3; }
   .report-brand-mark { border: 1px solid rgb(255 255 255 / 18%); background: rgb(255 255 255 / 15%); color: #fff; box-shadow: inset 0 1px rgb(255 255 255 / 20%); }
   .report-sidebar .report-brand-mark { color: #fff; }
   .report-account-row { border: 1px solid rgb(255 255 255 / 14%); background: rgb(15 23 42 / 48%); color: #fff; box-shadow: inset 0 1px rgb(255 255 255 / 9%); }

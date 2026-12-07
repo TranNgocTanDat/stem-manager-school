@@ -190,14 +190,6 @@ export default function Layout() {
           </button>
           <button type="button" aria-label="Đóng menu điều hướng" onClick={() => setMobileOpen(false)} className="ml-auto flex h-9 w-9 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white md:hidden"><X aria-hidden="true" className="h-5 w-5" /></button>
         </div>
-        {isAdmin && <div className={`grid grid-cols-2 gap-1 border-b border-white/15 px-3 pb-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
-          <Link to="/" title={sidebarCollapsed ? 'Trường học' : undefined} aria-label="Chuyển sang Trường học" className={`flex min-h-9 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-medium transition-colors ${sidebarCollapsed ? 'md:gap-0 md:px-0' : ''} ${!inReportArea ? 'bg-white text-red-800 shadow-sm' : 'text-indigo-100 hover:bg-white/10'}`}>
-            <School aria-hidden="true" className="h-4 w-4 shrink-0"/><span className={sidebarCollapsed ? 'md:hidden' : ''}>Trường học</span>
-          </Link>
-          <NavLink to="/reports" title={sidebarCollapsed ? 'Báo cáo' : undefined} aria-label="Chuyển sang Báo cáo" className={({ isActive }) => `flex min-h-9 items-center justify-center gap-2 rounded-lg px-2 py-2 text-xs font-medium transition-colors ${sidebarCollapsed ? 'md:gap-0 md:px-0' : ''} ${isActive ? 'bg-white text-indigo-900 shadow-sm' : inReportArea ? 'text-indigo-100 hover:bg-white/10' : 'text-red-50 hover:bg-white/10'}`}>
-            <FileBarChart2 aria-hidden="true" className="h-4 w-4 shrink-0"/><span className={sidebarCollapsed ? 'md:hidden' : ''}>Báo cáo</span>
-          </NavLink>
-        </div>}
         <nav className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overflow-x-hidden px-3 pb-4">
           {visibleGroups.map(group => <div key={group.label || 'overview'} className="flex min-w-0 flex-col gap-1">
             {group.label && <div className={`px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/60 ${sidebarCollapsed ? 'md:hidden' : ''}`}>{group.label}</div>}
@@ -214,6 +206,16 @@ export default function Layout() {
         </div>}
         <div className={`relative border-t border-white/15 px-3 py-3 ${sidebarCollapsed ? 'md:px-2' : ''}`}>
           {accountMenuOpen && <div className={`absolute bottom-full left-4 right-4 mb-2 rounded-xl border border-slate-200 bg-white p-1.5 text-slate-700 shadow-xl ${sidebarCollapsed ? 'md:bottom-0 md:left-full md:right-auto md:mb-0 md:ml-2 md:w-60' : 'md:left-0 md:right-0'} ${inReportArea ? 'report-account-popover' : ''}`}>
+            {isAdmin && <>
+              <p className={`px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider ${inReportArea && reportTheme === 'dark' ? 'text-slate-300' : 'text-slate-500'}`}>Chuyển khu vực</p>
+              <Link to="/" onClick={() => { setAccountMenuOpen(false); setMobileOpen(false) }} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${!inReportArea ? 'bg-red-50 font-semibold text-red-800' : inReportArea && reportTheme === 'dark' ? 'hover:bg-white/10' : 'hover:bg-slate-100'}`}>
+                <School aria-hidden="true" className="h-4 w-4 shrink-0"/>Trường học
+              </Link>
+              <NavLink to="/reports" onClick={() => { setAccountMenuOpen(false); setMobileOpen(false) }} className={({ isActive }) => `flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors ${isActive ? 'bg-indigo-50 font-semibold text-indigo-800' : inReportArea && reportTheme === 'dark' ? 'hover:bg-white/10' : 'hover:bg-slate-100'}`}>
+                <FileBarChart2 aria-hidden="true" className="h-4 w-4 shrink-0"/>Báo cáo
+              </NavLink>
+              <div className={`my-1.5 border-t ${inReportArea && reportTheme === 'dark' ? 'border-white/10' : 'border-slate-200'}`} />
+            </>}
             <NavLink to="/settings" onClick={() => setAccountMenuOpen(false)} className={({ isActive }) => `block rounded-lg px-3 py-2 text-sm ${isActive ? 'bg-red-50 font-semibold text-red-800' : 'hover:bg-slate-100'}`}>
               Dữ liệu · Nguồn dữ liệu backend
             </NavLink>
