@@ -15,12 +15,13 @@ import { SectionLoading } from '../components/ui/loading'
 import { confirmDialog } from '../components/ui/confirm-dialog'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
 
-type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part:number;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string;driveImageUrlAig?:string;driveImageUrlEtech?:string}[]}
+type CourseRow = {id:string;code:string;program:StemProgram;subject:StemSubject;grade?:number;module?:number;part?:number|null;lessons:{id:string;order:number;title:string;note?:string;driveImageUrl?:string;driveImageUrlAig?:string;driveImageUrlEtech?:string}[]}
 type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:string;module:string;part:string}
 type LessonDraft = {id?:string;courseId:string;order:string;title:string;note:string;driveImageUrlAig:string;driveImageUrlEtech:string}
 type DuplicateLessonDraft = {key:string;sourceOrder:number;replacementId:string;title:string;note:string;driveImageUrlAig:string;driveImageUrlEtech:string;removed:boolean}
 type DuplicateCourseDraft = {sourceCourseId:string;sourceCode:string;code:string;lessons:DuplicateLessonDraft[]}
 const draftKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+const normalizeCourseSearch = (value: string) => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
 
 export default function CurriculumStem() {
   const [program, setProgram] = useState<StemProgram>('KDI')
@@ -34,6 +35,7 @@ export default function CurriculumStem() {
   const [courseDraft, setCourseDraft] = useState<CourseDraft | null>(null)
   const [editingCourse, setEditingCourse] = useState<string | null>(null)
   const [duplicateDraft, setDuplicateDraft] = useState<DuplicateCourseDraft | null>(null)
+  const [replacementSearch, setReplacementSearch] = useState('')
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -57,7 +59,7 @@ export default function CurriculumStem() {
     setEditingCourse(course?.id ?? null)
     setCourseDraft({ code: course?.code ?? '', program: course?.program ?? program, subject: selectedSubject,
       grade: course?.grade == null ? (course ? '' : (SUBJECTS.find(s=>s.key===selectedSubject)?.byGrade ? String(grade) : '')) : String(course.grade),
-      module: course?.module == null ? '' : String(course.module), part: String(course?.part ?? 1) })
+      module: course?.module == null ? '' : String(course.module), part: course?.part == null ? '' : String(course.part) })
   }
   const startDuplicateCourse = (course: CourseRow) => {
     const baseCode = `${course.code}-COPY`.slice(0, 40)
@@ -69,6 +71,7 @@ export default function CurriculumStem() {
     }
     setCourseDraft(null)
     setLessonDraft(null)
+    setReplacementSearch('')
     setError('')
     setDuplicateDraft({
       sourceCourseId: course.id,
@@ -100,7 +103,7 @@ export default function CurriculumStem() {
   const saveCourse = async (event: FormEvent) => {
     event.preventDefault(); if (!courseDraft) return
     setBusy(true); setError('')
-    const payload = { ...courseDraft, grade: courseDraft.grade ? Number(courseDraft.grade) : null, module: courseDraft.module ? Number(courseDraft.module) : null, part: Number(courseDraft.part) }
+    const payload = { ...courseDraft, grade: courseDraft.grade ? Number(courseDraft.grade) : null, module: courseDraft.module ? Number(courseDraft.module) : null, part: courseDraft.part.trim() ? Number(courseDraft.part) : null }
     try { await (editingCourse ? api.put(`/curriculum/stem/courses/${editingCourse}`, payload) : api.post('/curriculum/stem/courses', payload)); setCourseDraft(null); setEditingCourse(null); await reloadCatalog(); toast(editingCourse ? 'Đã cập nhật khóa học STEM.' : 'Đã tạo khóa học STEM.') }
     catch (e) { const message = apiErrorMessage(e); setError(message); toast(message, 'error') } finally { setBusy(false) }
   }
@@ -188,6 +191,10 @@ export default function CurriculumStem() {
   const replacementOptions = apiCourses.flatMap(course => course.lessons.map(lesson => ({
     ...lesson, courseCode: course.code,
   }))).sort((a, b) => a.courseCode.localeCompare(b.courseCode, 'vi') || a.order - b.order)
+  const normalizedReplacementSearch = normalizeCourseSearch(replacementSearch.trim())
+  const filteredReplacementOptions = normalizedReplacementSearch
+    ? replacementOptions.filter(option => normalizeCourseSearch(`${option.courseCode} ${option.order} ${option.title}`).includes(normalizedReplacementSearch))
+    : replacementOptions
   const startAddLesson = (course:CourseRow) => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...course.lessons.map(l => l.order)) + 1), title: '', note: '', driveImageUrlAig: '', driveImageUrlEtech: '' })
   const startEditLesson = (courseId:string, lesson:CourseRow['lessons'][number]) => setLessonDraft({ id: lesson.id, courseId, order: String(lesson.order), title: lesson.title, note: lesson.note ?? '', driveImageUrlAig: lesson.driveImageUrlAig ?? lesson.driveImageUrl ?? '', driveImageUrlEtech: lesson.driveImageUrlEtech ?? '' })
 
@@ -280,7 +287,7 @@ export default function CurriculumStem() {
         <label className="block text-sm">Môn học<Select className="mt-1" value={courseDraft.subject} onChange={e=>setCourseDraft({...courseDraft,subject:e.target.value as StemSubject,grade:SUBJECTS.find(s=>s.key===e.target.value)?.byGrade?String(grade):''})}>{SUBJECTS.map(x=><option key={x.key} value={x.key}>{x.label}</option>)}</Select></label></div>
         <div className="grid grid-cols-3 gap-3"><label className="block text-sm">Khối (để trống nếu không áp dụng)<Input className="mt-1" type="number" min={1} max={12} value={courseDraft.grade} onChange={e=>setCourseDraft({...courseDraft,grade:e.target.value})}/></label>
         <label className="block text-sm">Module<Input className="mt-1" type="number" min={1} value={courseDraft.module} onChange={e=>setCourseDraft({...courseDraft,module:e.target.value})}/></label>
-        <label className="block text-sm">Học phần<Input className="mt-1" type="number" min={1} max={4} required value={courseDraft.part} onChange={e=>setCourseDraft({...courseDraft,part:e.target.value})}/></label></div>
+        <label className="block text-sm">Học phần (không bắt buộc)<Input className="mt-1" type="number" min={1} max={4} value={courseDraft.part} onChange={e=>setCourseDraft({...courseDraft,part:e.target.value})}/><span className="mt-1 block text-xs text-slate-500">Để trống nếu khóa học không gắn với học phần cụ thể.</span></label></div>
         {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setCourseDraft(null)}>Hủy</Button><Button type="submit" loading={busy} loadingText="Đang lưu…">Lưu khóa học</Button></div>
       </form></div>}
       {duplicateDraft && <div className="modal-scrollbar-hidden fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-black/50 p-3 sm:p-5">
@@ -291,6 +298,10 @@ export default function CurriculumStem() {
           </div>
           <label className="block text-sm font-medium">Mã khóa mới<Input className="mt-1" required maxLength={40} value={duplicateDraft.code} onChange={event => setDuplicateDraft({ ...duplicateDraft, code: event.target.value })} /></label>
           <p className="text-xs text-slate-500">Chương trình, môn, khối, module và học phần được giữ như khóa gốc. Bài được lưu với mã riêng; Event dùng chung không được sao chép vào danh sách này.</p>
+          <label className="block text-sm font-medium">Tìm bài thay thế theo tên bài hoặc mã khóa
+            <Input className="mt-1" type="search" value={replacementSearch} onChange={event => setReplacementSearch(event.target.value)} placeholder="Nhập tên bài hoặc mã khóa..." />
+            <span className="mt-1 block text-xs font-normal text-slate-500">Đang hiển thị {filteredReplacementOptions.length}/{replacementOptions.length} bài trong các danh mục STEM.</span>
+          </label>
           <div className="space-y-3">
             {duplicateDraft.lessons.map((lesson, index) => {
               const newOrder = duplicateDraft.lessons.slice(0, index).filter(item => !item.removed).length + 1
@@ -303,8 +314,13 @@ export default function CurriculumStem() {
                   <label className="block text-sm">Thay bằng bài có sẵn (không bắt buộc)
                     <Select className="mt-1" value={lesson.replacementId} onChange={event => replaceDuplicateLesson(lesson.key, event.target.value)}>
                       <option value="">Giữ nội dung hiện tại / tự chỉnh</option>
-                      {replacementOptions.map(option => <option key={option.id} value={option.id}>{option.courseCode} · Bài {option.order}: {option.title}</option>)}
+                      {lesson.replacementId && !filteredReplacementOptions.some(option => option.id === lesson.replacementId) && (() => {
+                        const selected = replacementOptions.find(option => option.id === lesson.replacementId)
+                        return selected ? <option value={selected.id}>Đang chọn: {selected.courseCode} · Bài {selected.order}: {selected.title}</option> : null
+                      })()}
+                      {filteredReplacementOptions.map(option => <option key={option.id} value={option.id}>{option.courseCode} · Bài {option.order}: {option.title}</option>)}
                     </Select>
+                    {replacementSearch.trim() && filteredReplacementOptions.length === 0 && <span role="status" className="mt-1 block text-xs text-amber-700">Không tìm thấy bài phù hợp. Thử từ khóa khác.</span>}
                   </label>
                   <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={lesson.title} onChange={event => editDuplicateLesson(lesson.key, { title: event.target.value })} /></label>
                   <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} value={lesson.note} onChange={event => editDuplicateLesson(lesson.key, { note: event.target.value })} /></label>

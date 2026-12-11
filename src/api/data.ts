@@ -12,7 +12,7 @@ export async function fetchAppData(): Promise<DB> {
     api.get('/curriculum/stem'), api.get('/curriculum/stem/event-catalog'), api.get('/stem-event-assignments'), api.get('/curriculum/digital'), api.get('/stem-plans'), api.get('/digital-plans'), api.get('/lesson-progress'),
   ])
   const remoteStem = resultOf<Row[]>(stemCatalogRes.data) ?? []
-  stemCourses.splice(0, stemCourses.length, ...remoteStem.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
+  stemCourses.splice(0, stemCourses.length, ...remoteStem.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part ?? undefined })))
   stemLessons.splice(0, stemLessons.length, ...remoteStem.flatMap(x => (x.lessons ?? []).map((l:Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined, driveImageUrlAig: l.driveImageUrlAig ?? undefined, driveImageUrlEtech: l.driveImageUrlEtech ?? undefined }))))
   const eventTemplates: StemEventTemplate[] = (resultOf<Row[]>(eventTemplateRes.data) ?? []).map(event => ({ id: String(event.id), name: event.name, announcementIntro: event.announcementIntro ?? undefined, announcementGreeting: event.announcementGreeting ?? undefined, gradeLessons: (event.gradeLessons ?? []).map((lesson: Row) => ({ id: String(lesson.id), eventId: String(lesson.eventId), grade: Number(lesson.grade), title: lesson.title, note: lesson.note ?? undefined, driveImageUrl: lesson.driveImageUrl ?? undefined })) }))
   stemEventTemplates.splice(0, stemEventTemplates.length, ...eventTemplates)
@@ -48,7 +48,7 @@ export async function refreshAppData() {
 export async function refreshStemCatalog() {
   const response = await api.get('/curriculum/stem')
   const remote = resultOf<Row[]>(response.data) ?? []
-  stemCourses.splice(0, stemCourses.length, ...remote.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part })))
+  stemCourses.splice(0, stemCourses.length, ...remote.map(x => ({ id: x.id, code: x.code, program: x.program, subject: x.subject, grade: x.grade ?? undefined, module: x.module ?? undefined, part: x.part ?? undefined })))
   stemLessons.splice(0, stemLessons.length, ...remote.flatMap(x => (x.lessons ?? []).map((l: Row) => ({ id: l.id, courseId: x.id, order: l.order, title: l.title, note: l.note ?? undefined, driveImageUrl: l.driveImageUrl ?? undefined, driveImageUrlAig: l.driveImageUrlAig ?? undefined, driveImageUrlEtech: l.driveImageUrlEtech ?? undefined }))))
   return remote
 }
