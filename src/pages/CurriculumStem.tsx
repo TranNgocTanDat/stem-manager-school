@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { api, apiErrorMessage, resultOf } from '../api/client'
 import { hasAccessToken, refreshStemCatalog } from '../api/data'
 import { STEM_PROGRAMS, SUBJECTS, GRADES, PROGRAM_LABEL, stemCourses, lessons as stemLessons } from '../data/catalog'
@@ -20,8 +21,92 @@ type CourseDraft = {code:string;program:StemProgram;subject:StemSubject;grade:st
 type LessonDraft = {id?:string;courseId:string;order:string;title:string;note:string;driveImageUrlAig:string;driveImageUrlEtech:string}
 type DuplicateLessonDraft = {key:string;sourceOrder:number;replacementId:string;title:string;note:string;driveImageUrlAig:string;driveImageUrlEtech:string;removed:boolean}
 type DuplicateCourseDraft = {sourceCourseId:string;sourceCode:string;code:string;lessons:DuplicateLessonDraft[]}
+type ReplacementOption = CourseRow['lessons'][number] & {courseCode:string}
 const draftKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 const normalizeCourseSearch = (value: string) => value.toLocaleLowerCase('vi').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
+
+function ReplacementLessonPicker({ value, options, onChange }: { value: string; options: ReplacementOption[]; onChange: (id: string) => void }) {
+  const pickerId = useId()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [position, setPosition] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null)
+  const normalizedSearch = normalizeCourseSearch(search.trim())
+  const filteredOptions = normalizedSearch
+    ? options.filter(option => normalizeCourseSearch(`${option.courseCode} ${option.order} ${option.title}`).includes(normalizedSearch))
+    : options
+  const selected = options.find(option => option.id === value)
+
+  useEffect(() => {
+    if (!open) return
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      if (!rect) return
+      const viewportWidth = window.innerWidth
+      const viewportHeight = window.innerHeight
+      const width = Math.min(rect.width, viewportWidth - 16)
+      const left = Math.max(8, Math.min(rect.left, viewportWidth - width - 8))
+      const desiredHeight = Math.min(360, viewportHeight * 0.55)
+      const below = viewportHeight - rect.bottom - 12
+      const above = rect.top - 12
+      const openAbove = below < Math.min(220, desiredHeight) && above > below
+      const availableHeight = Math.max(150, Math.min(desiredHeight, openAbove ? above : below))
+      const top = openAbove ? Math.max(8, rect.top - availableHeight - 4) : Math.min(rect.bottom + 4, viewportHeight - availableHeight - 8)
+      setPosition({ left, top, width, maxHeight: availableHeight })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    const closeOutside = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!triggerRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+      document.removeEventListener('pointerdown', closeOutside)
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (open && position) searchRef.current?.focus()
+  }, [open, position])
+
+  const choose = (id: string) => {
+    onChange(id)
+    setSearch('')
+    setOpen(false)
+    triggerRef.current?.focus()
+  }
+
+  return <>
+    <button ref={triggerRef} type="button" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${pickerId}-options`} onClick={() => { setSearch(''); setOpen(current => !current) }} className="mt-1 flex h-10 w-full items-center justify-between gap-3 rounded-md border border-input bg-background px-3 py-2 text-left text-sm text-foreground shadow-sm outline-none transition-colors hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20">
+      <span className="min-w-0 truncate">{selected ? `${selected.courseCode} · Bài ${selected.order}: ${selected.title}` : 'Giữ nội dung hiện tại / tự chỉnh'}</span>
+      <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">▾</span>
+    </button>
+    {open && position && createPortal(
+      <div ref={popoverRef} className="fixed z-[130] overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl" style={{ left: position.left, top: position.top, width: position.width, maxHeight: position.maxHeight }}>
+        <div className="border-b border-slate-200 bg-white p-2">
+          <Input ref={searchRef} type="search" role="searchbox" aria-label="Tìm bài học để thay thế" aria-controls={`${pickerId}-options`} value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setOpen(false); triggerRef.current?.focus() } }} placeholder="Tìm theo tên bài hoặc mã khóa..." />
+          <p className="px-1 pt-1.5 text-xs text-slate-500">{filteredOptions.length} bài phù hợp · có thể tìm không dấu</p>
+        </div>
+        <div id={`${pickerId}-options`} role="listbox" aria-label="Bài học có thể thay thế" className="overflow-y-auto p-1" style={{ maxHeight: position.maxHeight - 68 }}>
+          <button type="button" role="option" aria-selected={!value} onClick={() => choose('')} className={`block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100 ${!value ? 'bg-slate-100 font-medium' : ''}`}>
+            Giữ nội dung hiện tại / tự chỉnh
+          </button>
+          {filteredOptions.map(option => <button key={option.id} type="button" role="option" aria-selected={value === option.id} onClick={() => choose(option.id)} className={`block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-indigo-50 ${value === option.id ? 'bg-indigo-50 font-medium text-indigo-900' : ''}`}>
+            <span className="font-medium">{option.courseCode} · Bài {option.order}:</span> {option.title}
+          </button>)}
+          {filteredOptions.length === 0 && <p className="px-3 py-4 text-center text-sm text-slate-500">Không tìm thấy bài phù hợp.</p>}
+        </div>
+      </div>,
+      document.body,
+    )}
+  </>
+}
 
 export default function CurriculumStem() {
   const [program, setProgram] = useState<StemProgram>('KDI')
@@ -35,7 +120,6 @@ export default function CurriculumStem() {
   const [courseDraft, setCourseDraft] = useState<CourseDraft | null>(null)
   const [editingCourse, setEditingCourse] = useState<string | null>(null)
   const [duplicateDraft, setDuplicateDraft] = useState<DuplicateCourseDraft | null>(null)
-  const [replacementSearch, setReplacementSearch] = useState('')
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null)
   const [busy, setBusy] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -71,7 +155,6 @@ export default function CurriculumStem() {
     }
     setCourseDraft(null)
     setLessonDraft(null)
-    setReplacementSearch('')
     setError('')
     setDuplicateDraft({
       sourceCourseId: course.id,
@@ -191,10 +274,6 @@ export default function CurriculumStem() {
   const replacementOptions = apiCourses.flatMap(course => course.lessons.map(lesson => ({
     ...lesson, courseCode: course.code,
   }))).sort((a, b) => a.courseCode.localeCompare(b.courseCode, 'vi') || a.order - b.order)
-  const normalizedReplacementSearch = normalizeCourseSearch(replacementSearch.trim())
-  const filteredReplacementOptions = normalizedReplacementSearch
-    ? replacementOptions.filter(option => normalizeCourseSearch(`${option.courseCode} ${option.order} ${option.title}`).includes(normalizedReplacementSearch))
-    : replacementOptions
   const startAddLesson = (course:CourseRow) => setLessonDraft({ courseId: course.id, order: String(Math.max(0, ...course.lessons.map(l => l.order)) + 1), title: '', note: '', driveImageUrlAig: '', driveImageUrlEtech: '' })
   const startEditLesson = (courseId:string, lesson:CourseRow['lessons'][number]) => setLessonDraft({ id: lesson.id, courseId, order: String(lesson.order), title: lesson.title, note: lesson.note ?? '', driveImageUrlAig: lesson.driveImageUrlAig ?? lesson.driveImageUrl ?? '', driveImageUrlEtech: lesson.driveImageUrlEtech ?? '' })
 
@@ -298,10 +377,6 @@ export default function CurriculumStem() {
           </div>
           <label className="block text-sm font-medium">Mã khóa mới<Input className="mt-1" required maxLength={40} value={duplicateDraft.code} onChange={event => setDuplicateDraft({ ...duplicateDraft, code: event.target.value })} /></label>
           <p className="text-xs text-slate-500">Chương trình, môn, khối, module và học phần được giữ như khóa gốc. Bài được lưu với mã riêng; Event dùng chung không được sao chép vào danh sách này.</p>
-          <label className="block text-sm font-medium">Tìm bài thay thế theo tên bài hoặc mã khóa
-            <Input className="mt-1" type="search" value={replacementSearch} onChange={event => setReplacementSearch(event.target.value)} placeholder="Nhập tên bài hoặc mã khóa..." />
-            <span className="mt-1 block text-xs font-normal text-slate-500">Đang hiển thị {filteredReplacementOptions.length}/{replacementOptions.length} bài trong các danh mục STEM.</span>
-          </label>
           <div className="space-y-3">
             {duplicateDraft.lessons.map((lesson, index) => {
               const newOrder = duplicateDraft.lessons.slice(0, index).filter(item => !item.removed).length + 1
@@ -312,15 +387,7 @@ export default function CurriculumStem() {
                 </div>
                 {!lesson.removed && <div className="space-y-3">
                   <label className="block text-sm">Thay bằng bài có sẵn (không bắt buộc)
-                    <Select className="mt-1" value={lesson.replacementId} onChange={event => replaceDuplicateLesson(lesson.key, event.target.value)}>
-                      <option value="">Giữ nội dung hiện tại / tự chỉnh</option>
-                      {lesson.replacementId && !filteredReplacementOptions.some(option => option.id === lesson.replacementId) && (() => {
-                        const selected = replacementOptions.find(option => option.id === lesson.replacementId)
-                        return selected ? <option value={selected.id}>Đang chọn: {selected.courseCode} · Bài {selected.order}: {selected.title}</option> : null
-                      })()}
-                      {filteredReplacementOptions.map(option => <option key={option.id} value={option.id}>{option.courseCode} · Bài {option.order}: {option.title}</option>)}
-                    </Select>
-                    {replacementSearch.trim() && filteredReplacementOptions.length === 0 && <span role="status" className="mt-1 block text-xs text-amber-700">Không tìm thấy bài phù hợp. Thử từ khóa khác.</span>}
+                    <ReplacementLessonPicker value={lesson.replacementId} options={replacementOptions} onChange={sourceLessonId => replaceDuplicateLesson(lesson.key, sourceLessonId)} />
                   </label>
                   <label className="block text-sm">Tên bài<Input className="mt-1" required maxLength={500} value={lesson.title} onChange={event => editDuplicateLesson(lesson.key, { title: event.target.value })} /></label>
                   <label className="block text-sm">Lưu ý (không bắt buộc)<Textarea className="mt-1" maxLength={2000} value={lesson.note} onChange={event => editDuplicateLesson(lesson.key, { note: event.target.value })} /></label>
