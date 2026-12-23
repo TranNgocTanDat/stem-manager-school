@@ -148,7 +148,8 @@ export function buildWeeks(reg: Registration, service: ServiceKey, stemPlans: St
   return [...map.values()].sort((a, b) => a.weekStart.localeCompare(b.weekStart)).map(r => ({ ...r, items: r.items.sort((a, b) => a.grade - b.grade) }))
 }
 
-// STEM exposes the next term for reporting only after lesson 7 of the prior term has been announced.
+// Open the next term after the usual seventh lesson, or the penultimate
+// content week when exclusions leave the term without a seventh lesson.
 export function reportableWeeks(reg: Registration, service: ServiceKey, stemPlans: StemPlanItem[], digitalPlans: DigitalPlanItem[], announcements: Announcement[], closures: SchoolClosure[] = [], holidays: Holiday[] = []): WeekRow[] {
   const weeks = buildWeeks(reg, service, stemPlans, digitalPlans, closures, holidays)
   if (service !== 'stem') return weeks
@@ -156,8 +157,10 @@ export function reportableWeeks(reg: Registration, service: ServiceKey, stemPlan
   const unlocked = new Set<TermNo>([1])
   for (const term of [1, 2, 3] as const) {
     if (!unlocked.has(term)) break
-    const lessonSeven = weeks.find(w => w.items.some(item => item.term === term && !item.isEvent && item.lessonWeekNo === 7))
-    if (!lessonSeven || !announcements.some(a => a.key === annKey(reg.id, 'stem', lessonSeven.weekStart))) break
+    const contentWeeks = weeks.filter(w => w.items.some(item => item.term === term))
+    const unlockWeek = contentWeeks.find(w => w.items.some(item => item.term === term && !item.isEvent && item.lessonWeekNo === 7))
+      ?? contentWeeks[Math.max(0, contentWeeks.length - 2)]
+    if (!unlockWeek || !announcements.some(a => a.key === annKey(reg.id, 'stem', unlockWeek.weekStart))) break
     unlocked.add((term + 1) as TermNo)
   }
 
