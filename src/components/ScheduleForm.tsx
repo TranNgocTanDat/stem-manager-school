@@ -1,4 +1,6 @@
-import type { Schedule, TermNo } from '../types'
+import type { Registration, Schedule, TermNo } from '../types'
+import { useAppStore } from '../stores/useAppStore'
+import { buildWeeks } from '../stores/schedule'
 import { addDays, fmtDM, fmtDMY, normalizeTermWeeks, weekStartOf, weeksForTerm } from '../utils/dates'
 import { Input } from './ui/input'
 import { Select } from './ui/select'
@@ -10,7 +12,14 @@ const range = (start: string, weeks: number) => {
   return `Thứ 2 ${fmtDM(monday)} đến thứ 6 ${fmtDMY(addDays(monday, 7 * (weeks - 1) + 4))}`
 }
 
-export default function ScheduleForm({ stem, digital, value, onChange }: { stem: boolean; digital: boolean; value: Schedule; onChange: (v: Schedule) => void }) {
+export default function ScheduleForm({ stem, digital, value, onChange, registration }: { stem: boolean; digital: boolean; value: Schedule; onChange: (v: Schedule) => void; registration?: Registration }) {
+  const { stemPlans, digitalPlans, schoolClosures, holidays } = useAppStore()
+  const effectiveWeeks = registration?.stem ? buildWeeks({ ...registration, stem: { ...registration.stem, termStarts: value.termStarts, termWeeks: value.termWeeks, studyDay: value.stemStudyDay ?? registration.stem.studyDay } }, 'stem', stemPlans, digitalPlans, schoolClosures, holidays) : []
+  const effectiveRange = (term: TermNo) => {
+    const dates = effectiveWeeks.filter(w => w.label.split(' + ').some(label => label.startsWith(`Học phần ${term} ·`))).map(w => w.weekStart).sort()
+    return dates.length ? `Theo lịch thực tế: ${fmtDMY(dates[0])} – ${fmtDMY(addDays(dates[dates.length - 1], 4))}` : undefined
+  }
+  const effectiveStart = (term: TermNo) => effectiveWeeks.find(w => w.label.split(' + ').some(label => label.startsWith(`Học phần ${term} ·`)))?.weekStart
   const termWeeks = normalizeTermWeeks(value.termWeeks)
   const updateFollowingStarts = (starts: Schedule['termStarts'], counts: Schedule['termWeeks'], after: TermNo) => {
     const next = { ...starts }
@@ -51,8 +60,8 @@ export default function ScheduleForm({ stem, digital, value, onChange }: { stem:
               const count = weeksForTerm(term, termWeeks)
               return <div key={term} className="space-y-2 rounded-xl border border-slate-200 p-3">
                 <label className="block text-sm">Học phần {term} (Học kỳ {term <= 2 ? 1 : 2})
-                  <Input type="date" className="mt-1 w-full" value={value.termStarts[term] ?? ''} onChange={e => setTerm(term, e.target.value)} />
-                  {value.termStarts[term] && <span className="mt-1 block text-xs text-slate-500">{range(value.termStarts[term]!, count)}</span>}
+                  <Input type="date" className="mt-1 w-full" value={effectiveStart(term) ?? value.termStarts[term] ?? ''} onChange={e => setTerm(term, e.target.value)} />
+                  {effectiveRange(term) ? <span className="mt-1 block text-xs text-slate-500">{effectiveRange(term)}</span> : value.termStarts[term] && <span className="mt-1 block text-xs text-slate-500">{range(value.termStarts[term]!, count)}</span>}
                 </label>
                 <label className="block text-sm">Số tuần / bài
                   <Select className="mt-1" value={String(count)} onChange={e => setTermLength(term, Number(e.target.value) === 8 ? 8 : 9)}>

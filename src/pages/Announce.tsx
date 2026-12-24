@@ -189,7 +189,7 @@ export default function Announce() {
         <div className="modal-scrollbar-hidden fixed inset-0 z-30 grid place-items-center overflow-y-auto bg-black/40 p-4" role="dialog" aria-modal="true">
           <Card className="modal-scrollbar-hidden my-auto max-h-[90vh] w-full max-w-lg overflow-y-auto shadow-xl"><CardContent className="p-5">
             <div className="mb-3 flex items-start justify-between gap-3"><h3 className="text-lg font-semibold">Lịch bắt đầu</h3><ModalCloseButton onClick={() => setEditSched(null)} /></div>
-            <ScheduleForm stem={!!reg.stem} digital={!!reg.digital} value={editSched} onChange={setEditSched} />
+            <ScheduleForm stem={!!reg.stem} digital={!!reg.digital} registration={reg} value={editSched} onChange={setEditSched} />
             <div className="flex justify-end gap-2 mt-4">
               <Button variant="outline" onClick={() => setEditSched(null)}>Hủy</Button>
               <Button onClick={() => { registrationActions.setSchedule(reg.id, editSched); setEditSched(null) }}>Lưu lịch</Button>
