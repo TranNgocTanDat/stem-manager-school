@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { School } from '../types'
 import { gradesOfLevel } from '../data/catalog'
 import { api, apiErrorMessage, resultOf } from '../api/client'
@@ -8,6 +8,7 @@ import { Select } from './ui/select'
 import { toast } from './ui/toast'
 import { confirmDialog } from './ui/confirm-dialog'
 import { useAppStore } from '../stores/useAppStore'
+import { X } from 'lucide-react'
 
 type Slot = { weekday: number; session: 'MORNING' | 'AFTERNOON'; period: number; subject: string }
 type Classroom = { id: string; academicYear: string; grade: number; name: string; studentCount: number; slots: Slot[] }
@@ -17,6 +18,36 @@ const sessions = [{ key: 'MORNING', label: 'Buổi sáng' }, { key: 'AFTERNOON',
 const slotKey = (day: number, session: Slot['session'], period: number) => `${day}:${session}:${period}`
 const changeKey = (id: string, day: number, session: Slot['session'], period: number) => `${id}:${slotKey(day, session, period)}`
 const programs = ['STEM', 'CÔNG DÂN SỐ'] as const
+
+function InlineStudentCount({ classroom, onSave }: { classroom: Classroom; onSave: (count: number) => Promise<boolean> }) {
+  const [value, setValue] = useState(String(classroom.studentCount))
+  const [pending, setPending] = useState(false)
+  const cancelled = useRef(false)
+  const inFlight = useRef(false)
+  useEffect(() => { setValue(String(classroom.studentCount)) }, [classroom.studentCount])
+  const commit = async () => {
+    if (cancelled.current) { cancelled.current = false; return }
+    if (inFlight.current || value === String(classroom.studentCount)) return
+    const count = Number(value)
+    if (!value.trim() || !Number.isInteger(count) || count < 0 || count > 1000) {
+      toast('Sĩ số phải là số nguyên từ 0 đến 1000.', 'error')
+      setValue(String(classroom.studentCount))
+      return
+    }
+    inFlight.current = true
+    setPending(true)
+    if (!await onSave(count)) setValue(String(classroom.studentCount))
+    inFlight.current = false
+    setPending(false)
+  }
+  return <Input type="number" min={0} max={1000} step={1} aria-label={`Sĩ số lớp ${classroom.name}`}
+    className="mx-auto h-9 w-20 border-transparent bg-transparent text-center font-medium shadow-none hover:border-input focus-visible:border-ring"
+    value={value} disabled={pending} onChange={e => setValue(e.target.value)} onBlur={() => void commit()}
+    onKeyDown={e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+      if (e.key === 'Escape') { e.preventDefault(); cancelled.current = true; setValue(String(classroom.studentCount)); e.currentTarget.blur() }
+    }} />
+}
 
 export default function SchoolClassManagement({ school, mode, year, onYearChange, onDirtyChange }: { school: School; mode: 'classes' | 'timetable'; year: string; onYearChange: (year: string) => void; onDirtyChange: (dirty: boolean) => void }) {
   const grades = gradesOfLevel(school.level)
@@ -75,6 +106,14 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
     try { await api.delete(`${base}/${c.id}`); setRevision(n => n + 1); toast('Đã xóa lớp.') }
     catch (e) { toast(apiErrorMessage(e), 'error') } finally { setSaving(false) }
   }
+  const updateStudentCount = async (c: Classroom, studentCount: number): Promise<boolean> => {
+    try {
+      await api.put(`${base}/${c.id}`, { academicYear: c.academicYear, grade: c.grade, name: c.name, studentCount })
+      setClasses(items => items.map(item => item.id === c.id ? { ...item, studentCount } : item))
+      toast('Đã lưu sĩ số.')
+      return true
+    } catch (e) { toast(apiErrorMessage(e), 'error'); return false }
+  }
   const saveTimetable = async () => {
     const changes: { classroomId: string; weekday: number; session: Slot['session']; period: number; subject: string }[] = []
     for (const c of classes) for (let weekday = 1; weekday <= 7; weekday++) for (const session of sessions) for (let period = 1; period <= 4; period++) {
@@ -129,20 +168,18 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
               return <tbody key={grade} className="border-t-2">
                 <tr className="bg-muted">
                   <th scope="row" className="min-w-28 border-r px-3 py-3 font-semibold">Khối {grade}</th>
-                  {items.length ? items.map(c => <th key={c.id} scope="col" className="min-w-28 border-r px-3 py-3 text-center font-semibold">{c.name}</th>)
+                  {items.length ? items.map(c => <th key={c.id} scope="col" className="min-w-28 border-r px-3 py-3 text-center font-semibold">
+                    <div className="flex items-center justify-center gap-1">
+                      <button type="button" className="rounded px-1 hover:underline" title="Sửa tên lớp" onClick={() => setForm({ id: c.id, grade: c.grade, name: c.name, studentCount: String(c.studentCount) })}>{c.name}</button>
+                      <button type="button" className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Xóa lớp ${c.name}`} title="Xóa lớp" onClick={() => void removeClass(c)}><X size={15} /></button>
+                    </div>
+                  </th>)
                     : <td className="px-3 py-3 text-muted-foreground">Chưa có lớp</td>}
                 </tr>
                 {items.length > 0 && <>
                   <tr className="border-t">
                     <th scope="row" className="border-r bg-muted/30 px-3 py-2 font-medium">Sĩ số</th>
-                    {items.map(c => <td key={c.id} className="border-r px-3 py-2 text-center">{c.studentCount}</td>)}
-                  </tr>
-                  <tr className="border-t">
-                    <th scope="row" className="border-r bg-muted/30 px-3 py-2 font-medium">Thao tác</th>
-                    {items.map(c => <td key={c.id} className="border-r px-2 py-2"><div className="flex justify-center gap-1">
-                      <Button size="sm" variant="outline" onClick={() => setForm({ id: c.id, grade: c.grade, name: c.name, studentCount: String(c.studentCount) })}>Sửa</Button>
-                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => void removeClass(c)}>Xóa</Button>
-                    </div></td>)}
+                    {items.map(c => <td key={c.id} className="border-r px-2 py-1 text-center"><InlineStudentCount classroom={c} onSave={count => updateStudentCount(c, count)} /></td>)}
                   </tr>
                   <tr className="border-t bg-muted/30"><td colSpan={items.length + 1} className="px-3 py-2 text-xs text-muted-foreground">{items.length} lớp · Tổng {items.reduce((n, c) => n + c.studentCount, 0)} học sinh</td></tr>
                 </>}
