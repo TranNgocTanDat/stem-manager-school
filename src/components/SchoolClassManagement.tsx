@@ -25,7 +25,8 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
   const [error, setError] = useState('')
   const [form, setForm] = useState<ClassForm | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
-  const [editingSlot, setEditingSlot] = useState<{ day: number; session: Slot['session']; period: number } | null>(null)
+  const [editingSlot, setEditingSlot] = useState<{ classroomId: string; day: number; session: Slot['session']; period: number } | null>(null)
+  const [gradeFilter, setGradeFilter] = useState('ALL')
   const { registrations } = useAppStore()
   const registration = registrations.find(r => r.schoolId === school.id && r.academicYear === year)
   const allowedPrograms = (c: Classroom) => programs.filter(p => p === 'STEM'
@@ -152,42 +153,47 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
         </div>
       </> : classes.length === 0 ? <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">Hãy thêm lớp ở tab Lớp và sĩ số trước.</p> : <>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Mỗi ô hiển thị các lớp học chương trình cùng buổi và cùng tiết. Chọn ô để cập nhật.</p>
+          <p className="text-sm text-muted-foreground">Mỗi cột là một lớp, mỗi dòng là ngày và tiết học. Chọn ô để cập nhật.</p>
+          <label className="text-sm">Khối<Select className="mt-1 w-32" value={gradeFilter} onChange={e => setGradeFilter(e.target.value)}>
+            <option value="ALL">Tất cả khối</option>{grades.map(g => <option key={g} value={g}>Khối {g}</option>)}
+          </Select></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showWeekend} onChange={e => setShowWeekend(e.target.checked)} /> Hiện cuối tuần</label>
         </div>
         {!registration && <p className="rounded-lg border p-3 text-sm text-muted-foreground">Chưa có đăng ký STEM hoặc Công dân số cho năm học này.</p>}
         <div className="overflow-x-auto rounded-xl border bg-card">
-          <table className="w-full table-fixed border-collapse text-left text-sm">
+          <table className="w-full border-collapse text-left text-sm">
             <thead className="bg-muted text-muted-foreground"><tr>
-              <th className="w-20 border-b border-r px-2 py-3 sm:w-28">Buổi / Tiết</th>
-              {days.slice(0, showWeekend ? 7 : 5).map(day => <th key={day} className="border-b border-r px-2 py-3 text-center">{day}</th>)}
+              <th className="sticky left-0 z-10 min-w-28 border-b border-r bg-muted px-3 py-3">Ngày</th>
+              <th className="min-w-24 border-b border-r px-3 py-3">Buổi / Tiết</th>
+              {classes.filter(c => gradeFilter === 'ALL' || c.grade === Number(gradeFilter)).map(c =>
+                <th key={c.id} scope="col" className="min-w-28 border-b border-r px-3 py-3 text-center">
+                  <span className="block font-semibold text-foreground">{c.name}</span><span className="text-xs font-normal">Khối {c.grade}</span>
+                </th>)}
             </tr></thead>
-            {sessions.map(session => <tbody key={session.key}>
-              <tr><th colSpan={showWeekend ? 8 : 6} className="border-b bg-muted/40 px-3 py-2 font-semibold">{session.label}</th></tr>
-              {[1, 2, 3, 4].map(period => <tr key={period} className="border-b last:border-b-0">
-                <th scope="row" className="border-r px-2 py-3 align-top font-medium">Tiết {period}</th>
-                {days.slice(0, showWeekend ? 7 : 5).map((day, i) => {
-                  const labels = [...new Set(classes.map(c => draft[changeKey(c.id, i + 1, session.key, period)]).filter(Boolean))]
-                  const entries = labels.map(program => ({ program, classes: classes.filter(c => draft[changeKey(c.id, i + 1, session.key, period)] === program) }))
-                  return <td key={day} className="border-r p-1 align-top">
-                    <button type="button" className="min-h-16 w-full space-y-1 rounded-md p-1 text-left hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                      aria-label={`${session.label}, ${day}, tiết ${period} · chỉnh sửa`} onClick={() => setEditingSlot({ day: i + 1, session: session.key, period })}>
-                      {entries.length ? entries.map(entry => <div key={entry.program} className={`rounded px-1.5 py-1 text-xs ${entry.program === 'STEM' ? 'bg-sky-100 text-sky-900' : 'bg-emerald-100 text-emerald-900'}`}>
-                        <div className="font-semibold">{entry.program}</div>
-                        <div className="break-words">{entry.classes.map(c => c.name).join(', ')}</div>
-                      </div>) : <span className="block text-center text-muted-foreground">—</span>}
-                    </button>
-                  </td>
-                })}
-              </tr>)}
+            {days.slice(0, showWeekend ? 7 : 5).map((day, i) => <tbody key={day}>
+              {sessions.flatMap(session => [1, 2, 3, 4].map(period => ({ session, period }))).map(({ session, period }, index) =>
+                <tr key={`${session.key}:${period}`} className={`${index === 0 ? 'border-t-2' : 'border-t'}`}>
+                  {index === 0 && <th scope="rowgroup" rowSpan={8} className="sticky left-0 z-[1] border-r bg-muted px-3 py-3 align-top font-semibold">{day}</th>}
+                  <th scope="row" className="border-r px-3 py-2 text-xs font-medium">
+                    {session.key === 'MORNING' ? 'Sáng' : 'Chiều'} · {period}
+                  </th>
+                  {classes.filter(c => gradeFilter === 'ALL' || c.grade === Number(gradeFilter)).map(c => {
+                    const value = draft[changeKey(c.id, i + 1, session.key, period)]
+                    return <td key={c.id} className="border-r p-1">
+                      <button type="button" className={`min-h-9 w-full rounded px-2 py-1 text-center text-xs font-medium hover:opacity-80 ${value === 'STEM' ? 'bg-sky-100 text-sky-900' : value === 'CÔNG DÂN SỐ' ? 'bg-emerald-100 text-emerald-900' : 'text-muted-foreground hover:bg-muted'}`}
+                        aria-label={`${c.name}, ${day}, ${session.label}, tiết ${period} · chỉnh sửa`}
+                        onClick={() => setEditingSlot({ classroomId: c.id, day: i + 1, session: session.key, period })}>{value || '—'}</button>
+                    </td>
+                  })}
+                </tr>)}
             </tbody>)}
           </table>
         </div>
         {editingSlot && <div className="fixed inset-0 z-40 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Chỉnh tiết học">
           <div className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-xl border bg-card p-5 shadow-xl">
-            <h4 className="font-semibold">{sessions.find(s => s.key === editingSlot.session)?.label} · {days[editingSlot.day - 1]} · Tiết {editingSlot.period}</h4>
-            <p className="text-sm text-muted-foreground">Chọn chương trình cho từng lớp. Lớp chưa đăng ký chương trình sẽ không có lựa chọn.</p>
-            {classes.map(c => {
+            <h4 className="font-semibold">{classes.find(c => c.id === editingSlot.classroomId)?.name} · {sessions.find(s => s.key === editingSlot.session)?.label} · {days[editingSlot.day - 1]} · Tiết {editingSlot.period}</h4>
+            <p className="text-sm text-muted-foreground">Chọn chương trình đã đăng ký cho lớp.</p>
+            {classes.filter(c => c.id === editingSlot.classroomId).map(c => {
               const key = changeKey(c.id, editingSlot.day, editingSlot.session, editingSlot.period)
               const options = allowedPrograms(c)
               return <label key={c.id} className="flex items-center justify-between gap-3 border-b pb-2 text-sm">
