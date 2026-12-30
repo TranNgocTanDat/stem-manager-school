@@ -14,6 +14,7 @@ import { buttonVariants } from '../components/ui/button'
 import { confirmDialog } from '../components/ui/confirm-dialog'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
 import SchoolClassManagement from '../components/SchoolClassManagement'
+import SchoolEquipment from '../components/SchoolEquipment'
 
 type Svc = 'stem' | 'digital'
 const actionClass = buttonVariants({ variant: 'outline', size: 'sm' })
@@ -26,7 +27,7 @@ export default function SchoolDetail() {
   const [editing, setEditing] = useState(false)
   const [gradeEdit, setGradeEdit] = useState<{ regId: string; svc: Svc; value: number[] } | null>(null)
   const [yearFilter, setYearFilter] = useState('ALL')
-  const [tab, setTab] = useState<'overview' | 'classes' | 'timetable'>('overview')
+  const [tab, setTab] = useState<'overview' | 'classes' | 'timetable' | 'equipment'>('overview')
   const [classYear, setClassYear] = useState(() => {
     const today = new Date()
     const start = today.getFullYear() - (today.getMonth() < 7 ? 1 : 0)
@@ -79,10 +80,11 @@ export default function SchoolDetail() {
       </section>
 
       <nav className="flex flex-wrap gap-2 border-b border-slate-200 pb-3" aria-label="Chi tiết trường">
-        {([['overview', 'Tổng quan'], ['classes', 'Lớp và sĩ số'], ['timetable', 'Thời khóa biểu']] as const).map(([key, label]) =>
+        {([['overview', 'Tổng quan'], ['classes', 'Lớp và sĩ số'], ['timetable', 'Thời khóa biểu'], ['equipment', 'Thiết bị']] as const).map(([key, label]) =>
           <Button key={key} size="sm" variant={tab === key ? 'default' : 'outline'} onClick={() => void changeTab(key)}>{label}</Button>)}
       </nav>
-      {tab !== 'overview' && <SchoolClassManagement key={school.id} school={school} mode={tab} year={classYear} onYearChange={setClassYear} onDirtyChange={setTimetableDirty} />}
+      {(tab === 'classes' || tab === 'timetable') && <SchoolClassManagement key={school.id} school={school} mode={tab} year={classYear} onYearChange={setClassYear} onDirtyChange={setTimetableDirty} />}
+      {tab === 'equipment' && <SchoolEquipment schoolId={school.id} year={classYear} onYearChange={setClassYear} onDirtyChange={setTimetableDirty} />}
       {tab === 'overview' && <>
       <Card className="border-slate-200/80">
         <CardHeader className="pb-3"><CardTitle className="text-base">Thông tin trường</CardTitle></CardHeader>

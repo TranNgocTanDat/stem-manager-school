@@ -18,6 +18,39 @@ const sessions = [{ key: 'MORNING', label: 'Buổi sáng' }, { key: 'AFTERNOON',
 const slotKey = (day: number, session: Slot['session'], period: number) => `${day}:${session}:${period}`
 const changeKey = (id: string, day: number, session: Slot['session'], period: number) => `${id}:${slotKey(day, session, period)}`
 const programs = ['STEM', 'CÔNG DÂN SỐ'] as const
+const modules = [
+  ['TINKERING', 'Tinkering'], ['THREE_D', '3D'], ['RIO_M1_1', 'Rio M1.1'],
+  ['ROVER', 'Rover'], ['AI', 'AI'], ['RIO', 'Rio'], ['UNCODRIO', 'Uncodrio'],
+] as const
+const moduleName = (value: string) => value.startsWith('STEM:')
+  ? `STEM · ${modules.find(([key]) => key === value.slice(5))?.[1] ?? value.slice(5)}` : value
+
+function InlineClassName({ classroom, onSave }: { classroom: Classroom; onSave: (name: string) => Promise<boolean> }) {
+  const [value, setValue] = useState(classroom.name)
+  const [pending, setPending] = useState(false)
+  const cancelled = useRef(false)
+  const inFlight = useRef(false)
+  useEffect(() => { setValue(classroom.name) }, [classroom.name])
+  const commit = async () => {
+    if (cancelled.current) { cancelled.current = false; return }
+    if (inFlight.current || value.trim() === classroom.name) return
+    const name = value.trim()
+    if (!name || name.length > 80) {
+      toast('Tên lớp không được để trống và tối đa 80 ký tự.', 'error'); setValue(classroom.name); return
+    }
+    inFlight.current = true; setPending(true)
+    if (!await onSave(name)) setValue(classroom.name)
+    else setValue(name)
+    inFlight.current = false; setPending(false)
+  }
+  return <Input aria-label={`Tên lớp ${classroom.name}`} value={value} maxLength={80} disabled={pending}
+    className="h-9 min-w-20 max-w-36 border-transparent bg-transparent text-center font-semibold shadow-none hover:border-input focus-visible:border-ring"
+    onChange={e => setValue(e.target.value)} onBlur={() => void commit()}
+    onKeyDown={e => {
+      if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+      if (e.key === 'Escape') { e.preventDefault(); cancelled.current = true; setValue(classroom.name); e.currentTarget.blur() }
+    }} />
+}
 
 function InlineStudentCount({ classroom, onSave }: { classroom: Classroom; onSave: (count: number) => Promise<boolean> }) {
   const [value, setValue] = useState(String(classroom.studentCount))
@@ -52,6 +85,8 @@ function InlineStudentCount({ classroom, onSave }: { classroom: Classroom; onSav
 export default function SchoolClassManagement({ school, mode, year, onYearChange, onDirtyChange }: { school: School; mode: 'classes' | 'timetable'; year: string; onYearChange: (year: string) => void; onDirtyChange: (dirty: boolean) => void }) {
   const grades = gradesOfLevel(school.level)
   const [classes, setClasses] = useState<Classroom[]>([])
+  const classUpdates = useRef(new Map<string, Promise<void>>())
+  const latestClasses = useRef(new Map<string, Classroom>())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [form, setForm] = useState<ClassForm | null>(null)
@@ -77,6 +112,7 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
     api.get(base, { params: { academicYear: year } }).then(r => {
       if (!active) return
       const items = resultOf<Classroom[]>(r.data) ?? []
+      latestClasses.current = new Map(items.map(c => [c.id, c]))
       setClasses(items)
       setDraft(Object.fromEntries(items.flatMap(c => (c.slots ?? []).map(s => [changeKey(c.id, s.weekday, s.session, s.period), s.subject]))))
       setShowWeekend(items.some(c => c.slots.some(s => s.weekday > 5)))
@@ -106,14 +142,26 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
     try { await api.delete(`${base}/${c.id}`); setRevision(n => n + 1); toast('Đã xóa lớp.') }
     catch (e) { toast(apiErrorMessage(e), 'error') } finally { setSaving(false) }
   }
-  const updateStudentCount = async (c: Classroom, studentCount: number): Promise<boolean> => {
-    try {
-      await api.put(`${base}/${c.id}`, { academicYear: c.academicYear, grade: c.grade, name: c.name, studentCount })
-      setClasses(items => items.map(item => item.id === c.id ? { ...item, studentCount } : item))
-      toast('Đã lưu sĩ số.')
-      return true
-    } catch (e) { toast(apiErrorMessage(e), 'error'); return false }
+  const updateClassField = async (c: Classroom, patch: Partial<Pick<Classroom, 'name' | 'studentCount'>>, message: string): Promise<boolean> => {
+    const previous = classUpdates.current.get(c.id) ?? Promise.resolve()
+    let success = false
+    const operation = previous.then(async () => {
+      const current = latestClasses.current.get(c.id) ?? c
+      const next = { ...current, ...patch }
+      try {
+        await api.put(`${base}/${c.id}`, { academicYear: next.academicYear, grade: next.grade, name: next.name, studentCount: next.studentCount })
+        latestClasses.current.set(c.id, next)
+        setClasses(items => items.map(item => item.id === c.id ? { ...item, ...patch } : item))
+        toast(message); success = true
+      } catch (e) { toast(apiErrorMessage(e), 'error') }
+    })
+    classUpdates.current.set(c.id, operation)
+    await operation
+    if (classUpdates.current.get(c.id) === operation) classUpdates.current.delete(c.id)
+    return success
   }
+  const updateStudentCount = (c: Classroom, studentCount: number) => updateClassField(c, { studentCount }, 'Đã lưu sĩ số.')
+  const updateClassName = (c: Classroom, name: string) => updateClassField(c, { name }, 'Đã lưu tên lớp.')
   const saveTimetable = async () => {
     const changes: { classroomId: string; weekday: number; session: Slot['session']; period: number; subject: string }[] = []
     for (const c of classes) for (let weekday = 1; weekday <= 7; weekday++) for (const session of sessions) for (let period = 1; period <= 4; period++) {
@@ -151,14 +199,19 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
             <div key={label} className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>)}
         </div>
         <div className="flex justify-end"><Button onClick={() => setForm({ grade: grades[0], name: '', studentCount: '' })}>+ Thêm lớp</Button></div>
-        {form && <div className="space-y-3 rounded-xl border bg-card p-4">
-          <h4 className="font-semibold">{form.id ? 'Chỉnh sửa lớp' : 'Thêm lớp'}</h4>
+        {form && <div className="fixed inset-0 z-40 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Thêm lớp"
+          onClick={e => { if (e.target === e.currentTarget && !saving) setForm(null) }}>
+          <form className="w-full max-w-md space-y-4 rounded-xl border bg-card p-5 shadow-xl" onSubmit={e => { e.preventDefault(); void saveClass() }}
+            onKeyDown={e => { if (e.key === 'Escape' && !saving) setForm(null) }}>
+          <div className="flex items-center justify-between"><h4 className="text-lg font-semibold">Thêm lớp</h4>
+            <button type="button" aria-label="Đóng" onClick={() => setForm(null)}><X size={20} /></button></div>
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="text-sm">Khối<Select className="mt-1" value={form.grade} onChange={e => setForm({ ...form, grade: Number(e.target.value) })}>{grades.map(g => <option key={g} value={g}>Khối {g}</option>)}</Select></label>
-            <label className="text-sm">Tên lớp<Input className="mt-1" value={form.name} maxLength={80} placeholder="Ví dụ 1A" onChange={e => setForm({ ...form, name: e.target.value })} /></label>
+            <label className="text-sm">Tên lớp<Input autoFocus className="mt-1" value={form.name} maxLength={80} placeholder="Ví dụ 1A" onChange={e => setForm({ ...form, name: e.target.value })} /></label>
             <label className="text-sm">Sĩ số<Input className="mt-1" type="number" min={0} max={1000} value={form.studentCount} onChange={e => setForm({ ...form, studentCount: e.target.value })} /></label>
           </div>
-          <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setForm(null)}>Hủy</Button><Button loading={saving} onClick={() => void saveClass()}>Lưu lớp</Button></div>
+          <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setForm(null)}>Hủy</Button><Button type="submit" loading={saving}>Lưu lớp</Button></div>
+          </form>
         </div>}
         <div className="overflow-x-auto rounded-xl border bg-card">
           <div className="border-b px-4 py-3"><h4 className="font-semibold">Danh sách lớp</h4></div>
@@ -170,7 +223,7 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
                   <th scope="row" className="min-w-28 border-r px-3 py-3 font-semibold">Khối {grade}</th>
                   {items.length ? items.map(c => <th key={c.id} scope="col" className="min-w-28 border-r px-3 py-3 text-center font-semibold">
                     <div className="flex items-center justify-center gap-1">
-                      <button type="button" className="rounded px-1 hover:underline" title="Sửa tên lớp" onClick={() => setForm({ id: c.id, grade: c.grade, name: c.name, studentCount: String(c.studentCount) })}>{c.name}</button>
+                      <InlineClassName classroom={c} onSave={name => updateClassName(c, name)} />
                       <button type="button" className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Xóa lớp ${c.name}`} title="Xóa lớp" onClick={() => void removeClass(c)}><X size={15} /></button>
                     </div>
                   </th>)
@@ -209,8 +262,8 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
                   return <td key={day} className="border-r p-1 align-top">
                     <button type="button" className="min-h-16 w-full space-y-1 rounded-md p-1 text-left hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                       aria-label={`${session.label}, ${day}, tiết ${period} · chỉnh sửa`} onClick={() => setEditingSlot({ day: i + 1, session: session.key, period })}>
-                      {entries.length ? entries.map(entry => <div key={entry.program} className={`rounded px-1.5 py-1 text-xs ${entry.program === 'STEM' ? 'bg-sky-100 text-sky-900' : 'bg-emerald-100 text-emerald-900'}`}>
-                        <div className="font-semibold">{entry.program}</div><div className="break-words">{entry.classes.map(c => c.name).join(', ')}</div>
+                      {entries.length ? entries.map(entry => <div key={entry.program} className={`rounded px-1.5 py-1 text-xs ${entry.program.startsWith('STEM') ? 'bg-sky-100 text-sky-900' : 'bg-emerald-100 text-emerald-900'}`}>
+                        <div className="font-semibold">{moduleName(entry.program)}</div><div className="break-words">{entry.classes.map(c => c.name).join(', ')}</div>
                       </div>) : <span className="block text-center text-muted-foreground">—</span>}
                     </button>
                   </td>
@@ -230,8 +283,10 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
                 <span className="font-medium">{c.name}</span>
                 <Select className="w-44" value={draft[key] ?? ''} disabled={!options.length && !draft[key]} onChange={e => { setDraft(d => ({ ...d, [key]: e.target.value })); setDirty(true) }}>
                   <option value="">Không xếp</option>
-                  {options.map(p => <option key={p} value={p}>{p}</option>)}
-                  {draft[key] && !options.some(p => p === draft[key]) && <option value={draft[key]}>Đã lưu · {draft[key]}</option>}
+                  {options.flatMap(p => p === 'STEM' ? [<option key={p} value={p}>STEM · Chưa chọn học phần</option>,
+                    ...modules.map(([id, label]) => <option key={id} value={`STEM:${id}`}>STEM · {label}</option>)]
+                    : [<option key={p} value={p}>{p}</option>])}
+                  {draft[key] && !options.some(p => p === draft[key] || (p === 'STEM' && modules.some(([id]) => draft[key] === `STEM:${id}`))) && <option value={draft[key]}>Đã lưu · {moduleName(draft[key])}</option>}
                 </Select>
               </label>
             })}
