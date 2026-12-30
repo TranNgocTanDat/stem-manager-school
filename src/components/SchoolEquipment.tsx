@@ -3,6 +3,8 @@ import { api, apiErrorMessage, resultOf } from '../api/client'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { toast } from './ui/toast'
+import { useSchoolWeek } from '../stores/useSchoolWeek'
+import { addDays, fmtDMY } from '../utils/dates'
 
 type Slot = { weekday: number; session: 'MORNING' | 'AFTERNOON'; period: number; subject: string }
 type Classroom = { id: string; name: string; grade: number; studentCount: number; slots: Slot[] }
@@ -12,10 +14,10 @@ const days = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 
 type Demand = { key: string; label: string; tablet: number; rover: number; rio: number; classes: string[] }
 const rules: Record<string, [number, number, number]> = {
   TINKERING: [0, 0, 0], THREE_D: [1, 0, 0], RIO_M1_1: [1, 0, 1],
-  ROVER: [1, 1, 0], AI: [1, 0, 0], RIO: [1, 0, 1], UNCODRIO: [0, 0, 1],
+  ROVER: [1, 1, 0], AI: [1, 0, 0], RIO: [0, 0, 1], UNCODRIO: [0, 0, 1],
 }
-export default function SchoolEquipment({ schoolId, year, onYearChange, onDirtyChange }: {
-  schoolId: string; year: string; onYearChange: (year: string) => void; onDirtyChange: (dirty: boolean) => void
+export default function SchoolEquipment({ schoolId, year, onYearChange, onDirtyChange, referenceDate, onReferenceDateChange }: {
+  schoolId: string; year: string; onYearChange: (year: string) => void; onDirtyChange: (dirty: boolean) => void; referenceDate: string; onReferenceDateChange: (date: string) => void
 }) {
   const [classes, setClasses] = useState<Classroom[]>([])
   const [types, setTypes] = useState<string[]>([])
@@ -24,7 +26,7 @@ export default function SchoolEquipment({ schoolId, year, onYearChange, onDirtyC
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
-  const [yearInput, setYearInput] = useState(year)
+  const { weekStart, modules } = useSchoolWeek(schoolId, year, referenceDate)
   const base = `/schools/${schoolId}/classrooms`
   useEffect(() => { onDirtyChange(dirty) }, [dirty, onDirtyChange])
   useEffect(() => {
@@ -46,8 +48,9 @@ export default function SchoolEquipment({ schoolId, year, onYearChange, onDirtyC
     const unknown = new Set<string>()
     for (const c of classes) for (const slot of c.slots ?? []) {
       if (slot.subject === 'CÔNG DÂN SỐ') continue
-      const module = slot.subject.startsWith('STEM:') ? slot.subject.slice(5) : ''
-      const rule = rules[module]
+      const module = modules.get(c.grade)
+      const subject = module?.subject === 'RIO' && module.module === 1 && module.part === 1 ? 'RIO_M1_1' : module?.subject
+      const rule = module?.event ? undefined : subject ? rules[subject] : undefined
       if (!rule) { if (slot.subject.startsWith('STEM')) unknown.add(c.name); continue }
       const key = `${slot.weekday}:${slot.session}:${slot.period}`
       const row = grouped.get(key) ?? { key, label: `${days[slot.weekday - 1]} · ${slot.session === 'MORNING' ? 'Sáng' : 'Chiều'} · Tiết ${slot.period}`, tablet: 0, rover: 0, rio: 0, classes: [] }
@@ -56,7 +59,7 @@ export default function SchoolEquipment({ schoolId, year, onYearChange, onDirtyC
     }
     const order = (key: string) => { const [day, session, period] = key.split(':'); return Number(day) * 10 + (session === 'MORNING' ? 0 : 4) + Number(period) }
     return { periods: [...grouped.values()].sort((a, b) => order(a.key) - order(b.key)), unknown: [...unknown] }
-  }, [classes])
+  }, [classes, modules])
   const resources = [{ key: 'tablet', name: 'Tablet' }, { key: 'rover', name: 'Bộ Rover' }, { key: 'rio', name: 'Bộ Rio' }] as const
   const save = async () => {
     setSaving(true)
@@ -71,6 +74,10 @@ export default function SchoolEquipment({ schoolId, year, onYearChange, onDirtyC
       <label className="text-sm">Năm học<Input className="mt-1 w-36" key={year} defaultValue={year} onBlur={e => { if (!dirty) onYearChange(e.target.value.trim()) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} disabled={dirty} /></label>
     </div>
     {loading ? <p>Đang tải dữ liệu…</p> : error ? <p role="alert">{error} <Button variant="outline" onClick={() => setRevision(n => n + 1)}>Tải lại</Button></p> : <>
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/30 p-3">
+        <label className="text-sm font-medium">Tuần tính thiết bị<Input type="date" className="mt-1 w-40" value={referenceDate} onChange={e => { if (e.target.value) onReferenceDateChange(e.target.value) }} /></label>
+        <p className="pb-2 text-sm text-muted-foreground">{fmtDMY(weekStart)} – {fmtDMY(addDays(weekStart, 4))} · Theo kế hoạch STEM của từng khối.</p>
+      </div>
       <div className="space-y-3 rounded-xl border bg-card p-4">
         <h4 className="font-semibold">Loại tablet của trường</h4>
         <div className="flex flex-wrap gap-4">{tabletTypes.map(type => <label key={type} className="flex items-center gap-2 text-sm">
@@ -80,7 +87,7 @@ export default function SchoolEquipment({ schoolId, year, onYearChange, onDirtyC
         <Button disabled={!dirty} loading={saving} onClick={() => void save()}>Lưu cấu hình</Button>
       </div>
       {unknown.length > 0 && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-        Chưa tính các tiết STEM chưa chọn học phần của lớp {unknown.join(', ')}. Hãy chọn học phần trong Thời khóa biểu.
+        Chưa tính thiết bị cho các lớp {unknown.join(', ')} vì học phần tuần này chưa có quy tắc thiết bị hoặc là Event. Kiểm tra kế hoạch STEM của tuần đang xem.
       </p>}
       <div className="grid gap-3 sm:grid-cols-3">{resources.map(r => {
         const peak = Math.max(0, ...periods.map(p => p[r.key]))
@@ -99,7 +106,7 @@ export default function SchoolEquipment({ schoolId, year, onYearChange, onDirtyC
             {resources.map(r => <td key={r.key} className="px-3 py-2">{Math.ceil(p[r.key] / 5)} – {Math.ceil(p[r.key] / 4)}</td>)}
           </tr>)}</tbody>
         </table>
-        {!periods.length && <p className="p-4 text-sm text-muted-foreground">Chưa có tiết STEM đã chọn học phần.</p>}
+        {!periods.length && <p className="p-4 text-sm text-muted-foreground">Chưa có tiết STEM với học phần có thể tính thiết bị trong tuần này.</p>}
       </div>
       <p className="text-xs text-muted-foreground">Nhu cầu cộng học sinh trong cùng thứ, buổi và tiết, sau đó làm tròn lên. Tổng hợp lấy mức cao nhất của từng loại thiết bị trong tuần.</p>
     </>}

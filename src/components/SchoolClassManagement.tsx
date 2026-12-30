@@ -8,6 +8,8 @@ import { Select } from './ui/select'
 import { toast } from './ui/toast'
 import { confirmDialog } from './ui/confirm-dialog'
 import { useAppStore } from '../stores/useAppStore'
+import { schoolWeekModuleLabel, useSchoolWeek } from '../stores/useSchoolWeek'
+import { addDays, fmtDMY } from '../utils/dates'
 import { X } from 'lucide-react'
 
 type Slot = { weekday: number; session: 'MORNING' | 'AFTERNOON'; period: number; subject: string }
@@ -18,12 +20,7 @@ const sessions = [{ key: 'MORNING', label: 'Buổi sáng' }, { key: 'AFTERNOON',
 const slotKey = (day: number, session: Slot['session'], period: number) => `${day}:${session}:${period}`
 const changeKey = (id: string, day: number, session: Slot['session'], period: number) => `${id}:${slotKey(day, session, period)}`
 const programs = ['STEM', 'CÔNG DÂN SỐ'] as const
-const modules = [
-  ['TINKERING', 'Tinkering'], ['THREE_D', '3D'], ['RIO_M1_1', 'Rio M1.1'],
-  ['ROVER', 'Rover'], ['AI', 'AI'], ['RIO', 'Rio'], ['UNCODRIO', 'Uncodrio'],
-] as const
-const moduleName = (value: string) => value.startsWith('STEM:')
-  ? `STEM · ${modules.find(([key]) => key === value.slice(5))?.[1] ?? value.slice(5)}` : value
+const programOf = (value?: string) => value?.startsWith('STEM:') ? 'STEM' : value ?? ''
 
 function InlineClassName({ classroom, onSave }: { classroom: Classroom; onSave: (name: string) => Promise<boolean> }) {
   const [value, setValue] = useState(classroom.name)
@@ -82,7 +79,7 @@ function InlineStudentCount({ classroom, onSave }: { classroom: Classroom; onSav
     }} />
 }
 
-export default function SchoolClassManagement({ school, mode, year, onYearChange, onDirtyChange }: { school: School; mode: 'classes' | 'timetable'; year: string; onYearChange: (year: string) => void; onDirtyChange: (dirty: boolean) => void }) {
+export default function SchoolClassManagement({ school, mode, year, onYearChange, onDirtyChange, referenceDate, onReferenceDateChange }: { school: School; mode: 'classes' | 'timetable'; year: string; onYearChange: (year: string) => void; onDirtyChange: (dirty: boolean) => void; referenceDate: string; onReferenceDateChange: (date: string) => void }) {
   const grades = gradesOfLevel(school.level)
   const [classes, setClasses] = useState<Classroom[]>([])
   const classUpdates = useRef(new Map<string, Promise<void>>())
@@ -92,8 +89,8 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
   const [form, setForm] = useState<ClassForm | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [editingSlot, setEditingSlot] = useState<{ day: number; session: Slot['session']; period: number } | null>(null)
-  const { registrations } = useAppStore()
-  const registration = registrations.find(r => r.schoolId === school.id && r.academicYear === year)
+  const { registration, weekStart, modules } = useSchoolWeek(school.id, year, referenceDate)
+  const slotLabel = (value: string, grade: number) => programOf(value) === 'STEM' ? `STEM · ${schoolWeekModuleLabel(modules.get(grade))}` : value
   const allowedPrograms = (c: Classroom) => programs.filter(p => p === 'STEM'
     ? registration?.stem?.grades.includes(c.grade) : registration?.digital?.grades.includes(c.grade))
   const [saving, setSaving] = useState(false)
@@ -242,8 +239,12 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
         </div>
       </> : classes.length === 0 ? <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">Hãy thêm lớp ở tab Lớp và sĩ số trước.</p> : <>
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <p className="text-sm text-muted-foreground">Mỗi ô hiển thị các lớp học chương trình cùng buổi và cùng tiết. Chọn ô để cập nhật.</p>
+          <p className="text-sm text-muted-foreground">Xếp lớp vào tiết học. Học phần STEM tự lấy từ kế hoạch của từng khối trong tuần đang xem.</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showWeekend} onChange={e => setShowWeekend(e.target.checked)} /> Hiện cuối tuần</label>
+        </div>
+        <div className="flex flex-wrap items-end gap-3 rounded-lg border bg-muted/30 p-3">
+          <label className="text-sm font-medium">Tuần áp dụng để xem học phần<Input type="date" className="mt-1 w-40" value={referenceDate} onChange={e => { if (e.target.value) onReferenceDateChange(e.target.value) }} /></label>
+          <p className="pb-2 text-sm text-muted-foreground">{fmtDMY(weekStart)} – {fmtDMY(addDays(weekStart, 4))} · Lịch xếp lớp lặp lại mỗi tuần.</p>
         </div>
         {!registration && <p className="rounded-lg border p-3 text-sm text-muted-foreground">Chưa có đăng ký STEM hoặc Công dân số cho năm học này.</p>}
         <div className="overflow-x-auto rounded-xl border bg-card">
@@ -257,13 +258,18 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
               {[1, 2, 3, 4].map(period => <tr key={period} className="border-b last:border-b-0">
                 <th scope="row" className="border-r px-2 py-3 align-top font-medium">Tiết {period}</th>
                 {days.slice(0, showWeekend ? 7 : 5).map((day, i) => {
-                  const labels = [...new Set(classes.map(c => draft[changeKey(c.id, i + 1, session.key, period)]).filter(Boolean))]
-                  const entries = labels.map(program => ({ program, classes: classes.filter(c => draft[changeKey(c.id, i + 1, session.key, period)] === program) }))
+                  const placed = classes.filter(c => draft[changeKey(c.id, i + 1, session.key, period)])
+                  const labelOf = (c: Classroom) => slotLabel(draft[changeKey(c.id, i + 1, session.key, period)], c.grade)
+                  const labels = [...new Set(placed.map(labelOf))]
+                  const entries = labels.map(label => {
+                    const matching = placed.filter(c => labelOf(c) === label)
+                    return { label, program: programOf(draft[changeKey(matching[0].id, i + 1, session.key, period)]), classes: matching }
+                  })
                   return <td key={day} className="border-r p-1 align-top">
                     <button type="button" className="min-h-16 w-full space-y-1 rounded-md p-1 text-left hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                       aria-label={`${session.label}, ${day}, tiết ${period} · chỉnh sửa`} onClick={() => setEditingSlot({ day: i + 1, session: session.key, period })}>
-                      {entries.length ? entries.map(entry => <div key={entry.program} className={`rounded px-1.5 py-1 text-xs ${entry.program.startsWith('STEM') ? 'bg-sky-100 text-sky-900' : 'bg-emerald-100 text-emerald-900'}`}>
-                        <div className="font-semibold">{moduleName(entry.program)}</div><div className="break-words">{entry.classes.map(c => c.name).join(', ')}</div>
+                      {entries.length ? entries.map(entry => <div key={entry.label} className={`rounded px-1.5 py-1 text-xs ${entry.program === 'STEM' ? 'bg-sky-100 text-sky-900' : 'bg-emerald-100 text-emerald-900'}`}>
+                        <div className="font-semibold">{entry.label}</div><div className="break-words">{entry.classes.map(c => c.name).join(', ')}</div>
                       </div>) : <span className="block text-center text-muted-foreground">—</span>}
                     </button>
                   </td>
@@ -275,19 +281,19 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
         {editingSlot && <div className="fixed inset-0 z-40 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Chỉnh tiết học">
           <div className="max-h-[85vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-xl border bg-card p-5 shadow-xl">
             <h4 className="font-semibold">{sessions.find(s => s.key === editingSlot.session)?.label} · {days[editingSlot.day - 1]} · Tiết {editingSlot.period}</h4>
-            <p className="text-sm text-muted-foreground">Chọn chương trình cho từng lớp.</p>
+            <p className="text-sm text-muted-foreground">Chọn lớp và chương trình đã đăng ký. Học phần tự lấy theo kế hoạch tuần.</p>
             {classes.map(c => {
               const key = changeKey(c.id, editingSlot.day, editingSlot.session, editingSlot.period)
               const options = allowedPrograms(c)
               return <label key={c.id} className="flex items-center justify-between gap-3 border-b pb-2 text-sm">
-                <span className="font-medium">{c.name}</span>
-                <Select className="w-44" value={draft[key] ?? ''} disabled={!options.length && !draft[key]} onChange={e => { setDraft(d => ({ ...d, [key]: e.target.value })); setDirty(true) }}>
+                <span className="font-medium">{c.name}<span className="block text-xs font-normal text-muted-foreground">Khối {c.grade} · {schoolWeekModuleLabel(modules.get(c.grade))}</span></span>
+                {options.length === 1 && (!draft[key] || programOf(draft[key]) === options[0]) ? <span className="flex items-center gap-2">
+                  <input type="checkbox" checked={!!draft[key]} onChange={e => { const value = e.target.checked ? options[0] : ''; setDraft(d => ({ ...d, [key]: value })); setDirty(true) }} /> Xếp lớp
+                </span> : <Select className="w-44" value={programOf(draft[key])} disabled={!options.length && !draft[key]} onChange={e => { setDraft(d => ({ ...d, [key]: e.target.value })); setDirty(true) }}>
                   <option value="">Không xếp</option>
-                  {options.flatMap(p => p === 'STEM' ? [<option key={p} value={p}>STEM · Chưa chọn học phần</option>,
-                    ...modules.map(([id, label]) => <option key={id} value={`STEM:${id}`}>STEM · {label}</option>)]
-                    : [<option key={p} value={p}>{p}</option>])}
-                  {draft[key] && !options.some(p => p === draft[key] || (p === 'STEM' && modules.some(([id]) => draft[key] === `STEM:${id}`))) && <option value={draft[key]}>Đã lưu · {moduleName(draft[key])}</option>}
-                </Select>
+                  {options.map(p => <option key={p} value={p}>{p}</option>)}
+                  {draft[key] && !options.some(p => p === programOf(draft[key])) && <option value={programOf(draft[key])}>Đã lưu · {programOf(draft[key])}</option>}
+                </Select>}
               </label>
             })}
             <div className="flex justify-end"><Button onClick={() => setEditingSlot(null)}>Xong</Button></div>

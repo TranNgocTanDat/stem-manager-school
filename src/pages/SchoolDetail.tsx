@@ -15,6 +15,7 @@ import { confirmDialog } from '../components/ui/confirm-dialog'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
 import SchoolClassManagement from '../components/SchoolClassManagement'
 import SchoolEquipment from '../components/SchoolEquipment'
+import { todayISO } from '../utils/dates'
 
 type Svc = 'stem' | 'digital'
 const actionClass = buttonVariants({ variant: 'outline', size: 'sm' })
@@ -34,6 +35,7 @@ export default function SchoolDetail() {
     return `${start}-${start + 1}`
   })
   const [timetableDirty, setTimetableDirty] = useState(false)
+  const [referenceDate, setReferenceDate] = useState(todayISO)
   const changeTab = async (next: typeof tab) => {
     if (next === tab) return
     if (timetableDirty && !await confirmDialog({ title: 'Chuyển tab?', description: 'Thời khóa biểu chưa lưu sẽ bị bỏ.', confirmLabel: 'Chuyển tab' })) return
@@ -83,8 +85,8 @@ export default function SchoolDetail() {
         {([['overview', 'Tổng quan'], ['classes', 'Lớp và sĩ số'], ['timetable', 'Thời khóa biểu'], ['equipment', 'Thiết bị']] as const).map(([key, label]) =>
           <Button key={key} size="sm" variant={tab === key ? 'default' : 'outline'} onClick={() => void changeTab(key)}>{label}</Button>)}
       </nav>
-      {(tab === 'classes' || tab === 'timetable') && <SchoolClassManagement key={school.id} school={school} mode={tab} year={classYear} onYearChange={setClassYear} onDirtyChange={setTimetableDirty} />}
-      {tab === 'equipment' && <SchoolEquipment schoolId={school.id} year={classYear} onYearChange={setClassYear} onDirtyChange={setTimetableDirty} />}
+      {(tab === 'classes' || tab === 'timetable') && <SchoolClassManagement key={school.id} school={school} mode={tab} year={classYear} onYearChange={setClassYear} onDirtyChange={setTimetableDirty} referenceDate={referenceDate} onReferenceDateChange={setReferenceDate} />}
+      {tab === 'equipment' && <SchoolEquipment schoolId={school.id} year={classYear} onYearChange={setClassYear} onDirtyChange={setTimetableDirty} referenceDate={referenceDate} onReferenceDateChange={setReferenceDate} />}
       {tab === 'overview' && <>
       <Card className="border-slate-200/80">
         <CardHeader className="pb-3"><CardTitle className="text-base">Thông tin trường</CardTitle></CardHeader>
