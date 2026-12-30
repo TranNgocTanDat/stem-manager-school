@@ -13,6 +13,7 @@ import { Select } from '../components/ui/select'
 import { buttonVariants } from '../components/ui/button'
 import { confirmDialog } from '../components/ui/confirm-dialog'
 import { ModalCloseButton } from '../components/ui/modal-close-button'
+import SchoolClassManagement from '../components/SchoolClassManagement'
 
 type Svc = 'stem' | 'digital'
 const actionClass = buttonVariants({ variant: 'outline', size: 'sm' })
@@ -25,6 +26,19 @@ export default function SchoolDetail() {
   const [editing, setEditing] = useState(false)
   const [gradeEdit, setGradeEdit] = useState<{ regId: string; svc: Svc; value: number[] } | null>(null)
   const [yearFilter, setYearFilter] = useState('ALL')
+  const [tab, setTab] = useState<'overview' | 'classes' | 'timetable'>('overview')
+  const [classYear, setClassYear] = useState(() => {
+    const today = new Date()
+    const start = today.getFullYear() - (today.getMonth() < 7 ? 1 : 0)
+    return `${start}-${start + 1}`
+  })
+  const [timetableDirty, setTimetableDirty] = useState(false)
+  const changeTab = async (next: typeof tab) => {
+    if (next === tab) return
+    if (timetableDirty && !await confirmDialog({ title: 'Chuyển tab?', description: 'Thời khóa biểu chưa lưu sẽ bị bỏ.', confirmLabel: 'Chuyển tab' })) return
+    setTimetableDirty(false)
+    setTab(next)
+  }
   const school = schools.find(s => s.id === id)
   if (!school) return <div className="space-y-3"><p className="text-sm text-slate-600">Không tìm thấy trường.</p><Link className="text-sm font-medium text-red-700 hover:underline" to="/schools">Quay lại danh sách trường</Link></div>
   const allRegs = registrations.filter(r => r.schoolId === school.id).sort((a, b) => b.academicYear.localeCompare(a.academicYear))
@@ -64,6 +78,12 @@ export default function SchoolDetail() {
         </div>
       </section>
 
+      <nav className="flex flex-wrap gap-2 border-b border-slate-200 pb-3" aria-label="Chi tiết trường">
+        {([['overview', 'Tổng quan'], ['classes', 'Lớp và sĩ số'], ['timetable', 'Thời khóa biểu']] as const).map(([key, label]) =>
+          <Button key={key} size="sm" variant={tab === key ? 'default' : 'outline'} onClick={() => void changeTab(key)}>{label}</Button>)}
+      </nav>
+      {tab !== 'overview' && <SchoolClassManagement key={school.id} school={school} mode={tab} year={classYear} onYearChange={setClassYear} onDirtyChange={setTimetableDirty} />}
+      {tab === 'overview' && <>
       <Card className="border-slate-200/80">
         <CardHeader className="pb-3"><CardTitle className="text-base">Thông tin trường</CardTitle></CardHeader>
         <CardContent className="pt-0 sm:pt-0">
@@ -151,6 +171,7 @@ export default function SchoolDetail() {
         </div>
       </section>
 
+      </>}
       {editing && <SchoolForm school={school} regions={regions} levelLocked={regs.length > 0} onClose={() => setEditing(false)} onSave={async d => { if (await schoolActions.edit(school.id, d)) setEditing(false) }} />}
       {gradeEdit && <div className="modal-scrollbar-hidden fixed inset-0 z-20 grid place-items-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">
         <Card className="my-auto max-h-[92vh] w-full max-w-md overflow-y-auto shadow-xl">
