@@ -266,9 +266,9 @@ export default function SchoolClassManagement({ school, mode, year, onYearChange
                     return { label, program: programOf(draft[changeKey(matching[0].id, i + 1, session.key, period)]), classes: matching }
                   })
                   return <td key={day} className="border-r p-1 align-top">
-                    <button type="button" className="min-h-16 w-full space-y-1 rounded-md p-1 text-left hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                    <button type="button" className={`min-h-16 w-full rounded-md p-1 text-left hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${entries.length ? 'grid grid-cols-2 gap-1 content-start' : ''}`}
                       aria-label={`${session.label}, ${day}, tiết ${period} · chỉnh sửa`} onClick={() => setEditingSlot({ day: i + 1, session: session.key, period })}>
-                      {entries.length ? entries.map(entry => <div key={entry.label} className={`rounded px-1.5 py-1 text-xs ${entry.program === 'STEM' ? 'bg-sky-100 text-sky-900' : 'bg-emerald-100 text-emerald-900'}`}>
+                      {entries.length ? entries.map(entry => <div key={entry.label} className={`min-w-0 break-words rounded px-1.5 py-1 text-xs ${entries.length === 1 ? 'col-span-2' : ''} ${entry.program === 'STEM' ? 'bg-sky-100 text-sky-900' : 'bg-emerald-100 text-emerald-900'}`}>
                         <div className="font-semibold">{entry.label}</div><div className="break-words">{entry.classes.map(c => c.name).join(', ')}</div>
                       </div>) : <span className="block text-center text-muted-foreground">—</span>}
                     </button>

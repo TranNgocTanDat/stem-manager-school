@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useNavigation } from 'react-router-dom'
-import { AlertTriangle, BookOpen, CalendarDays, ChevronLeft, Cpu, FileBarChart2, Gauge, House, Layers, ListChecks, MapPin, Menu, MoreHorizontal, Moon, School, Sun, Target, Users, X, ClipboardList, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BookOpen, CalendarDays, ChevronLeft, Cpu, FileBarChart2, Gauge, House, Layers, ListChecks, MapPin, Menu, MoreHorizontal, Moon, School, Sun, Target, Users, X, ClipboardList, PackageCheck, type LucideIcon } from 'lucide-react'
 import { hasAccessToken, refreshAppData } from '../api/data'
 import { api, apiErrorMessage, clearTokens, resultOf, saveTokens } from '../api/client'
 import { useAppStore } from '../stores/useAppStore'
@@ -17,6 +17,7 @@ const groups = [
     { to: '/schools', label: 'Trường học' },
     { to: '/regions', label: 'Khu vực' },
     { to: '/announcements', label: 'Lịch & báo bài' },
+    { to: '/materials', label: 'Quản lý học liệu' },
     { to: '/holidays', label: 'Ngày nghỉ lễ' },
   ] },
   { label: 'Chương trình học', links: [
@@ -31,6 +32,7 @@ const navIcons: Record<string, LucideIcon> = {
   'Trường học': School,
   'Khu vực': MapPin,
   'Lịch & báo bài': CalendarDays,
+  'Quản lý học liệu': PackageCheck,
   'Ngày nghỉ lễ': CalendarDays,
   'Danh mục STEM': BookOpen,
   'Danh mục Công dân số': Cpu,

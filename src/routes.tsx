@@ -15,6 +15,7 @@ import Announcements from './pages/Announcements'
 import RegionManager from './components/RegionManager'
 import Users from './pages/Users'
 import Holidays from './pages/Holidays'
+import Materials from './pages/Materials'
 import ReportWorkspace from './pages/ReportWorkspace'
 import MyReportWorkPage from './pages/MyReportWorkPage'
 import ReportOverviewPage from './pages/reports/ReportOverviewPage'
@@ -37,6 +38,7 @@ export const router = createBrowserRouter([
     { path: 'schools/:id/announce/:registrationId', element: <Announce /> },
     { path: 'announcements', element: <Announcements /> },
     { path: 'holidays', element: <Holidays /> },
+    { path: 'materials', element: <Materials /> },
     { path: 'schools/:id/register', element: <RegisterWizard /> },
     { path: 'curriculum/stem', element: <CurriculumStem /> },
     { path: 'curriculum/digital', element: <CurriculumDigital /> },
